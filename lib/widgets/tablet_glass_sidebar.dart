@@ -76,6 +76,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
     required IconData unselectedIcon,
     required IconData selectedIcon,
     required ColorScheme cs,
+    required bool isDefaultTheme,
     bool showBadgeDot = false,
     int badgeCount = 0,
   }) {
@@ -83,6 +84,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
     final iconData = isSelected ? selectedIcon : unselectedIcon;
     final iconColor = isSelected ? cs.onPrimaryContainer : cs.onSurfaceVariant;
     final bgColor = isSelected ? cs.primaryContainer : Colors.transparent;
+    final itemRadius = BorderRadius.circular(isDefaultTheme ? 24 : 16);
 
     Widget iconWidget = AnimatedScale(
       scale: isSelected ? 1.08 : 1.0,
@@ -109,7 +111,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
       child: Material(
         type: MaterialType.transparency,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: itemRadius,
           onTap: () => widget.onDestinationSelected(index),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 250),
@@ -118,7 +120,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
             height: 52,
             decoration: BoxDecoration(
               color: bgColor,
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: itemRadius,
             ),
             child: Center(
               child: Stack(
@@ -204,6 +206,8 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
       ]),
       builder: (context, _) {
         final cs = Theme.of(context).colorScheme;
+        final isDefaultTheme =
+            untisThemeTokensOf(context).id == AppThemeId.defaultTheme;
         final l = appL10nFor(appLocaleNotifier.value);
         final account = activeUntisAccount;
         final initials = _resolveInitials(account);
@@ -217,6 +221,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
             unselectedIcon: Icons.watch_later_outlined,
             selectedIcon: Icons.watch_later_rounded,
             cs: cs,
+            isDefaultTheme: isDefaultTheme,
             showBadgeDot: unreadTimetableChangesNotifier.value > 0,
           ),
           _buildDestinationItem(
@@ -226,6 +231,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
             unselectedIcon: Icons.assignment_outlined,
             selectedIcon: Icons.assignment_rounded,
             cs: cs,
+            isDefaultTheme: isDefaultTheme,
           ),
           _buildDestinationItem(
             context: context,
@@ -234,6 +240,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
             unselectedIcon: Icons.campaign_outlined,
             selectedIcon: Icons.campaign_rounded,
             cs: cs,
+            isDefaultTheme: isDefaultTheme,
             badgeCount: unreadInboxMessagesNotifier.value,
           ),
           _buildDestinationItem(
@@ -243,6 +250,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
             unselectedIcon: Icons.settings_outlined,
             selectedIcon: Icons.settings_rounded,
             cs: cs,
+            isDefaultTheme: isDefaultTheme,
           ),
           if (widget.showAi)
             _buildDestinationItem(
@@ -252,6 +260,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
               unselectedIcon: Icons.auto_awesome_outlined,
               selectedIcon: Icons.auto_awesome_rounded,
               cs: cs,
+              isDefaultTheme: isDefaultTheme,
             ),
         ];
 
@@ -265,9 +274,13 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
             child: SizedBox(
               width: 78,
               child: ThemedSurface(
-                borderRadius: BorderRadius.circular(24),
+                borderRadius: BorderRadius.circular(isDefaultTheme ? 28 : 24),
+                color: isDefaultTheme ? untisCardSurfaceColor(cs) : null,
+                showShadow: true,
                 border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.25),
+                  color: cs.outlineVariant.withValues(
+                    alpha: isDefaultTheme ? 0.14 : 0.25,
+                  ),
                 ),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(vertical: 14),

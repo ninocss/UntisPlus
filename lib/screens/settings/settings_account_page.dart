@@ -410,16 +410,6 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                 ],
               ),
             ),
-            SettingsTile(
-              icon: Icons.person_remove_rounded,
-              iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.8),
-              iconColor: cs.onErrorContainer,
-              title: l.accountRemoveThis,
-              subtitle: l.accountSignOut,
-              destructive: true,
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _removeActiveAccount,
-            ),
           ],
         ),
 
@@ -460,6 +450,16 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                 onTap: () => Navigator.of(context).push(
                   _buildBouncyRoute(const OnboardingFlow(accountOnly: true)),
                 ),
+              ),
+              SettingsTile(
+                icon: Icons.person_remove_rounded,
+                iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.8),
+                iconColor: cs.onErrorContainer,
+                title: l.accountRemoveThis,
+                subtitle: l.accountSignOut,
+                destructive: true,
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _removeActiveAccount,
               ),
             ],
           ),

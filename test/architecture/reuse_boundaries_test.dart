@@ -206,18 +206,42 @@ void main() {
   });
 
   test('shared UI abstractions stay centralized', () {
-    final sharedUi = File('lib/core/shared_ui.dart').readAsStringSync();
+    final sharedUiSources = [
+      File('lib/core/shared_ui.dart'),
+      ..._dartFiles('lib/core/ui'),
+    ];
+    final combinedCentralUi = sharedUiSources
+        .map((file) => file.readAsStringSync())
+        .join('\n');
+
     for (final symbol in [
+      'class UntisPageScaffold',
+      'class UntisScrollBody',
+      'class UntisAdaptiveCardGrid',
+      'class UntisMasterDetailLayout',
+      'class UntisSurfaceCard',
+      'class UntisIconBadge',
+      'class UntisBadge',
+      'class UntisGradeBadge',
+      'class UntisSearchBar',
+      'class UntisLoadingState',
+      'class UntisStatusBanner',
+      'class SettingsPageShell',
       'class FeatureSummaryCard',
       'class UntisSheetScaffold',
       'abstract final class LessonCardVisualsResolver',
-      'class SettingsPageShell',
+      'buildUntisPageHeader',
+      'buildUntisPageTabBar',
     ]) {
-      expect(sharedUi, contains(symbol));
+      expect(combinedCentralUi, contains(symbol));
     }
 
     final allOtherSources = _dartFiles('lib')
-        .where((file) => _normalizedPath(file) != 'lib/core/shared_ui.dart')
+        .where(
+          (file) =>
+              _normalizedPath(file) != 'lib/core/shared_ui.dart' &&
+              !_normalizedPath(file).startsWith('lib/core/ui/'),
+        )
         .map((file) => file.readAsStringSync())
         .join('\n');
     expect(
@@ -228,6 +252,36 @@ void main() {
       RegExp(r'class\s+UntisSheetScaffold\b').allMatches(allOtherSources),
       isEmpty,
     );
+  });
+
+  test('removed legacy UI duplicates stay deleted across lib', () {
+    const removedLegacy = [
+      '_glassContainer(',
+      '_withOptionalBackdropBlur(',
+      '_sectionHeader(',
+      '_buildUnifiedEmptyState(',
+      '_mainTabHeaderAppBar(',
+      '_mainSectionTabBar(',
+      '_settingsHeaderAppBar(',
+      '_FeatureEmptyState',
+      '_infoChip(',
+      '_detailInfoChip(',
+      '_infoBadge(',
+      '_countdownChip(',
+      '_colorForGrade(',
+      '_previewInfoChip(',
+      '_noteSectionHeader(',
+    ];
+    for (final file in _dartFiles('lib')) {
+      final source = file.readAsStringSync();
+      for (final token in removedLegacy) {
+        expect(
+          source,
+          isNot(contains(token)),
+          reason: '${file.path} reintroduced legacy UI helper $token',
+        );
+      }
+    }
   });
 
   test('native channel names stay centralized', () {

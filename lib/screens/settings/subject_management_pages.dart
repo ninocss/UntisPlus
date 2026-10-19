@@ -363,108 +363,65 @@ class SubjectColorsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
-    final mq = MediaQuery.of(context);
-
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          l.settingsSectionColors,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-      ),
-      body: _AnimatedBackground(
-        child: ValueListenableBuilder(
-          valueListenable: knownSubjectsNotifier,
-          builder: (context, subjectsSet, _) {
-            final subjects = subjectsSet.toList()..sort();
-            if (subjects.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.palette_outlined,
-                      size: 56,
-                      color: cs.outlineVariant,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l.settingsNoSubjectsLoaded,
-                      style: GoogleFonts.outfit(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l.settingsNoSubjectsLoadedDesc,
-                      style: GoogleFonts.outfit(
-                        color: cs.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-            return ValueListenableBuilder(
-              valueListenable: subjectColorsNotifier,
-              builder: (context, colors, _) {
-                return ListView(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
-                    16,
-                    mq.padding.bottom + 120,
-                  ),
-                  children: [
-                    SettingsGroup(
-                      children: subjects.map((subj) {
-                        final colorVal = colors[subj];
-                        final subjectColor = colorVal != null
-                            ? Color(colorVal)
-                            : null;
-                        return SettingsTile(
-                          leading: Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: subjectColor ?? cs.primaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                              border: subjectColor != null
-                                  ? Border.all(
-                                      color: subjectColor.withValues(
-                                        alpha: 0.4,
-                                      ),
-                                      width: 2,
-                                    )
-                                  : null,
-                            ),
-                            child: subjectColor == null
-                                ? Icon(
-                                    Icons.palette_outlined,
-                                    color: cs.primary,
-                                    size: 20,
-                                  )
-                                : null,
-                          ),
-                          title: subj,
-                          subtitle: subjectColor != null
-                              ? l.settingsCustomColor
-                              : l.settingsDefaultColor,
-                          onTap: () =>
-                              _showColorPicker(context, subj, subjectColor),
-                        );
-                      }).toList(),
-                    ),
-                  ],
-                );
-              },
+    return UntisPageScaffold(
+      title: l.settingsSectionColors,
+      withAnimatedBackground: true,
+      body: ValueListenableBuilder(
+        valueListenable: knownSubjectsNotifier,
+        builder: (context, subjectsSet, _) {
+          final subjects = subjectsSet.toList()..sort();
+          if (subjects.isEmpty) {
+            return buildUnifiedEmptyState(
+              context: context,
+              icon: Icons.palette_outlined,
+              title: l.settingsNoSubjectsLoaded,
+              hint: l.settingsNoSubjectsLoadedDesc,
             );
-          },
-        ),
+          }
+          return ValueListenableBuilder(
+            valueListenable: subjectColorsNotifier,
+            builder: (context, colors, _) {
+              return UntisScrollBody(
+                extraTopPadding: UntisSpacing.md,
+                bottomPadding: UntisSpacing.settingsBottomClearance,
+                children: [
+                  SettingsGroup(
+                    children: subjects.map((subj) {
+                      final colorVal = colors[subj];
+                      final subjectColor = colorVal != null
+                          ? Color(colorVal)
+                          : null;
+                      return SettingsTile(
+                        leading: UntisIconBadge(
+                          icon: subjectColor == null
+                              ? Icons.palette_outlined
+                              : null,
+                          color: cs.primary,
+                          backgroundColor: subjectColor ?? cs.primaryContainer,
+                          size: 38,
+                          iconSize: 20,
+                          borderRadius: 12,
+                          border: subjectColor != null
+                              ? Border.all(
+                                  color: subjectColor.withValues(alpha: 0.4),
+                                  width: 2,
+                                )
+                              : null,
+                        ),
+                        title: subj,
+                        subtitle: subjectColor != null
+                            ? l.settingsCustomColor
+                            : l.settingsDefaultColor,
+                        onTap: () =>
+                            _showColorPicker(context, subj, subjectColor),
+                      );
+                    }).toList(),
+                  ),
+                ],
+              );
+            },
+          );
+        },
       ),
     );
   }
@@ -478,126 +435,78 @@ class HiddenSubjectsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
-    final mq = MediaQuery.of(context);
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          l.settingsSectionHidden,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-      ),
-      body: _AnimatedBackground(
-        child: ValueListenableBuilder(
-          valueListenable: hiddenSubjectsNotifier,
-          builder: (context, hiddenSet, _) {
-            final hidden = hiddenSet.toList()..sort();
-            if (hidden.isEmpty) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.visibility_off_outlined,
-                      size: 56,
-                      color: cs.outlineVariant,
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      l.settingsNoHidden,
-                      style: GoogleFonts.outfit(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l.settingsNoHiddenDesc,
-                      style: GoogleFonts.outfit(
-                        color: cs.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
-                ),
-              );
-            }
-            return ListView(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
-                16,
-                mq.padding.bottom + 120,
-              ),
-              children: [
-                SettingsGroup(
-                  children: hidden.map((subject) {
-                    return Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 14,
-                        vertical: 7,
-                      ),
-                      child: Row(
-                        children: [
-                          Container(
-                            width: 38,
-                            height: 38,
-                            decoration: BoxDecoration(
-                              color: cs.secondaryContainer,
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Center(
-                              child: Text(
-                                subject.isNotEmpty
-                                    ? subject[0].toUpperCase()
-                                    : '?',
-                                style: GoogleFonts.outfit(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 16,
-                                  color: cs.secondary,
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Text(
-                              subject,
-                              style: GoogleFonts.outfit(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 15,
-                                color: cs.onSurface,
-                              ),
-                            ),
-                          ),
-                          FilledButton.tonal(
-                            onPressed: () => _unhideSubject(subject),
-                            style: FilledButton.styleFrom(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 14,
-                                vertical: 8,
-                              ),
-                              shape: _legacyButtonShape(context, 10),
-                            ),
-                            child: Text(
-                              l.settingsUnhide,
-                              style: GoogleFonts.outfit(
-                                fontWeight: FontWeight.w700,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  }).toList(),
-                ),
-              ],
+    return UntisPageScaffold(
+      title: l.settingsSectionHidden,
+      withAnimatedBackground: true,
+      body: ValueListenableBuilder(
+        valueListenable: hiddenSubjectsNotifier,
+        builder: (context, hiddenSet, _) {
+          final hidden = hiddenSet.toList()..sort();
+          if (hidden.isEmpty) {
+            return buildUnifiedEmptyState(
+              context: context,
+              icon: Icons.visibility_off_outlined,
+              title: l.settingsNoHidden,
+              hint: l.settingsNoHiddenDesc,
             );
-          },
-        ),
+          }
+          return UntisScrollBody(
+            extraTopPadding: UntisSpacing.md,
+            bottomPadding: UntisSpacing.settingsBottomClearance,
+            children: [
+              SettingsGroup(
+                children: hidden.map((subject) {
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 7,
+                    ),
+                    child: Row(
+                      children: [
+                        UntisIconBadge(
+                          monogram: subject,
+                          color: cs.secondary,
+                          backgroundColor: cs.secondaryContainer,
+                          size: 38,
+                          borderRadius: 12,
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Text(
+                            subject,
+                            style: GoogleFonts.outfit(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: cs.onSurface,
+                            ),
+                          ),
+                        ),
+                        FilledButton.tonal(
+                          onPressed: () => _unhideSubject(subject),
+                          style: FilledButton.styleFrom(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: UntisSpacing.sm,
+                            ),
+                            shape: _legacyButtonShape(context, 10),
+                          ),
+                          child: Text(
+                            l.settingsUnhide,
+                            style: GoogleFonts.outfit(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

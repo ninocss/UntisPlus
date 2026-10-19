@@ -88,13 +88,13 @@ class _AiComposerState extends State<_AiComposer> {
           child: ThemedSurface(
             blur: true,
             borderRadius: BorderRadius.circular(_aiRadius(28)),
-            color: (focused
-                    ? cs.surfaceContainerHigh
-                    : cs.surfaceContainer)
-                .withValues(alpha: focused ? 0.94 : 0.88),
+            color: untisCardSurfaceColor(
+              cs,
+            ).withValues(alpha: focused ? 0.96 : 0.94),
             border: Border.all(
-              color: (focused ? cs.primary : cs.outlineVariant)
-                  .withValues(alpha: focused ? 0.38 : 0.22),
+              color: (focused ? cs.primary : cs.outlineVariant).withValues(
+                alpha: focused ? 0.55 : 0.20,
+              ),
               width: focused ? 1.2 : 0.8,
             ),
             child: Padding(
@@ -142,8 +142,7 @@ class _AiComposerState extends State<_AiComposer> {
                           child: IconButton.filledTonal(
                             onPressed: widget.thinking ? null : widget.onAttach,
                             style: IconButton.styleFrom(
-                              backgroundColor: cs.surfaceContainerHighest
-                                  .withValues(alpha: 0.6),
+                              backgroundColor: untisInnerChipColor(cs),
                               foregroundColor: cs.onSurfaceVariant,
                               padding: EdgeInsets.zero,
                               minimumSize: const Size(42, 42),
@@ -244,8 +243,7 @@ class _AiComposerState extends State<_AiComposer> {
                                 style: IconButton.styleFrom(
                                   backgroundColor: canSend
                                       ? cs.primary
-                                      : cs.surfaceContainerHighest
-                                          .withValues(alpha: 0.6),
+                                      : untisInnerChipColor(cs),
                                   foregroundColor: canSend
                                       ? cs.onPrimary
                                       : cs.onSurfaceVariant.withValues(

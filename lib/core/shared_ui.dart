@@ -18,6 +18,16 @@ const Duration _kDroppedSwipePageAnimationDuration = Duration(
 /// Curve used for the page settling animation after a swipe-back gesture.
 const Curve _kSwipeBackAnimationCurve = Curves.fastEaseInToSlowEaseOut;
 
+/// Visual tuning for the progressive back transition (predictive back & edge swipe).
+const double _kProgressiveBackMaxBlurSigma = 18.0;
+const double _kProgressiveBackMaxScrimAlphaLight = 0.24;
+const double _kProgressiveBackMaxScrimAlphaDark = 0.38;
+const double _kProgressiveBackMinScale = 0.92;
+const double _kProgressiveBackPredictiveMaxShiftFraction = 0.28;
+const double _kProgressiveBackVerticalShiftFraction = 0.035;
+const double _kProgressiveBackFallbackCornerRadius = 28.0;
+const double _kProgressiveBackShadowAlpha = 0.18;
+
 /// Computes the swipe-back gesture drag area width proportional to screen size.
 /// ~5% of the shortest screen dimension, clamped to [20, 48] logical pixels.
 /// Matches native iOS behavior where the edge zone scales with device size.
@@ -196,138 +206,6 @@ Future<({_AiImportFile file, bool supportsPdf})?> _pickAiImportFileFromSheet({
   return (file: file, supportsPdf: supportsPdf);
 }
 
-class SettingsPageShell extends StatelessWidget {
-  const SettingsPageShell({
-    required this.title,
-    required this.children,
-    this.actions,
-    super.key,
-  });
-
-  final String title;
-  final List<Widget> children;
-  final List<Widget>? actions;
-
-  @override
-  Widget build(BuildContext context) {
-    final inMasterDetail = _AnimatedBackgroundScope.maybeOf(context) != null;
-    return Scaffold(
-      backgroundColor: inMasterDetail ? Colors.transparent : null,
-      body: _AnimatedBackground(
-        child: CustomScrollView(
-          slivers: [
-            PinnedHeaderSliver(
-              child: SizedBox(
-                height: MediaQuery.paddingOf(context).top + 64,
-                child: _settingsHeaderAppBar(context, title, actions: actions),
-              ),
-            ),
-            SliverPadding(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                12,
-                16,
-                MediaQuery.paddingOf(context).bottom + 120,
-              ),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final child = children[index];
-                    return Center(
-                      child: ConstrainedBox(
-                        constraints: const BoxConstraints(maxWidth: 1040),
-                        child: child,
-                      ),
-                    );
-                  },
-                  childCount: children.length,
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class FeatureSummaryCard extends StatelessWidget {
-  const FeatureSummaryCard({
-    required this.icon,
-    required this.title,
-    this.secondary,
-    this.trailing,
-    this.iconShadow = true,
-    super.key,
-  });
-
-  final IconData icon;
-  final Widget title;
-  final Widget? secondary;
-  final Widget? trailing;
-  final bool iconShadow;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: _glassContainer(
-        context: context,
-        borderRadius: BorderRadius.circular(24),
-        color: cs.primaryContainer.withValues(alpha: 0.25),
-        border: Border.all(
-          color: cs.primary.withValues(alpha: 0.25),
-          width: 1.2,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                width: 50,
-                height: 50,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [cs.primary, cs.primary.withValues(alpha: 0.75)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                  boxShadow: iconShadow
-                      ? _glowShadows(context, [
-                          BoxShadow(
-                            color: cs.primary.withValues(alpha: 0.3),
-                            blurRadius: 10,
-                            offset: const Offset(0, 4),
-                          ),
-                        ])
-                      : null,
-                ),
-                child: Icon(icon, color: Colors.white, size: 26),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    title,
-                    if (secondary != null) ...[
-                      const SizedBox(height: 4),
-                      secondary!,
-                    ],
-                  ],
-                ),
-              ),
-              if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class UntisSheetScaffold extends StatelessWidget {
   const UntisSheetScaffold({
     required this.child,
@@ -443,7 +321,8 @@ abstract final class LessonCardVisualsResolver {
     double accentWidth = 3.5,
   }) {
     final cs = Theme.of(context).colorScheme;
-    final themeOwnsStyle = tokens.id != AppThemeId.defaultTheme;
+    final isDefault = tokens.id == AppThemeId.defaultTheme;
+    final themeOwnsStyle = !isDefault;
     final radius = themeOwnsStyle
         ? tokens.surfaceRadius
         : (borderRadius ?? lessonBorderRadiusNotifier.value);
@@ -476,15 +355,20 @@ abstract final class LessonCardVisualsResolver {
       ];
     }
 
+    final readableInk = isDefault
+        ? untisHighContrastInk(cs, foregroundColor)
+        : foregroundColor;
+    final cardSurface = untisCardSurfaceColor(cs);
+
     Color fillColor;
     Gradient? gradient;
     Border? border;
     Color textColor = isCancelled
-        ? foregroundColor.withValues(alpha: 0.6)
-        : foregroundColor;
+        ? readableInk.withValues(alpha: isDefault ? 0.72 : 0.6)
+        : readableInk;
     Color secondaryTextColor = isCancelled
-        ? foregroundColor.withValues(alpha: 0.48)
-        : foregroundColor.withValues(alpha: 0.75);
+        ? readableInk.withValues(alpha: isDefault ? 0.58 : 0.48)
+        : readableInk.withValues(alpha: isDefault ? 0.82 : 0.75);
 
     switch (cardStyle) {
       case 1:
@@ -492,8 +376,11 @@ abstract final class LessonCardVisualsResolver {
             ? backgroundColor.withValues(
                 alpha: (0.28 * cardOpacity).clamp(0.0, 1.0),
               )
-            : cs.surfaceContainerLowest.withValues(
-                alpha: (0.52 * cardOpacity).clamp(0.0, 1.0),
+            : (isDefault ? cardSurface : cs.surfaceContainerLowest).withValues(
+                alpha: ((isDefault ? 0.78 : 0.52) * cardOpacity).clamp(
+                  0.0,
+                  1.0,
+                ),
               );
         border = Border.all(
           color: isCancelled
@@ -535,11 +422,19 @@ abstract final class LessonCardVisualsResolver {
         break;
       case 3:
         fillColor = isCancelled
-            ? cs.surfaceContainerLowest.withValues(
-                alpha: (0.35 * cardOpacity).clamp(0.0, 1.0),
-              )
-            : cs.surfaceContainerLow.withValues(
-                alpha: (0.60 * cardOpacity).clamp(0.0, 1.0),
+            ? (isDefault
+                  ? Color.alphaBlend(
+                      foregroundColor.withValues(alpha: 0.08),
+                      cardSurface,
+                    )
+                  : cs.surfaceContainerLowest.withValues(
+                      alpha: (0.35 * cardOpacity).clamp(0.0, 1.0),
+                    ))
+            : (isDefault ? cardSurface : cs.surfaceContainerLow).withValues(
+                alpha: ((isDefault ? 0.88 : 0.60) * cardOpacity).clamp(
+                  0.0,
+                  1.0,
+                ),
               );
         border = Border.all(
           color: isCancelled
@@ -562,13 +457,27 @@ abstract final class LessonCardVisualsResolver {
       default:
         fillColor = isCancelled
             ? backgroundColor.withValues(
-                alpha: (0.40 * cardOpacity).clamp(0.0, 1.0),
+                alpha: ((isDefault ? 0.75 : 0.40) * cardOpacity).clamp(
+                  0.0,
+                  1.0,
+                ),
               )
             : backgroundColor.withValues(alpha: cardOpacity.clamp(0.0, 1.0));
         border = Border.all(
-          color: foregroundColor.withValues(alpha: isDark ? 0.25 : 0.15),
-          width: 1.0,
+          color: foregroundColor.withValues(
+            alpha: isDefault ? (isDark ? 0.34 : 0.22) : (isDark ? 0.25 : 0.15),
+          ),
+          width: isDefault && isNow ? 1.6 : 1.0,
         );
+        if (isDefault && !isCancelled && shadows == null) {
+          shadows = [
+            BoxShadow(
+              color: cs.shadow.withValues(alpha: isDark ? 0.22 : 0.06),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ];
+        }
         break;
     }
 
@@ -611,54 +520,6 @@ abstract final class LessonCardVisualsResolver {
           : (accentStyle == 1 ? 1.8 : 0.0),
     );
   }
-}
-
-/// Shared width vocabulary for layouts that need to work from a phone to a
-/// desktop-sized tablet. Keep breakpoints here instead of letting individual
-/// pages make subtly different tablet decisions.
-abstract final class UntisLayout {
-  static const double tabletBreakpoint = 720;
-  static const double expandedBreakpoint = 1000;
-  static const double contentMaxWidth = 1180;
-
-  static bool isTablet(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= tabletBreakpoint;
-
-  static bool isExpanded(BuildContext context) =>
-      MediaQuery.sizeOf(context).width >= expandedBreakpoint;
-
-  static EdgeInsets pagePadding(
-    BuildContext context, {
-    double bottom = 32,
-    double compactHorizontal = 16,
-  }) {
-    final width = MediaQuery.sizeOf(context).width;
-    final horizontal = width >= expandedBreakpoint
-        ? 28.0
-        : width >= tabletBreakpoint
-        ? 24.0
-        : compactHorizontal;
-    return EdgeInsets.fromLTRB(horizontal, 16, horizontal, bottom);
-  }
-
-  static BoxConstraints dialogConstraints(BuildContext context) {
-    final width = MediaQuery.sizeOf(context).width;
-    return BoxConstraints(
-      maxWidth: width >= expandedBreakpoint ? 640 : 560,
-      maxHeight: MediaQuery.sizeOf(context).height * 0.84,
-    );
-  }
-
-  static Widget constrainContent({
-    required Widget child,
-    double maxWidth = contentMaxWidth,
-  }) => Align(
-    alignment: Alignment.topCenter,
-    child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
-      child: child,
-    ),
-  );
 }
 
 /// All app modal routes use the same backdrop treatment. Material's stock
@@ -1284,11 +1145,23 @@ class ThemedSurface extends StatelessWidget {
             tokens.supportsBlur &&
             blurEnabledNotifier.value &&
             (!respectSurfaceBlurPreference || surfaceBlurEnabledNotifier.value);
-        final translucent =
+        final baseColor =
             color ??
-            cs.surfaceContainerLow.withValues(alpha: tokens.surfaceOpacity);
-        final opaque = Color.alphaBlend(translucent, cs.surface);
-        final effectiveColor = blurActive ? translucent : opaque;
+            (tokens.id == AppThemeId.defaultTheme
+                ? untisCardSurfaceColor(
+                    cs,
+                  ).withValues(alpha: tokens.surfaceOpacity)
+                : cs.surfaceContainerLow.withValues(
+                    alpha: tokens.surfaceOpacity,
+                  ));
+        final effectiveColor = blurActive
+            ? baseColor
+            : (color == null && tokens.id == AppThemeId.defaultTheme
+                  ? untisCardSurfaceColor(cs)
+                  : Color.alphaBlend(
+                      baseColor,
+                      Theme.of(context).scaffoldBackgroundColor,
+                    ));
         final effectiveBorder =
             border ??
             Border.all(
@@ -1375,46 +1248,6 @@ class ThemedSurface extends StatelessWidget {
       },
     );
   }
-}
-
-Widget _glassContainer({
-  required BuildContext context,
-  required Widget child,
-  BorderRadiusGeometry borderRadius = const BorderRadius.all(
-    Radius.circular(32),
-  ),
-  double sigma = 30,
-  Color? color,
-  Gradient? gradient,
-  Border? border,
-  bool showShadow = true,
-}) {
-  return ThemedSurface(
-    borderRadius: borderRadius,
-    sigma: sigma,
-    color: color,
-    gradient: gradient,
-    border: border,
-    showShadow: showShadow,
-    child: child,
-  );
-}
-
-Widget _withOptionalBackdropBlur({
-  double sigma = 30,
-  required Widget child,
-  required Widget Function(bool enabled) childBuilder,
-}) {
-  return ValueListenableBuilder<bool>(
-    valueListenable: blurEnabledNotifier,
-    builder: (context, enabled, _) {
-      return _blurEffect(
-        sigma: sigma,
-        enabled: enabled,
-        child: childBuilder(enabled),
-      );
-    },
-  );
 }
 
 Widget _sheetSurface({
@@ -1635,23 +1468,472 @@ Route<T> _buildBouncyRoute<T>(
     return FadeTransition(opacity: opacity, child: result);
   }
 
-  // Use SwipeBackPageRoute when the gesture is enabled to support
-  // native-style edge-swipe back on iOS/Android.
-  if (swipeBackGestureNotifier.value) {
-    return SwipeBackPageRoute<T>(
-      transitionDuration: forwardDuration,
-      reverseTransitionDuration: backwardDuration,
-      pageBuilder: (context, animation, secondaryAnimation) => page,
-      transitionsBuilder: transitionsBuilder,
-    );
-  }
-
-  return PageRouteBuilder<T>(
+  // Always use SwipeBackPageRoute for custom transitions so both Android
+  // predictive back and optional touch edge-swipe share the progressive
+  // background blur and unfade transition.
+  return SwipeBackPageRoute<T>(
     transitionDuration: forwardDuration,
     reverseTransitionDuration: backwardDuration,
     pageBuilder: (context, animation, secondaryAnimation) => page,
     transitionsBuilder: transitionsBuilder,
   );
+}
+
+enum _ProgressiveBackPhase { idle, start, update, commit, cancel }
+
+/// Coordinates both Android's predictive back gesture and optional edge-swipe
+/// touch gestures, rendering a progressive background blur + scrim unfade
+/// behind the shrinking/sliding foreground route while a gesture is active.
+class _ProgressiveBackGestureHost<T> extends StatefulWidget {
+  const _ProgressiveBackGestureHost({
+    required this.route,
+    required this.animation,
+    required this.canStartPredictiveBack,
+    this.canStartTouchGesture,
+    this.onStartTouchGesture,
+    required this.fallbackBuilder,
+    required this.child,
+  });
+
+  final PageRoute<T> route;
+  final Animation<double> animation;
+  final ValueGetter<bool> canStartPredictiveBack;
+  final ValueGetter<bool>? canStartTouchGesture;
+  final ValueGetter<_SwipeBackGestureController<T>>? onStartTouchGesture;
+  final Widget Function(BuildContext context, Widget child) fallbackBuilder;
+  final Widget child;
+
+  @override
+  State<_ProgressiveBackGestureHost<T>> createState() =>
+      _ProgressiveBackGestureHostState<T>();
+}
+
+class _ProgressiveBackGestureHostState<T>
+    extends State<_ProgressiveBackGestureHost<T>>
+    with WidgetsBindingObserver {
+  _ProgressiveBackPhase _predictivePhase = _ProgressiveBackPhase.idle;
+  PredictiveBackEvent? _startBackEvent;
+  PredictiveBackEvent? _currentBackEvent;
+  bool _ownsPredictiveGesture = false;
+  bool _ownsTouchGesture = false;
+  bool _touchDragging = false;
+
+  Offset _lastDragOffset = Offset.zero;
+  double _lastScale = 1.0;
+  BorderRadius _lastBorderRadius = BorderRadius.zero;
+  double _lastBlurSigma = 0.0;
+  double _lastScrimAlpha = 0.0;
+  double _lastDirection = 1.0;
+
+  Offset _commitStartOffset = Offset.zero;
+  double _commitStartScale = 1.0;
+  BorderRadius _commitStartBorderRadius = BorderRadius.zero;
+  double _commitStartBlurSigma = 0.0;
+  double _commitStartScrimAlpha = 0.0;
+  double _commitDirection = 1.0;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.animation.addStatusListener(_handleAnimationStatusChanged);
+  }
+
+  @override
+  void didUpdateWidget(_ProgressiveBackGestureHost<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.animation != oldWidget.animation) {
+      oldWidget.animation.removeStatusListener(_handleAnimationStatusChanged);
+      widget.animation.addStatusListener(_handleAnimationStatusChanged);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.animation.removeStatusListener(_handleAnimationStatusChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _handleAnimationStatusChanged(AnimationStatus status) {
+    if (status != AnimationStatus.completed &&
+        status != AnimationStatus.dismissed) {
+      return;
+    }
+
+    final bool canResetPredictive =
+        _ownsPredictiveGesture &&
+        (_predictivePhase == _ProgressiveBackPhase.commit ||
+            _predictivePhase == _ProgressiveBackPhase.cancel ||
+            _predictivePhase == _ProgressiveBackPhase.idle);
+    final bool canResetTouch = _ownsTouchGesture && !_touchDragging;
+
+    if (!canResetPredictive && !canResetTouch) {
+      return;
+    }
+    if (!mounted) return;
+
+    setState(() {
+      if (canResetPredictive) {
+        _ownsPredictiveGesture = false;
+        _predictivePhase = _ProgressiveBackPhase.idle;
+        _startBackEvent = null;
+        _currentBackEvent = null;
+      }
+      if (canResetTouch) {
+        _ownsTouchGesture = false;
+      }
+    });
+  }
+
+  @override
+  bool handleStartBackGesture(PredictiveBackEvent backEvent) {
+    if (backEvent.isButtonEvent ||
+        _ownsTouchGesture ||
+        !widget.canStartPredictiveBack()) {
+      return false;
+    }
+
+    widget.route.handleStartBackGesture(progress: 1.0 - backEvent.progress);
+    if (mounted) {
+      setState(() {
+        _ownsPredictiveGesture = true;
+        _predictivePhase = _ProgressiveBackPhase.start;
+        _startBackEvent = backEvent;
+        _currentBackEvent = backEvent;
+      });
+    }
+    return true;
+  }
+
+  @override
+  void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
+    if (!_ownsPredictiveGesture) return;
+
+    widget.route.handleUpdateBackGestureProgress(
+      progress: 1.0 - backEvent.progress,
+    );
+    if (mounted) {
+      setState(() {
+        _predictivePhase = _ProgressiveBackPhase.update;
+        _currentBackEvent = backEvent;
+      });
+    }
+  }
+
+  @override
+  void handleCancelBackGesture() {
+    if (!_ownsPredictiveGesture) return;
+
+    if (mounted) {
+      setState(() {
+        _predictivePhase = _ProgressiveBackPhase.cancel;
+        _startBackEvent = null;
+        _currentBackEvent = null;
+      });
+    }
+    widget.route.handleCancelBackGesture();
+
+    if (widget.animation.isCompleted && mounted) {
+      setState(() {
+        _ownsPredictiveGesture = false;
+        _predictivePhase = _ProgressiveBackPhase.idle;
+      });
+    }
+  }
+
+  @override
+  void handleCommitBackGesture() {
+    if (!_ownsPredictiveGesture) return;
+
+    _commitStartOffset = _lastDragOffset;
+    _commitStartScale = _lastScale;
+    _commitStartBorderRadius = _lastBorderRadius;
+    _commitStartBlurSigma = _lastBlurSigma;
+    _commitStartScrimAlpha = _lastScrimAlpha;
+    _commitDirection = _lastDirection;
+
+    if (mounted) {
+      setState(() {
+        _predictivePhase = _ProgressiveBackPhase.commit;
+        _startBackEvent = null;
+        _currentBackEvent = null;
+      });
+    }
+    widget.route.handleCommitBackGesture();
+  }
+
+  double _computeVerticalShift(double screenHeight) {
+    final double startTouchY = _startBackEvent?.touchOffset?.dy ?? 0.0;
+    final double currentTouchY = _currentBackEvent?.touchOffset?.dy ?? 0.0;
+    final double maxShift =
+        screenHeight * _kProgressiveBackVerticalShiftFraction;
+    final double rawShift = currentTouchY - startTouchY;
+    final double normalized = (rawShift.abs() / screenHeight).clamp(0.0, 1.0);
+    final double eased =
+        Curves.easeOut.transform(normalized) * rawShift.sign * maxShift;
+    return eased.clamp(-maxShift, maxShift);
+  }
+
+  Widget _buildProgressiveTransition(BuildContext context) {
+    final bool activePredictive = _ownsPredictiveGesture;
+    final bool activeTouch = _ownsTouchGesture;
+    if ((!activePredictive && !activeTouch) ||
+        (MediaQuery.maybeOf(context)?.disableAnimations ?? false)) {
+      return widget.fallbackBuilder(context, widget.child);
+    }
+
+    return AnimatedBuilder(
+      animation: widget.animation,
+      child: widget.child,
+      builder: (context, child) {
+        final Size screenSize = MediaQuery.sizeOf(context);
+        final ThemeData theme = Theme.of(context);
+        final bool isDark = theme.brightness == Brightness.dark;
+        final Color scrimColor = theme.colorScheme.scrim;
+        final double maxScrimAlpha = isDark
+            ? _kProgressiveBackMaxScrimAlphaDark
+            : _kProgressiveBackMaxScrimAlphaLight;
+        final BorderRadius targetRadius =
+            MediaQuery.displayCornerRadiiOf(context) ??
+            const BorderRadius.all(
+              Radius.circular(_kProgressiveBackFallbackCornerRadius),
+            );
+
+        late final double dx;
+        late final double dy;
+        late final double scale;
+        late final BorderRadius borderRadius;
+        late final double foregroundOpacity;
+        late final double blurSigma;
+        late final double scrimAlpha;
+        late final double direction;
+        late final double shadowT;
+
+        if (activePredictive &&
+            _predictivePhase == _ProgressiveBackPhase.commit) {
+          final double commitProgress = Curves.easeOutCubic.transform(
+            (1.0 - widget.animation.value).clamp(0.0, 1.0),
+          );
+          direction = _commitDirection;
+          dx = lerpDouble(
+            _commitStartOffset.dx,
+            direction * screenSize.width * 0.58,
+            commitProgress,
+          )!;
+          dy = _commitStartOffset.dy;
+          scale = lerpDouble(_commitStartScale, 0.86, commitProgress)!;
+          borderRadius = _commitStartBorderRadius;
+          foregroundOpacity = (1.0 -
+                  Curves.easeOutCubic.transform(
+                    (commitProgress / 0.78).clamp(0.0, 1.0),
+                  ))
+              .clamp(0.0, 1.0);
+          blurSigma = lerpDouble(_commitStartBlurSigma, 0.0, commitProgress)!;
+          scrimAlpha = lerpDouble(_commitStartScrimAlpha, 0.0, commitProgress)!;
+          shadowT = 1.0;
+        } else if (activePredictive) {
+          final double rawProgress =
+              (1.0 - widget.animation.value).clamp(0.0, 1.0);
+          final double easedProgress = Curves.easeOutCubic.transform(
+            rawProgress,
+          );
+          direction = _currentBackEvent?.swipeEdge == SwipeEdge.right
+              ? -1.0
+              : 1.0;
+          dx =
+              direction *
+              screenSize.width *
+              _kProgressiveBackPredictiveMaxShiftFraction *
+              easedProgress;
+          dy = _computeVerticalShift(screenSize.height);
+          scale = lerpDouble(1.0, _kProgressiveBackMinScale, easedProgress)!;
+          final double radiusT = Curves.easeOutCubic.transform(
+            (rawProgress * 3.5).clamp(0.0, 1.0),
+          );
+          borderRadius = BorderRadius.lerp(
+            BorderRadius.zero,
+            targetRadius,
+            radiusT,
+          )!;
+          final double remaining = (1.0 - rawProgress).clamp(0.0, 1.0);
+          blurSigma =
+              _kProgressiveBackMaxBlurSigma *
+              Curves.easeOut.transform(remaining);
+          scrimAlpha = maxScrimAlpha * remaining;
+          foregroundOpacity = 1.0;
+          shadowT = radiusT;
+
+          _lastDragOffset = Offset(dx, dy);
+          _lastScale = scale;
+          _lastBorderRadius = borderRadius;
+          _lastBlurSigma = blurSigma;
+          _lastScrimAlpha = scrimAlpha;
+          _lastDirection = direction;
+        } else {
+          final double rawProgress =
+              (1.0 - widget.animation.value).clamp(0.0, 1.0);
+          direction = Directionality.of(context) == TextDirection.rtl
+              ? -1.0
+              : 1.0;
+          dx = direction * screenSize.width * rawProgress;
+          dy = 0.0;
+          scale = lerpDouble(
+            1.0,
+            0.94,
+            Curves.easeOutCubic.transform((rawProgress * 1.6).clamp(0.0, 1.0)),
+          )!;
+          final double radiusT = Curves.easeOutCubic.transform(
+            (rawProgress * 4.0).clamp(0.0, 1.0),
+          );
+          borderRadius = BorderRadius.lerp(
+            BorderRadius.zero,
+            targetRadius,
+            radiusT,
+          )!;
+          final double remaining = (1.0 - rawProgress).clamp(0.0, 1.0);
+          blurSigma =
+              _kProgressiveBackMaxBlurSigma *
+              Curves.easeOut.transform(remaining);
+          scrimAlpha = maxScrimAlpha * remaining;
+          foregroundOpacity = 1.0;
+          shadowT = radiusT;
+        }
+
+        final bool showBackdrop = blurSigma > 0.05 || scrimAlpha > 0.005;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (showBackdrop)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: ClipRect(
+                    child: blurSigma > 0.05
+                        ? BackdropFilter(
+                            filter: ImageFilter.blur(
+                              sigmaX: blurSigma,
+                              sigmaY: blurSigma,
+                            ),
+                            child: ColoredBox(
+                              color: scrimColor.withValues(alpha: scrimAlpha),
+                            ),
+                          )
+                        : ColoredBox(
+                            color: scrimColor.withValues(alpha: scrimAlpha),
+                          ),
+                  ),
+                ),
+              ),
+            Transform.translate(
+              offset: Offset(dx, dy),
+              child: Transform.scale(
+                scale: scale,
+                alignment: Alignment.center,
+                child: Opacity(
+                  opacity: foregroundOpacity,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: borderRadius,
+                      boxShadow: shadowT > 0.005
+                          ? <BoxShadow>[
+                              BoxShadow(
+                                color: Colors.black.withValues(
+                                  alpha:
+                                      _kProgressiveBackShadowAlpha *
+                                      shadowT *
+                                      foregroundOpacity,
+                                ),
+                                blurRadius: 28.0 * shadowT,
+                                spreadRadius: 2.0 * shadowT,
+                                offset: Offset(
+                                  -6.0 * direction * shadowT,
+                                  4.0 * shadowT,
+                                ),
+                              ),
+                            ]
+                          : null,
+                    ),
+                    child: ClipRRect(
+                      borderRadius: borderRadius,
+                      clipBehavior: borderRadius == BorderRadius.zero
+                          ? Clip.none
+                          : Clip.antiAlias,
+                      child: child,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget content = _buildProgressiveTransition(context);
+    if (widget.canStartTouchGesture == null ||
+        widget.onStartTouchGesture == null) {
+      return content;
+    }
+
+    return _SwipeBackGestureDetector<T>(
+      enabledCallback: () =>
+          !_ownsPredictiveGesture && widget.canStartTouchGesture!(),
+      onStartPopGesture: () {
+        setState(() {
+          _ownsTouchGesture = true;
+          _touchDragging = true;
+        });
+        return widget.onStartTouchGesture!();
+      },
+      onEndPopGesture: () {
+        if (!mounted) return;
+        _touchDragging = false;
+        if (widget.animation.isCompleted || widget.animation.isDismissed) {
+          setState(() {
+            _ownsTouchGesture = false;
+          });
+        }
+      },
+      child: content,
+    );
+  }
+}
+
+/// PageTransitionsBuilder for MaterialPageRoute on Android that renders the
+/// progressive background blur and unfade effect during predictive back
+/// gestures, falling back to [FadeForwardsPageTransitionsBuilder] otherwise.
+class ProgressiveBackPageTransitionsBuilder extends PageTransitionsBuilder {
+  const ProgressiveBackPageTransitionsBuilder({this.fallbackColor});
+
+  final Color? fallbackColor;
+
+  @override
+  Duration get transitionDuration => const Duration(
+    milliseconds: FadeForwardsPageTransitionsBuilder.kTransitionMilliseconds,
+  );
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    return _ProgressiveBackGestureHost<T>(
+      route: route,
+      animation: animation,
+      canStartPredictiveBack: () => route.isCurrent && route.popGestureEnabled,
+      fallbackBuilder: (context, child) => FadeForwardsPageTransitionsBuilder(
+        backgroundColor: fallbackColor,
+      ).buildTransitions(route, context, animation, secondaryAnimation, child),
+      child: child,
+    );
+  }
 }
 
 /// A controller for an iOS-style back gesture that drives the route's
@@ -1733,12 +2015,14 @@ class _SwipeBackGestureDetector<T> extends StatefulWidget {
     super.key,
     required this.enabledCallback,
     required this.onStartPopGesture,
+    this.onEndPopGesture,
     required this.child,
   });
 
   final Widget child;
   final ValueGetter<bool> enabledCallback;
   final ValueGetter<_SwipeBackGestureController<T>> onStartPopGesture;
+  final VoidCallback? onEndPopGesture;
 
   @override
   State<_SwipeBackGestureDetector<T>> createState() =>
@@ -1799,12 +2083,14 @@ class _SwipeBackGestureDetectorState<T>
       ),
     );
     _backGestureController = null;
+    widget.onEndPopGesture?.call();
   }
 
   void _handleDragCancel() {
     assert(mounted);
     _backGestureController?.dragEnd(0.0);
     _backGestureController = null;
+    widget.onEndPopGesture?.call();
   }
 
   void _handlePointerDown(PointerDownEvent event) {
@@ -1902,22 +2188,36 @@ class SwipeBackPageRoute<T> extends PageRoute<T> {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final bool swipeInProgress =
-        navigator?.userGestureInProgress == true && isCurrent;
+    return _ProgressiveBackGestureHost<T>(
+      route: this,
+      animation: animation,
+      canStartPredictiveBack: () => isCurrent && predictiveBackEnabled,
+      canStartTouchGesture: () =>
+          isCurrent &&
+          popGestureEnabled &&
+          navigator?.userGestureInProgress != true,
+      onStartTouchGesture: () => _SwipeBackGestureController<T>(
+        navigator: navigator!,
+        controller: controller!,
+        getIsActive: () => isActive,
+        getIsCurrent: () => isCurrent,
+        route: this,
+      ),
+      fallbackBuilder: (context, child) =>
+          transitionsBuilder(context, animation, secondaryAnimation, child),
+      child: child,
+    );
+  }
 
-    // During the swipe gesture, use a simple linear slide so the page
-    // follows the finger 1:1. Otherwise use the app's custom transition.
-    if (swipeInProgress) {
-      return SlideTransition(
-        position: Tween<Offset>(
-          begin: const Offset(1.0, 0.0),
-          end: Offset.zero,
-        ).animate(CurvedAnimation(parent: animation, curve: Curves.linear)),
-        child: child,
-      );
-    }
-
-    return transitionsBuilder(context, animation, secondaryAnimation, child);
+  bool get predictiveBackEnabled {
+    if (fullscreenDialog) return false;
+    if (isFirst) return false;
+    if (willHandlePopInternally) return false;
+    if (popDisposition == RoutePopDisposition.doNotPop) return false;
+    if (animation?.isCompleted != true) return false;
+    if (secondaryAnimation?.isDismissed != true) return false;
+    if (navigator?.userGestureInProgress == true) return false;
+    return true;
   }
 
   @override
@@ -2230,17 +2530,25 @@ Future<T?> _showUnifiedOptionSheet<T>({
         separatorBuilder: (_, _) => const SizedBox(height: 6),
         itemBuilder: (context, index) {
           final opt = options[index];
+          final isDefault =
+              untisThemeTokensOf(context).id == AppThemeId.defaultTheme;
           final foreground = opt.destructive
               ? cs.error
-              : (opt.selected ? cs.primary : cs.onSurface);
+              : (opt.selected
+                    ? (isDefault ? cs.onPrimaryContainer : cs.primary)
+                    : cs.onSurface);
           final iconBackground = opt.destructive
               ? cs.errorContainer.withValues(alpha: 0.78)
               : opt.selected
-              ? cs.primaryContainer.withValues(alpha: 0.88)
+              ? (isDefault
+                    ? cs.primary.withValues(alpha: 0.14)
+                    : cs.primaryContainer.withValues(alpha: 0.88))
               : cs.surfaceContainerHighest.withValues(alpha: 0.72);
           final rowBackground = opt.selected
-              ? cs.primaryContainer.withValues(alpha: 0.42)
-              : cs.surfaceContainerLow.withValues(alpha: 0.72);
+              ? cs.primaryContainer.withValues(alpha: isDefault ? 0.72 : 0.42)
+              : (isDefault
+                    ? untisCardSurfaceColor(cs)
+                    : cs.surfaceContainerLow.withValues(alpha: 0.72));
 
           final leading =
               opt.leading ??
@@ -2714,6 +3022,46 @@ class ResponsiveFixedGrid extends StatelessWidget {
   }
 }
 
+class _SettingsSegmentScope extends InheritedWidget {
+  final BorderRadius borderRadius;
+
+  const _SettingsSegmentScope({
+    required this.borderRadius,
+    required super.child,
+  });
+
+  static _SettingsSegmentScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_SettingsSegmentScope>();
+
+  @override
+  bool updateShouldNotify(_SettingsSegmentScope oldWidget) =>
+      oldWidget.borderRadius != borderRadius;
+}
+
+BorderRadius _settingsSegmentBorderRadius({
+  required int index,
+  required int count,
+  required double outerRadius,
+}) {
+  final inner = math.min(outerRadius * 0.25, 6.0);
+  if (count <= 1) {
+    return BorderRadius.circular(outerRadius);
+  }
+  if (index == 0) {
+    return BorderRadius.vertical(
+      top: Radius.circular(outerRadius),
+      bottom: Radius.circular(inner),
+    );
+  }
+  if (index == count - 1) {
+    return BorderRadius.vertical(
+      top: Radius.circular(inner),
+      bottom: Radius.circular(outerRadius),
+    );
+  }
+  return BorderRadius.circular(inner);
+}
+
 class SettingsGroup extends StatelessWidget {
   final String? title;
   final List<Widget> children;
@@ -2732,6 +3080,7 @@ class SettingsGroup extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
     final validChildren = children.where((w) {
       if (w is SizedBox && w.width == 0 && w.height == 0) return false;
       return true;
@@ -2750,12 +3099,18 @@ class SettingsGroup extends StatelessWidget {
               padding: const EdgeInsets.only(left: 14, bottom: 8, top: 4),
               child: Text(
                 title!,
-                style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                  fontSize: tokens.id == AppThemeId.manga ? 21 : 13,
-                  fontWeight: FontWeight.w800,
-                  color: cs.primary,
-                  letterSpacing: tokens.id == AppThemeId.cyber ? 1.2 : 0.25,
-                ),
+                style: isExpressive
+                    ? GoogleFonts.outfit(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w700,
+                        color: cs.primary,
+                      )
+                    : Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontSize: tokens.id == AppThemeId.manga ? 21 : 13,
+                        fontWeight: FontWeight.w800,
+                        color: cs.primary,
+                        letterSpacing: tokens.id == AppThemeId.cyber ? 1.2 : 0.25,
+                      ),
               ),
             ),
           ],
@@ -2765,9 +3120,52 @@ class SettingsGroup extends StatelessWidget {
               surfaceCornerRadiusNotifier,
             ]),
             builder: (context, _) {
-              final isExpressive = _usesExpressiveComponents(context);
-              final double defaultRadius =
-                  isExpressive ? 26.0 : tokens.surfaceRadius;
+              if (isExpressive) {
+                final outerRadius = _resolvedSurfaceCornerRadius(24.0);
+                final cardColor = untisCardSurfaceColor(cs);
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (int i = 0; i < validChildren.length; i++) ...[
+                      Builder(
+                        builder: (context) {
+                          final itemRadius = _settingsSegmentBorderRadius(
+                            index: i,
+                            count: validChildren.length,
+                            outerRadius: outerRadius,
+                          );
+                          return ThemedSurface(
+                            borderRadius: itemRadius,
+                            color: cardColor,
+                            border: Border.all(
+                              color: Colors.transparent,
+                              width: 0,
+                            ),
+                            respectSurfaceCornerPreference: false,
+                            showShadow: false,
+                            child: Material(
+                              type: MaterialType.transparency,
+                              borderRadius: itemRadius,
+                              child: _SettingsSegmentScope(
+                                borderRadius: itemRadius,
+                                child: Padding(
+                                  padding: padding ?? EdgeInsets.zero,
+                                  child: validChildren[i],
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                      if (i < validChildren.length - 1)
+                        const SizedBox(height: 3),
+                    ],
+                  ],
+                );
+              }
+
+              final double defaultRadius = tokens.surfaceRadius;
               final groupRadius = BorderRadius.circular(
                 _resolvedSurfaceCornerRadius(defaultRadius),
               );
@@ -2776,7 +3174,7 @@ class SettingsGroup extends StatelessWidget {
                 border: Border.all(
                   color: tokens.id == AppThemeId.manga
                       ? cs.outline
-                      : cs.outlineVariant.withValues(alpha: isExpressive ? 0.22 : 0.30),
+                      : cs.outlineVariant.withValues(alpha: 0.30),
                   width: tokens.borderWidth,
                 ),
                 respectSurfaceCornerPreference: false,
@@ -2798,7 +3196,7 @@ class SettingsGroup extends StatelessWidget {
                             thickness: 0.7,
                             indent: 68,
                             endIndent: 16,
-                            color: cs.outlineVariant.withValues(alpha: isExpressive ? 0.20 : 0.26),
+                            color: cs.outlineVariant.withValues(alpha: 0.26),
                           ),
                       ],
                     ],
@@ -2811,80 +3209,6 @@ class SettingsGroup extends StatelessWidget {
       ),
     );
   }
-}
-
-PreferredSizeWidget _mainTabHeaderAppBar(
-  BuildContext context,
-  String title, {
-  List<Widget>? actions,
-  Widget? leading,
-  PreferredSizeWidget? bottom,
-}) {
-  return RoundedBlurAppBar(
-    height: kToolbarHeight,
-    centerTitle: true,
-    leading: leading,
-    actions: actions,
-    bottom: bottom,
-    title: Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      textAlign: TextAlign.center,
-      style: untisThemeTextStyle(
-        context,
-        display: true,
-        fontSize: 17,
-        fontWeight: FontWeight.w900,
-      ),
-    ),
-  );
-}
-
-PreferredSizeWidget _mainSectionTabBar(
-  BuildContext context, {
-  required TabController controller,
-  required List<({IconData icon, String label})> items,
-  ValueChanged<int>? onTap,
-}) {
-  final cs = Theme.of(context).colorScheme;
-  return TabBar(
-    controller: controller,
-    onTap: (index) {
-      AppHaptics.selection();
-      onTap?.call(index);
-    },
-    indicatorColor: cs.primary,
-    indicatorWeight: 3,
-    dividerColor: Colors.transparent,
-    labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-    labelStyle: GoogleFonts.outfit(fontWeight: FontWeight.w800, fontSize: 14),
-    unselectedLabelStyle: GoogleFonts.outfit(
-      fontWeight: FontWeight.w600,
-      fontSize: 14,
-    ),
-    tabs: [
-      for (final item in items)
-        Tab(
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
-            mainAxisSize: MainAxisSize.max,
-            children: [
-              Icon(item.icon, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  item.label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
-        ),
-    ],
-  );
 }
 
 /// Slider with a light tactile acknowledgement when interaction starts and
@@ -2936,31 +3260,6 @@ class HapticSlider extends StatelessWidget {
   );
 }
 
-PreferredSizeWidget _settingsHeaderAppBar(
-  BuildContext context,
-  String title, {
-  List<Widget>? actions,
-  Widget? leading,
-}) {
-  final cs = Theme.of(context).colorScheme;
-  return RoundedBlurAppBar(
-    height: 64,
-    centerTitle: false,
-    leading: leading,
-    actions: actions,
-    title: Text(
-      title,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-      style: GoogleFonts.outfit(
-        fontSize: 22,
-        fontWeight: FontWeight.w800,
-        color: cs.onSurface,
-      ),
-    ),
-  );
-}
-
 Widget _settingsTooltip({
   required String? message,
   required Widget child,
@@ -2985,12 +3284,14 @@ class SettingsTile extends StatelessWidget {
   final Widget? leading;
   final String title;
   final String? subtitle;
+  final Color? titleColor;
+  final Color? subtitleColor;
   final Widget? trailing;
   final VoidCallback? onTap;
   final bool destructive;
   final bool showSubtitle;
   final bool? semanticsToggled;
-  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? padding;
 
   const SettingsTile({
     super.key,
@@ -3000,35 +3301,52 @@ class SettingsTile extends StatelessWidget {
     this.leading,
     required this.title,
     this.subtitle,
+    this.titleColor,
+    this.subtitleColor,
     this.trailing = const Icon(Icons.chevron_right_rounded),
     this.onTap,
     this.destructive = false,
     this.showSubtitle = true,
     this.semanticsToggled,
-    this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    this.padding,
   });
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final isExpressive = _usesExpressiveComponents(context);
     final hasSubtitle = subtitle != null && subtitle!.trim().isNotEmpty;
+    final resolvedPadding =
+        padding ??
+        EdgeInsets.symmetric(
+          horizontal: isExpressive ? 16 : 14,
+          vertical: isExpressive ? 12 : 10,
+        );
+    final inkRadius = isExpressive
+        ? (_SettingsSegmentScope.maybeOf(context)?.borderRadius ??
+              BorderRadius.circular(24))
+        : BorderRadius.circular(16);
+
     final effectiveLeading =
         leading ??
         (icon != null
             ? Container(
-                width: 40,
-                height: 40,
+                width: isExpressive ? 42 : 40,
+                height: isExpressive ? 42 : 40,
                 decoration: BoxDecoration(
                   color:
                       iconBackgroundColor ??
                       (destructive
                           ? cs.errorContainer
                           : cs.primary.withValues(alpha: 0.14)),
-                  borderRadius: BorderRadius.circular(13),
+                  shape: isExpressive ? BoxShape.circle : BoxShape.rectangle,
+                  borderRadius: isExpressive
+                      ? null
+                      : BorderRadius.circular(13),
                 ),
                 child: Icon(
                   icon,
-                  size: 20,
+                  size: isExpressive ? 21 : 20,
                   color:
                       iconColor ??
                       (destructive ? cs.onErrorContainer : cs.primary),
@@ -3036,17 +3354,19 @@ class SettingsTile extends StatelessWidget {
               )
             : null);
 
+    final effectiveTitleColor =
+        titleColor ?? (destructive ? cs.error : cs.onSurface);
+    final effectiveSubtitleColor = subtitleColor ?? cs.onSurfaceVariant;
+
     final tile = Semantics(
       button: semanticsToggled == null ? onTap != null : null,
       toggled: semanticsToggled,
       label: hasSubtitle ? '$title. $subtitle' : title,
       child: InkWell(
         onTap: onTap,
-        borderRadius: BorderRadius.circular(
-          _expressiveRadius(context, 16, expressiveRadius: 20),
-        ),
+        borderRadius: inkRadius,
         child: Padding(
-          padding: padding,
+          padding: resolvedPadding,
           child: Row(
             children: [
               if (effectiveLeading != null) ...[
@@ -3062,11 +3382,17 @@ class SettingsTile extends StatelessWidget {
                       title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 15,
-                        color: destructive ? cs.error : cs.onSurface,
-                      ),
+                      style: isExpressive
+                          ? GoogleFonts.outfit(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15.5,
+                              color: effectiveTitleColor,
+                            )
+                          : Theme.of(context).textTheme.titleMedium?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: effectiveTitleColor,
+                            ),
                     ),
                     if (showSubtitle && hasSubtitle) ...[
                       const SizedBox(height: 2),
@@ -3074,11 +3400,17 @@ class SettingsTile extends StatelessWidget {
                         subtitle!,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontSize: 12.5,
-                          color: cs.onSurfaceVariant,
-                          height: 1.25,
-                        ),
+                        style: isExpressive
+                            ? GoogleFonts.outfit(
+                                fontSize: 13,
+                                color: effectiveSubtitleColor,
+                                height: 1.25,
+                              )
+                            : Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                fontSize: 12.5,
+                                color: effectiveSubtitleColor,
+                                height: 1.25,
+                              ),
                       ),
                     ],
                   ],
@@ -3131,184 +3463,90 @@ class SettingsSwitchTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SettingsTile(
-      icon: icon,
-      iconColor: iconColor,
-      iconBackgroundColor: iconBackgroundColor,
-      leading: leading,
-      title: title,
-      subtitle: subtitle,
-      showSubtitle: showSubtitle,
-      semanticsToggled: value,
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-      onTap: () {
-        AppHaptics.selection();
-        onChanged(!value);
-      },
-      trailing: Switch(
-        value: value,
-        onChanged: (val) {
+    final isExpressive = _usesExpressiveComponents(context);
+    if (!isExpressive) {
+      return SettingsTile(
+        icon: icon,
+        iconColor: iconColor,
+        iconBackgroundColor: iconBackgroundColor,
+        leading: leading,
+        title: title,
+        subtitle: subtitle,
+        showSubtitle: showSubtitle,
+        semanticsToggled: value,
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        onTap: () {
           AppHaptics.selection();
-          onChanged(val);
+          onChanged(!value);
         },
-        thumbIcon: WidgetStateProperty.resolveWith<Icon?>((states) {
-          if (states.contains(WidgetState.selected)) {
-            return const Icon(Icons.check, size: 14);
-          }
-          return const Icon(Icons.close, size: 14);
-        }),
+        trailing: Switch(
+          value: value,
+          onChanged: (val) {
+            AppHaptics.selection();
+            onChanged(val);
+          },
+          thumbIcon: WidgetStateProperty.resolveWith<Icon?>((states) {
+            if (states.contains(WidgetState.selected)) {
+              return const Icon(Icons.check, size: 14);
+            }
+            return const Icon(Icons.close, size: 14);
+          }),
+        ),
+      );
+    }
+
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final segmentRadius =
+        _SettingsSegmentScope.maybeOf(context)?.borderRadius ??
+        BorderRadius.circular(24);
+    final activeBg = isDark
+        ? cs.primaryContainer.withValues(alpha: 0.45)
+        : cs.primaryContainer;
+    final dividerColor = (value ? cs.onPrimaryContainer : cs.outlineVariant)
+        .withValues(alpha: 0.35);
+
+    return AnimatedContainer(
+      duration: AppMotion.duration(context, const Duration(milliseconds: 220)),
+      curve: Curves.easeOutCubic,
+      decoration: BoxDecoration(
+        color: value ? activeBg : Colors.transparent,
+        borderRadius: segmentRadius,
+      ),
+      child: SettingsTile(
+        icon: icon,
+        iconColor: iconColor,
+        iconBackgroundColor: iconBackgroundColor,
+        leading: leading,
+        title: title,
+        subtitle: subtitle,
+        titleColor: value ? cs.onPrimaryContainer : null,
+        subtitleColor: value
+            ? cs.onPrimaryContainer.withValues(alpha: 0.78)
+            : null,
+        showSubtitle: showSubtitle,
+        semanticsToggled: value,
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+        onTap: () {
+          AppHaptics.selection();
+          onChanged(!value);
+        },
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(width: 1, height: 28, color: dividerColor),
+            const SizedBox(width: 10),
+            Switch(
+              value: value,
+              onChanged: (val) {
+                AppHaptics.selection();
+                onChanged(val);
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
 }
-
-Widget buildSectionHeader(
-  BuildContext context,
-  String title,
-  IconData icon, {
-  int? count,
-  Widget? trailing,
-}) {
-  final cs = Theme.of(context).colorScheme;
-  return Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(6),
-          decoration: BoxDecoration(
-            color: cs.primary.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(10),
-          ),
-          child: Icon(icon, size: 16, color: cs.primary),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          title,
-          style: GoogleFonts.outfit(
-            fontWeight: FontWeight.w800,
-            fontSize: 15,
-            color: cs.onSurface,
-            letterSpacing: -0.2,
-          ),
-        ),
-        if (count != null) ...[
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-            decoration: BoxDecoration(
-              color: cs.primaryContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Text(
-              '$count',
-              style: GoogleFonts.outfit(
-                fontSize: 11,
-                fontWeight: FontWeight.w800,
-                color: cs.primary,
-              ),
-            ),
-          ),
-        ],
-        if (trailing != null) ...[
-          const Spacer(),
-          trailing,
-        ],
-      ],
-    ),
-  );
-}
-
-Widget _sectionHeader(
-  BuildContext context,
-  String title,
-  IconData icon, {
-  int? count,
-  Widget? trailing,
-}) => buildSectionHeader(
-  context,
-  title,
-  icon,
-  count: count,
-  trailing: trailing,
-);
-
-Widget buildUnifiedEmptyState({
-  required BuildContext context,
-  required IconData icon,
-  required String title,
-  required String hint,
-  Widget? action,
-}) {
-  final cs = Theme.of(context).colorScheme;
-  return Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 48),
-    child: Center(
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(22),
-            decoration: BoxDecoration(
-              color: cs.primary.withValues(alpha: 0.1),
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: cs.primary.withValues(alpha: 0.2),
-                width: 1.5,
-              ),
-            ),
-            child: Icon(
-              icon,
-              size: 52,
-              color: cs.primary.withValues(alpha: 0.8),
-            ),
-          ),
-          const SizedBox(height: 20),
-          Text(
-            title,
-            textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-              color: cs.onSurface,
-              letterSpacing: -0.3,
-            ),
-          ),
-          const SizedBox(height: 8),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 320),
-            child: Text(
-              hint,
-              textAlign: TextAlign.center,
-              style: GoogleFonts.outfit(
-                fontSize: 14,
-                color: cs.onSurfaceVariant,
-                height: 1.35,
-              ),
-            ),
-          ),
-          if (action != null) ...[
-            const SizedBox(height: 16),
-            action,
-          ],
-        ],
-      ),
-    ),
-  );
-}
-
-Widget _buildUnifiedEmptyState({
-  required BuildContext context,
-  required IconData icon,
-  required String title,
-  required String hint,
-  Widget? action,
-}) => buildUnifiedEmptyState(
-  context: context,
-  icon: icon,
-  title: title,
-  hint: hint,
-  action: action,
-);
 

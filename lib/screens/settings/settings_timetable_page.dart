@@ -16,61 +16,18 @@ class SettingsTimetablePage extends StatelessWidget {
     }
   }
 
-  String _daySpanLabel(AppL10n l, int span) {
-    switch (span) {
-      case 2:
-        return l.settingsTimetableDaySpanTwo;
-      case 3:
-        return l.settingsTimetableDaySpanThree;
-      case 1:
-      default:
-        return l.settingsTimetableDaySpanOne;
-    }
-  }
-
-  IconData _daySpanIcon(int span) {
-    switch (span) {
-      case 3:
-        return Icons.view_week_rounded;
-      case 2:
-        return Icons.calendar_view_day_rounded;
-      case 1:
-      default:
-        return Icons.today_rounded;
-    }
-  }
-
-  Future<void> _showDaySpanPicker(BuildContext context) async {
+  void _showMonochromeLessonColorDialog(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
-    final current = timetableDaySpanNotifier.value;
-    final selected = await _showUnifiedOptionSheet<int>(
+    _showUntisRgbColorPickerSheet(
       context: context,
-      title: l.settingsTimetableDaySpan,
-      subtitle: l.settingsTimetableDaySpanDesc,
-      options: [
-        _SheetOption(
-          value: 1,
-          title: l.settingsTimetableDaySpanOne,
-          icon: _daySpanIcon(1),
-          selected: current == 1,
-        ),
-        _SheetOption(
-          value: 2,
-          title: l.settingsTimetableDaySpanTwo,
-          icon: _daySpanIcon(2),
-          selected: current == 2,
-        ),
-        _SheetOption(
-          value: 3,
-          title: l.settingsTimetableDaySpanThree,
-          icon: _daySpanIcon(3),
-          selected: current == 3,
-        ),
-      ],
-    );
-    if (selected != null) {
-      await _settingsSetTimetableDaySpan(selected);
-    }
+      title: l.settingsCustomColor,
+      initialColor: Color(monochromeLessonColorNotifier.value),
+      onReset: () => _settingsSetMonochromeLessonColor(0xFF757575),
+    ).then((picked) {
+      if (picked != null) {
+        _settingsSetMonochromeLessonColor(picked.toARGB32());
+      }
+    });
   }
 
   IconData _switchAnimationIcon(int style) {
@@ -128,25 +85,16 @@ class SettingsTimetablePage extends StatelessWidget {
         SettingsGroup(
           title: l.settingsSectionTimetable,
           children: [
-            SettingsTile(
-              icon: Icons.dashboard_customize_rounded,
-              iconBackgroundColor: cs.primaryContainer.withValues(alpha: 0.7),
-              iconColor: cs.onPrimaryContainer,
-              title: l.settingsLessonDesignTitle,
-              subtitle: l.settingsLessonDesignDesc,
-              onTap: () => Navigator.of(
-                context,
-              ).push(_buildBouncyRoute(const SettingsLessonDesignPage())),
-            ),
-            ValueListenableBuilder<int>(
-              valueListenable: timetableDaySpanNotifier,
-              builder: (context, span, _) => SettingsTile(
-                icon: _daySpanIcon(span),
-                iconBackgroundColor: cs.primaryContainer.withValues(alpha: 0.7),
-                iconColor: cs.onPrimaryContainer,
-                title: l.settingsTimetableDaySpan,
-                subtitle: _daySpanLabel(l, span),
-                onTap: () => _showDaySpanPicker(context),
+            ValueListenableBuilder<bool>(
+              valueListenable: showCancelledNotifier,
+              builder: (context, value, _) => SettingsSwitchTile(
+                icon: Icons.event_busy_rounded,
+                iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.7),
+                iconColor: cs.onErrorContainer,
+                title: l.settingsShowCancelled,
+                subtitle: l.settingsShowCancelledDesc,
+                value: value,
+                onChanged: _settingsSetShowCancelled,
               ),
             ),
             _buildShowFullTeacherNamesTile(
@@ -168,42 +116,48 @@ class SettingsTimetablePage extends StatelessWidget {
                 onTap: () => _showSwitchAnimationPicker(context),
               ),
             ),
-            ValueListenableBuilder<bool>(
-              valueListenable: showCancelledNotifier,
-              builder: (context, value, _) => SettingsSwitchTile(
-                icon: Icons.event_busy_rounded,
-                iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.7),
-                iconColor: cs.onErrorContainer,
-                title: l.settingsShowCancelled,
-                subtitle: l.settingsShowCancelledDesc,
-                value: value,
-                onChanged: _settingsSetShowCancelled,
-              ),
-            ),
           ],
         ),
         const SizedBox(height: 16),
-        SettingsGroup(
-          title: l.settingsRefreshPushWidgetNow,
-          children: [
-            SettingsTile(
-              icon: Icons.sync_rounded,
-              iconBackgroundColor: cs.primaryContainer.withValues(alpha: 0.7),
-              iconColor: cs.onPrimaryContainer,
-              title: l.settingsRefreshPushWidgetNow,
-              subtitle: l.settingsRefreshPushWidgetNowDesc,
-              onTap: () async {
-                await updateUntisData();
-                if (!context.mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(
-                    content: Text(l.settingsBackgroundLoading),
-                    behavior: SnackBarBehavior.floating,
+        ValueListenableBuilder<bool>(
+          valueListenable: monochromeLessonsNotifier,
+          builder: (context, monochromeEnabled, _) => SettingsGroup(
+            title: l.settingsAppearanceTimetable,
+            children: [
+              SettingsTile(
+                icon: Icons.dashboard_customize_rounded,
+                iconBackgroundColor: cs.primaryContainer.withValues(alpha: 0.7),
+                iconColor: cs.onPrimaryContainer,
+                title: l.settingsLessonDesignTitle,
+                subtitle: l.settingsLessonDesignDesc,
+                onTap: () => Navigator.of(
+                  context,
+                ).push(_buildBouncyRoute(const SettingsLessonDesignPage())),
+              ),
+              SettingsSwitchTile(
+                icon: Icons.tonality_rounded,
+                iconBackgroundColor: cs.surfaceContainerHighest,
+                iconColor: cs.onSurfaceVariant,
+                title: l.settingsMonochromeLessons,
+                subtitle: l.settingsMonochromeLessonsDesc,
+                value: monochromeEnabled,
+                onChanged: _settingsSetMonochromeLessons,
+              ),
+              if (monochromeEnabled)
+                ValueListenableBuilder<int>(
+                  valueListenable: monochromeLessonColorNotifier,
+                  builder: (context, color, _) => SettingsTile(
+                    icon: Icons.palette_rounded,
+                    iconBackgroundColor: Color(color).withValues(alpha: 0.18),
+                    iconColor: Color(color),
+                    title: l.settingsCustomColor,
+                    subtitle:
+                        '#${color.toRadixString(16).substring(2).toUpperCase()}',
+                    onTap: () => _showMonochromeLessonColorDialog(context),
                   ),
-                );
-              },
-            ),
-          ],
+                ),
+            ],
+          ),
         ),
       ],
     );
@@ -677,22 +631,18 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final mq = MediaQuery.of(context);
 
     if (!appThemeCapabilities(
       visualThemeNotifier.value,
     ).supportsAdvancedLessonStyle) {
-      return Scaffold(
-        extendBodyBehindAppBar: true,
-        appBar: _settingsHeaderAppBar(context, l.settingsLessonDesignTitle),
-        body: _AnimatedBackground(
-          child: ListView(
-            padding: EdgeInsets.fromLTRB(
-              16,
-              mq.padding.top + 64 + 12,
-              16,
-              mq.padding.bottom + 80,
-            ),
+      return UntisPageScaffold(
+        title: l.settingsLessonDesignTitle,
+        headerStyle: UntisHeaderStyle.settings,
+        withAnimatedBackground: true,
+        body: Builder(
+          builder: (context) => UntisScrollBody(
+            extraTopPadding: UntisSpacing.md,
+            bottomPadding: 80,
             children: [
               SettingsGroup(
                 title: l.settingsLessonDesignTitle,
@@ -776,17 +726,14 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
       );
     }
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: _settingsHeaderAppBar(context, l.settingsLessonDesignTitle),
-      body: _AnimatedBackground(
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            mq.padding.top + 64 + 12,
-            16,
-            mq.padding.bottom + 120,
-          ),
+    return UntisPageScaffold(
+      title: l.settingsLessonDesignTitle,
+      headerStyle: UntisHeaderStyle.settings,
+      withAnimatedBackground: true,
+      body: Builder(
+        builder: (context) => UntisScrollBody(
+          extraTopPadding: UntisSpacing.md,
+          bottomPadding: UntisSpacing.settingsBottomClearance,
           children: [
             // ── LIVE PREVIEW ──
             _buildLivePreview(context, l, cs, isDark),
@@ -862,13 +809,13 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
             ),
 
             // ── GROUP 3: FROSTED GLASS & BLUR ──
-            SettingsGroup(
-              title: l.settingsLessonBlur,
-              children: [
-                ValueListenableBuilder<bool>(
-                  valueListenable: lessonBlurEnabledNotifier,
-                  builder: (context, blurEnabled, _) {
-                    return SettingsSwitchTile(
+            ValueListenableBuilder<bool>(
+              valueListenable: lessonBlurEnabledNotifier,
+              builder: (context, blurEnabled, _) {
+                return SettingsGroup(
+                  title: l.settingsLessonBlur,
+                  children: [
+                    SettingsSwitchTile(
                       icon: Icons.blur_on_rounded,
                       iconBackgroundColor: cs.secondaryContainer.withValues(
                         alpha: 0.7,
@@ -878,16 +825,52 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                       subtitle: l.settingsLessonBlurDesc,
                       value: blurEnabled,
                       onChanged: _settingsSetLessonBlurEnabled,
-                    );
-                  },
-                ),
-                ValueListenableBuilder<bool>(
-                  valueListenable: lessonBlurEnabledNotifier,
-                  builder: (context, blurEnabled, _) {
-                    if (!blurEnabled) return const SizedBox.shrink();
-                    return ValueListenableBuilder<double>(
-                      valueListenable: lessonBlurAmountNotifier,
-                      builder: (context, amount, _) {
+                    ),
+                    if (blurEnabled)
+                      ValueListenableBuilder<double>(
+                        valueListenable: lessonBlurAmountNotifier,
+                        builder: (context, amount, _) {
+                          return Padding(
+                            padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      l.settingsLessonBlurAmount,
+                                      style: GoogleFonts.outfit(
+                                        fontWeight: FontWeight.w600,
+                                        fontSize: 13,
+                                        color: cs.onSurface,
+                                      ),
+                                    ),
+                                    Text(
+                                      '${amount.round()} px',
+                                      style: GoogleFonts.outfit(
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13,
+                                        color: cs.primary,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                HapticSlider(
+                                  value: amount,
+                                  min: 4,
+                                  max: 28,
+                                  onChanged: _settingsSetLessonBlurAmount,
+                                ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+                    ValueListenableBuilder<double>(
+                      valueListenable: lessonCardOpacityNotifier,
+                      builder: (context, opacity, _) {
                         return Padding(
                           padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
                           child: Column(
@@ -898,7 +881,7 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                                     MainAxisAlignment.spaceBetween,
                                 children: [
                                   Text(
-                                    l.settingsLessonBlurAmount,
+                                    l.settingsLessonCardOpacity,
                                     style: GoogleFonts.outfit(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 13,
@@ -906,7 +889,7 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                                     ),
                                   ),
                                   Text(
-                                    '${amount.round()} px',
+                                    '${(opacity * 100).round()}%',
                                     style: GoogleFonts.outfit(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13,
@@ -916,59 +899,19 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                                 ],
                               ),
                               HapticSlider(
-                                value: amount,
-                                min: 4,
-                                max: 28,
-                                onChanged: _settingsSetLessonBlurAmount,
+                                value: opacity,
+                                min: 0.30,
+                                max: 1.0,
+                                onChanged: _settingsSetLessonCardOpacity,
                               ),
                             ],
                           ),
                         );
                       },
-                    );
-                  },
-                ),
-                ValueListenableBuilder<double>(
-                  valueListenable: lessonCardOpacityNotifier,
-                  builder: (context, opacity, _) {
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                l.settingsLessonCardOpacity,
-                                style: GoogleFonts.outfit(
-                                  fontWeight: FontWeight.w600,
-                                  fontSize: 13,
-                                  color: cs.onSurface,
-                                ),
-                              ),
-                              Text(
-                                '${(opacity * 100).round()}%',
-                                style: GoogleFonts.outfit(
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                  color: cs.primary,
-                                ),
-                              ),
-                            ],
-                          ),
-                          HapticSlider(
-                            value: opacity,
-                            min: 0.30,
-                            max: 1.0,
-                            onChanged: _settingsSetLessonCardOpacity,
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                ),
-              ],
+                    ),
+                  ],
+                );
+              },
             ),
 
             // ── GROUP 4: CORNERS & ACCENTS ──
@@ -1192,32 +1135,6 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                       subtitle: l.settingsCancelledColorDesc,
                       onTap: () =>
                           _showCancelledColorPicker(context, cancelledColor),
-                    );
-                  },
-                ),
-              ],
-            ),
-
-            // ── GROUP 6: SYNC & ACTIONS ──
-            SettingsGroup(
-              title: l.settingsRefreshPushWidgetNow,
-              children: [
-                SettingsTile(
-                  icon: Icons.sync_rounded,
-                  iconBackgroundColor: cs.primaryContainer.withValues(
-                    alpha: 0.7,
-                  ),
-                  iconColor: cs.onPrimaryContainer,
-                  title: l.settingsRefreshPushWidgetNow,
-                  subtitle: l.settingsRefreshPushWidgetNowDesc,
-                  onTap: () async {
-                    await updateUntisData();
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(l.settingsBackgroundLoading),
-                        behavior: SnackBarBehavior.floating,
-                      ),
                     );
                   },
                 ),

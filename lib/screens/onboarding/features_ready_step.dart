@@ -5,10 +5,7 @@ part of '../../main.dart';
 class FeaturesReadyStep extends StatelessWidget {
   final VoidCallback onComplete;
 
-  const FeaturesReadyStep({
-    super.key,
-    required this.onComplete,
-  });
+  const FeaturesReadyStep({super.key, required this.onComplete});
 
   @override
   Widget build(BuildContext context) {
@@ -94,63 +91,19 @@ class FeaturesReadyStep extends StatelessWidget {
             ),
             const SizedBox(height: 28),
 
-            // Clean, essential highlight cards
-            ...features.map((feature) {
-              final (icon, title, desc, accent) = feature;
-              return Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHigh.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(22),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.28),
-                    ),
+            SettingsGroup(
+              children: [
+                for (final (icon, title, desc, accent) in features)
+                  SettingsTile(
+                    icon: icon,
+                    iconColor: accent,
+                    iconBackgroundColor: accent.withValues(alpha: 0.15),
+                    title: title,
+                    subtitle: desc,
+                    trailing: null,
                   ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 44,
-                        height: 44,
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Icon(icon, size: 22, color: accent),
-                      ),
-                      const SizedBox(width: 14),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              title,
-                              style: untisThemeTextStyle(
-                                context,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              desc,
-                              style: untisThemeTextStyle(
-                                context,
-                                fontSize: 12.5,
-                                color: colors.onSurfaceVariant,
-                                height: 1.35,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              );
-            }),
+              ],
+            ),
             const SizedBox(height: 16),
           ],
         ),

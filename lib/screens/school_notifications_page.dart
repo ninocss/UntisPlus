@@ -74,7 +74,9 @@ class SchoolNotificationsPage extends StatefulWidget {
       _SchoolNotificationsPageState();
 }
 
-class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
+class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
+    with TickerProviderStateMixin {
+  late final TabController _tabController;
   List<_SchoolNotificationItem> _newsItems = const [];
   List<_SchoolNotificationItem> _inboxItems = const [];
   bool _showInbox = false;
@@ -82,7 +84,6 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
   bool _loading = true;
   String? _newsError;
   String? _inboxError;
-  String? get _error => _showInbox ? _inboxError : _newsError;
   bool _refreshing = false;
   Future<void>? _reloadFuture;
   final TextEditingController _searchController = TextEditingController();
@@ -90,8 +91,24 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
 
   @override
   void dispose() {
+    _tabController.removeListener(_onTabChanged);
+    _tabController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _onTabChanged() {
+    final showInbox = _tabController.index == 1;
+    if (showInbox == _showInbox) return;
+    if (!_tabController.indexIsChanging) {
+      unawaited(AppHaptics.selection());
+    }
+    setState(() {
+      _showInbox = showInbox;
+      _selectedNotificationId = _firstNotificationId(
+        showInbox ? _inboxItems : _newsItems,
+      );
+    });
   }
 
   String _infoLabel(AppL10n l, String key) {
@@ -131,79 +148,6 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
           '${item.title} ${item.previewBody} ${item.author ?? ''}'.toLowerCase();
       return terms.every((term) => text.contains(term));
     }).toList();
-  }
-
-  Widget _buildSearchBar(BuildContext context, AppL10n l) {
-    final cs = Theme.of(context).colorScheme;
-    final tokens = untisThemeTokensOf(context);
-    final isExpressive = _usesExpressiveComponents(context);
-    final double defaultRadius = isExpressive ? 28.0 : tokens.surfaceRadius;
-    final radius = BorderRadius.circular(
-      _resolvedSurfaceCornerRadius(defaultRadius),
-    );
-
-    return ThemedSurface(
-      borderRadius: radius,
-      color: isExpressive
-          ? cs.surfaceContainerHigh.withValues(alpha: 0.55)
-          : null,
-      border: Border.all(
-        color: tokens.id == AppThemeId.manga
-            ? cs.outline
-            : cs.outlineVariant.withValues(alpha: isExpressive ? 0.20 : 0.32),
-        width: tokens.borderWidth,
-      ),
-      respectSurfaceCornerPreference: false,
-      showShadow: false,
-      child: TextField(
-        key: const ValueKey('info-search-field'),
-        controller: _searchController,
-        onChanged: (value) => setState(() => _searchQuery = value),
-        textAlignVertical: TextAlignVertical.center,
-        style: GoogleFonts.outfit(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: cs.onSurface,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: false,
-          fillColor: Colors.transparent,
-          hintText: _infoLabel(l, 'search_hint'),
-          hintStyle: GoogleFonts.outfit(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: cs.onSurfaceVariant.withValues(alpha: 0.75),
-          ),
-          prefixIcon: Icon(Icons.search_rounded, size: 21, color: cs.primary),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 44,
-            minHeight: 44,
-          ),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                )
-              : null,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-        ),
-      ),
-    );
   }
 
   String _messageForFailure(WebUntisFailure failure) {
@@ -279,6 +223,8 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _tabController.addListener(_onTabChanged);
     if (widget.isActive) {
       unawaited(_reload(showSpinner: true));
     }
@@ -672,64 +618,67 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
   Widget _buildTabletNotificationList(
     BuildContext context,
     List<_SchoolNotificationItem> items,
-    _SchoolNotificationItem? selected,
-  ) {
+    _SchoolNotificationItem? selected, {
+    required bool isInbox,
+  }) {
     final cs = Theme.of(context).colorScheme;
     final isExpressive = _usesExpressiveComponents(context);
     return ListView.separated(
-      padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
+      padding: const EdgeInsets.fromLTRB(
+        UntisSpacing.sm,
+        UntisSpacing.sm,
+        UntisSpacing.sm,
+        UntisSpacing.xxl,
+      ),
       itemCount: items.length,
-      separatorBuilder: (_, _) => const SizedBox(height: 8),
+      separatorBuilder: (_, _) => const SizedBox(height: UntisSpacing.sm),
       itemBuilder: (context, index) {
         final item = items[index];
         final isSelected = item.id == selected?.id;
-        final isUnread = _showInbox && _unreadMessageIds.contains(item.id);
+        final isUnread = isInbox && _unreadMessageIds.contains(item.id);
         final itemRadius = BorderRadius.circular(isExpressive ? 20 : 16);
+        final isDefault =
+            untisThemeTokensOf(context).id == AppThemeId.defaultTheme;
         return Material(
           color: isSelected
-              ? cs.secondaryContainer.withValues(alpha: 0.85)
-              : cs.surfaceContainerLow.withValues(alpha: 0.56),
+              ? (isDefault
+                    ? cs.primaryContainer
+                    : cs.secondaryContainer.withValues(alpha: 0.85))
+              : (isDefault
+                    ? untisCardSurfaceColor(cs)
+                    : cs.surfaceContainerLow.withValues(alpha: 0.56)),
           borderRadius: itemRadius,
           child: InkWell(
             borderRadius: itemRadius,
             onTap: () {
-              if (_showInbox) _markMessageOpened(item);
+              if (isInbox) _markMessageOpened(item);
               setState(() => _selectedNotificationId = item.id);
             },
             child: Padding(
               padding: EdgeInsets.symmetric(
                 horizontal: 14,
-                vertical: isExpressive ? 12 : 10,
+                vertical: isExpressive ? UntisSpacing.md : 10,
               ),
               child: Row(
                 children: [
-                  Container(
-                    width: isExpressive ? 44 : 40,
-                    height: isExpressive ? 44 : 40,
-                    decoration: BoxDecoration(
-                      color: isSelected
-                          ? cs.primary.withValues(alpha: 0.22)
-                          : (_showInbox
-                              ? cs.secondary.withValues(alpha: 0.16)
-                              : cs.primary.withValues(alpha: 0.12)),
-                      borderRadius: BorderRadius.circular(
-                        isExpressive ? 14 : 12,
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Icon(
-                      _showInbox
-                          ? (isUnread
+                  UntisIconBadge(
+                    icon: isInbox
+                        ? (isUnread
                               ? Icons.mark_email_unread_rounded
                               : Icons.mail_rounded)
-                          : Icons.campaign_rounded,
-                      color: isSelected
-                          ? cs.primary
-                          : (_showInbox ? cs.secondary : cs.primary),
-                      size: isExpressive ? 22 : 20,
-                    ),
+                        : Icons.campaign_rounded,
+                    color: isSelected
+                        ? cs.primary
+                        : (isInbox ? cs.secondary : cs.primary),
+                    backgroundColor: isSelected
+                        ? cs.primary.withValues(alpha: 0.22)
+                        : (isInbox
+                              ? cs.secondary.withValues(alpha: 0.16)
+                              : cs.primary.withValues(alpha: 0.12)),
+                    size: isExpressive ? 44 : 40,
+                    iconSize: isExpressive ? UntisIconSize.cardLeading : 20,
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: UntisSpacing.md),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -747,7 +696,9 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
                                       : FontWeight.w700,
                                   fontSize: 15,
                                   color: isSelected
-                                      ? cs.onSecondaryContainer
+                                      ? (isDefault
+                                            ? cs.onPrimaryContainer
+                                            : cs.onSecondaryContainer)
                                       : cs.onSurface,
                                 ),
                               ),
@@ -771,7 +722,8 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
                             item.previewBody,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
+                            style: untisCardBodyStyle(
+                              context,
                               fontSize: 12.5,
                               color: isSelected
                                   ? cs.onSecondaryContainer.withValues(
@@ -799,7 +751,7 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
                       ],
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: UntisSpacing.sm),
                   Icon(
                     Icons.chevron_right_rounded,
                     size: 20,
@@ -822,6 +774,7 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
       _buildBouncyRoute(const _MessageComposePage()),
     );
     if (!mounted || sent != true) return;
+    _tabController.animateTo(1);
     setState(() => _showInbox = true);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -832,552 +785,418 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
     unawaited(_reload());
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l = appL10nFor(appLocaleNotifier.value);
+  Widget _buildNotificationCard(
+    BuildContext context,
+    AppL10n l,
+    _SchoolNotificationItem item, {
+    required bool isInbox,
+  }) {
     final cs = Theme.of(context).colorScheme;
     final tokens = untisThemeTokensOf(context);
     final isExpressive = _usesExpressiveComponents(context);
-    final rawActiveItems = _showInbox ? _inboxItems : _newsItems;
-    final activeItems = _filterItems(rawActiveItems);
+    final isDefault = tokens.id == AppThemeId.defaultTheme;
+    final isUnread = isInbox && _unreadMessageIds.contains(item.id);
+    final ext = item.uniformAttachmentExtension;
+
+    return UntisSurfaceCard(
+      margin: const EdgeInsets.only(bottom: UntisSpacing.cardGap),
+      color: isUnread
+          ? (isDefault
+                ? untisTintedCardColor(
+                    cs,
+                    cs.primary,
+                    lightTint: 0.14,
+                    darkTint: 0.24,
+                  )
+                : cs.secondaryContainer.withValues(alpha: 0.55))
+          : (isDefault
+                ? untisCardSurfaceColor(cs)
+                : cs.surfaceContainerLow.withValues(alpha: 0.65)),
+      border: Border.all(
+        color: isUnread
+            ? (isDefault ? cs.primary : cs.secondary).withValues(alpha: 0.3)
+            : cs.outlineVariant.withValues(
+                alpha: isDefault ? 0.16 : (isExpressive ? 0.20 : 0.30),
+              ),
+        width: tokens.borderWidth,
+      ),
+      onTap: () {
+        if (isInbox) _markMessageOpened(item);
+        Navigator.push(
+          context,
+          _buildBouncyRoute(
+            _SchoolNotificationDetailPage(item: item, isInbox: isInbox),
+          ),
+        );
+      },
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              UntisIconBadge(
+                icon: isInbox
+                    ? (isUnread
+                          ? Icons.mark_email_unread_rounded
+                          : Icons.mail_rounded)
+                    : Icons.campaign_rounded,
+                color: isInbox
+                    ? (isUnread ? cs.onSecondaryContainer : cs.secondary)
+                    : cs.primary,
+                backgroundColor: isInbox
+                    ? (isUnread
+                          ? cs.secondaryContainer
+                          : cs.secondary.withValues(alpha: 0.16))
+                    : cs.primary.withValues(alpha: 0.12),
+                size: isExpressive ? 44 : 40,
+                iconSize: isExpressive ? UntisIconSize.cardLeading : 20,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.title,
+                        style: untisCardTitleStyle(context),
+                      ),
+                    ),
+                    if (isUnread) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        width: 9,
+                        height: 9,
+                        decoration: BoxDecoration(
+                          color: cs.primary,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: UntisSpacing.sm),
+              Icon(
+                Icons.chevron_right_rounded,
+                color: cs.onSurfaceVariant.withValues(alpha: 0.6),
+                size: 20,
+              ),
+            ],
+          ),
+          if (item.previewBody.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Text(
+              item.previewBody,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: untisCardBodyStyle(context),
+            ),
+          ],
+          const SizedBox(height: UntisSpacing.md),
+          Wrap(
+            spacing: UntisSpacing.sm,
+            runSpacing: 6,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              if (item.date != null)
+                UntisBadge.meta(
+                  icon: Icons.schedule_rounded,
+                  label: _formatDate(item.date),
+                  maxWidth: 160,
+                ),
+              if ((item.author ?? '').isNotEmpty)
+                UntisBadge.meta(
+                  icon: Icons.person_outline_rounded,
+                  label: item.author!,
+                  maxWidth: 160,
+                ),
+              if (item.attachments.isNotEmpty)
+                UntisBadge.meta(
+                  icon: Icons.attach_file_rounded,
+                  label: l.infoAttachmentLabel(item.attachments.length, ext),
+                  backgroundColor: cs.primaryContainer.withValues(alpha: 0.40),
+                  foregroundColor: cs.primary,
+                  iconColor: cs.primary,
+                  borderColor: cs.primary.withValues(alpha: 0.20),
+                  maxWidth: 180,
+                ),
+            ],
+          ),
+          if (item.url != null) ...[
+            const SizedBox(height: UntisSpacing.sm),
+            TextButton.icon(
+              onPressed: () => _openInfoUrl(context, item.url),
+              icon: const Icon(Icons.open_in_new_rounded, size: 16),
+              label: Text(
+                l.infoOpenLink,
+                style: untisBadgeTextStyle(context, fontSize: 13),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabContent(BuildContext context, {required bool isInbox}) {
+    final l = appL10nFor(appLocaleNotifier.value);
+    final isExpressive = _usesExpressiveComponents(context);
+    final isCurrentTab = isInbox == _showInbox;
+    final rawItems = isInbox ? _inboxItems : _newsItems;
+    final activeItems = _filterItems(rawItems);
+    final error = isInbox ? _inboxError : _newsError;
     final isExpanded = UntisLayout.isTablet(context);
     final masterWidth = (MediaQuery.sizeOf(context).width * 0.34)
         .clamp(280.0, 360.0)
         .toDouble();
     final selectedItem = _selectedItem(activeItems);
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: Colors.transparent,
-      appBar: _mainTabHeaderAppBar(
-        context,
-        l.infoTitle,
-        actions: [
-          if (_showInbox)
-            IconButton(
-              tooltip: l.messageComposeTitle,
-              onPressed: _openMessageComposer,
-              icon: const Icon(Icons.edit_rounded),
-            ),
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: IconButton(
-              tooltip: _lastUpdated == null
-                  ? l.reload
-                  : '${l.reload} (${_formatDate(_lastUpdated)})',
-              onPressed: _refreshing ? null : _reload,
-              icon: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 180),
-                child: _refreshing
-                    ? SizedBox(
-                        key: const ValueKey('notifications-refreshing'),
-                        width: 20,
-                        height: 20,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: cs.onSurfaceVariant,
-                        ),
-                      )
-                    : const Icon(
-                        Icons.refresh_rounded,
-                        key: ValueKey('notifications-refresh'),
-                      ),
-              ),
-            ),
-          ),
-        ],
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          ExpressiveRefreshIndicator(
-            onRefresh: _reload,
-            child: ListView(
-              physics: const AlwaysScrollableScrollPhysics(),
-              padding: UntisLayout.pagePadding(context, bottom: 150).copyWith(
-                top: MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
-              ),
-              children: [
-                _buildSearchBar(context, l),
-                const SizedBox(height: 12),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  style: ButtonStyle(
-                    visualDensity: VisualDensity.comfortable,
-                    shape: WidgetStateProperty.all(
-                      RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(
-                          isExpressive ? 20 : 16,
-                        ),
-                      ),
-                    ),
-                    side: WidgetStateProperty.resolveWith((states) {
-                      return BorderSide(
-                        color: cs.outlineVariant.withValues(
-                          alpha: isExpressive ? 0.20 : 0.32,
-                        ),
-                        width: tokens.borderWidth,
-                      );
-                    }),
-                    backgroundColor: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return cs.secondaryContainer.withValues(alpha: 0.90);
-                      }
-                      return cs.surfaceContainerLow.withValues(alpha: 0.50);
-                    }),
-                    foregroundColor: WidgetStateProperty.resolveWith((states) {
-                      if (states.contains(WidgetState.selected)) {
-                        return cs.onSecondaryContainer;
-                      }
-                      return cs.onSurfaceVariant;
-                    }),
-                    textStyle: WidgetStateProperty.all(
-                      GoogleFonts.outfit(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  segments: [
-                    ButtonSegment<bool>(
-                      value: false,
-                      label: Text(l.start),
-                      icon: Icon(
-                        _showInbox
-                            ? Icons.campaign_outlined
-                            : Icons.campaign_rounded,
-                      ),
-                    ),
-                    ButtonSegment<bool>(
-                      value: true,
-                      label: Text(l.notifications),
-                      icon: Badge(
-                        isLabelVisible: _unreadMessageIds.isNotEmpty,
-                        label: Text('${_unreadMessageIds.length}'),
-                        child: Icon(
-                          _showInbox
-                              ? Icons.inbox_rounded
-                              : Icons.inbox_outlined,
-                        ),
-                      ),
-                    ),
-                  ],
-                  selected: {_showInbox},
-                  onSelectionChanged: (selection) {
-                    final showInbox = selection.first;
-                    if (showInbox == _showInbox) return;
-                    unawaited(AppHaptics.selection());
-                    setState(() {
-                      _showInbox = showInbox;
-                      _selectedNotificationId = _firstNotificationId(
-                        showInbox ? _inboxItems : _newsItems,
-                      );
-                    });
-                  },
+    final searchBar = UntisSearchBar(
+      fieldKey: isCurrentTab ? const ValueKey('info-search-field') : null,
+      controller: _searchController,
+      hintText: _infoLabel(l, 'search_hint'),
+      hasText: _searchQuery.isNotEmpty,
+      onChanged: (value) => setState(() => _searchQuery = value),
+      onClear: () => setState(() => _searchQuery = ''),
+    );
+
+    final emptyIcon = isInbox ? Icons.inbox_outlined : Icons.campaign_outlined;
+
+    if (isExpanded) {
+      final mq = MediaQuery.paddingOf(context);
+      final horizontal = UntisLayout.horizontalPadding(context);
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          horizontal,
+          mq.top + UntisSpacing.lg,
+          horizontal,
+          mq.bottom + 112,
+        ),
+        child: Column(
+          children: [
+            searchBar,
+            if (_loading && rawItems.isEmpty)
+              const Expanded(child: UntisLoadingState(topPadding: 0))
+            else ...[
+              if (_refreshing && activeItems.isNotEmpty)
+                const UntisLoadingState.inline(),
+              if (error != null)
+                UntisStatusBanner(
+                  margin: const EdgeInsets.only(top: UntisSpacing.md),
+                  message: error,
+                  tone: UntisStatusTone.error,
                 ),
-                if (_loading && rawActiveItems.isEmpty) ...[
-                  const SizedBox(height: 100),
-                  const Center(child: CircularProgressIndicator()),
-                ] else ...[
-                  if (_refreshing && activeItems.isNotEmpty)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(4),
-                        child: const LinearProgressIndicator(),
-                      ),
-                    ),
-                  if (_error != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 12),
-                      child: ThemedSurface(
-                        borderRadius: BorderRadius.circular(
-                          isExpressive ? 20 : 16,
-                        ),
-                        color: cs.errorContainer.withValues(alpha: 0.55),
-                        border: Border.all(
-                          color: cs.error.withValues(alpha: 0.3),
-                          width: tokens.borderWidth,
-                        ),
-                        respectSurfaceCornerPreference: false,
-                        showShadow: false,
-                        child: Padding(
-                          padding: const EdgeInsets.all(16),
-                          child: Row(
-                            children: [
-                              Icon(
-                                Icons.error_outline_rounded,
-                                color: cs.error,
-                                size: 22,
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Text(
-                                  _error!,
-                                  style: GoogleFonts.outfit(
-                                    color: cs.onErrorContainer,
-                                    fontWeight: FontWeight.w700,
-                                    fontSize: 14,
+              const SizedBox(height: UntisSpacing.lg),
+              Expanded(
+                child: rawItems.isEmpty
+                    ? LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Center(
+                                  child: buildUnifiedEmptyState(
+                                    context: context,
+                                    icon: emptyIcon,
+                                    title: l.infoEmpty,
+                                    hint: l.infoEmptyHint,
+                                    compact: constraints.maxHeight < 260,
                                   ),
                                 ),
                               ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  const SizedBox(height: 16),
-                  if (rawActiveItems.isEmpty)
-                    _buildUnifiedEmptyState(
-                      context: context,
-                      icon: _showInbox
-                          ? Icons.inbox_outlined
-                          : Icons.campaign_outlined,
-                      title: l.infoEmpty,
-                      hint: l.infoEmptyHint,
-                    )
-                  else if (activeItems.isEmpty)
-                    _buildUnifiedEmptyState(
-                      context: context,
-                      icon: Icons.search_off_rounded,
-                      title: _infoLabel(l, 'search_empty'),
-                      hint: _infoLabel(l, 'search_empty_hint'),
-                    )
-                  else if (isExpanded)
-                    SizedBox(
-                      height: (MediaQuery.sizeOf(context).height - 250).clamp(
-                        420.0,
-                        980.0,
-                      ),
-                      child: Row(
-                        key: const ValueKey('notifications-master-detail'),
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          SizedBox(
-                            width: masterWidth,
-                            child: _buildTabletNotificationList(
-                              context,
-                              activeItems,
-                              selectedItem,
                             ),
-                          ),
-                          VerticalDivider(
-                            width: 1,
-                            color: cs.outlineVariant.withValues(alpha: 0.45),
-                          ),
-                          Expanded(
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(
-                                isExpressive ? 24 : 16,
-                              ),
-                              child: AnimatedSwitcher(
-                                duration: const Duration(milliseconds: 200),
-                                child: selectedItem == null
-                                    ? Center(
-                                        key: const ValueKey(
-                                          'notifications-empty-detail',
-                                        ),
-                                        child: _buildUnifiedEmptyState(
-                                          context: context,
-                                          icon: _showInbox
-                                              ? Icons.inbox_outlined
-                                              : Icons.campaign_outlined,
-                                          title: l.infoEmpty,
-                                          hint: l.infoEmptyHint,
-                                        ),
-                                      )
-                                    : KeyedSubtree(
-                                        key: ValueKey(selectedItem.id),
-                                        child: _SchoolNotificationDetailPage(
-                                          item: selectedItem,
-                                          isInbox: _showInbox,
-                                        ).buildEmbedded(context),
-                                      ),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  else
-                    ...activeItems.map((item) {
-                      final isUnread =
-                          _showInbox && _unreadMessageIds.contains(item.id);
-                      final cardRadius = BorderRadius.circular(
-                        isExpressive ? 24 : 18,
-                      );
-                      return Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: ThemedSurface(
-                          borderRadius: cardRadius,
-                          color: isUnread
-                              ? cs.secondaryContainer.withValues(alpha: 0.55)
-                              : cs.surfaceContainerLow.withValues(alpha: 0.65),
-                          border: Border.all(
-                            color: isUnread
-                                ? cs.secondary.withValues(alpha: 0.3)
-                                : cs.outlineVariant.withValues(
-                                    alpha: isExpressive ? 0.20 : 0.30,
+                      )
+                    : activeItems.isEmpty
+                    ? LayoutBuilder(
+                        builder: (context, constraints) =>
+                            SingleChildScrollView(
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Center(
+                                  child: buildUnifiedEmptyState(
+                                    context: context,
+                                    icon: Icons.search_off_rounded,
+                                    title: _infoLabel(l, 'search_empty'),
+                                    hint: _infoLabel(l, 'search_empty_hint'),
+                                    compact: constraints.maxHeight < 260,
                                   ),
-                            width: tokens.borderWidth,
-                          ),
-                          respectSurfaceCornerPreference: false,
-                          showShadow: false,
-                          child: Material(
-                            type: MaterialType.transparency,
-                            borderRadius: cardRadius,
-                            child: InkWell(
-                              borderRadius: cardRadius,
-                              onTap: () {
-                                if (_showInbox) _markMessageOpened(item);
-                                Navigator.push(
-                                  context,
-                                  _buildBouncyRoute(
-                                    _SchoolNotificationDetailPage(
-                                      item: item,
-                                      isInbox: _showInbox,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: Padding(
-                                padding: const EdgeInsets.all(16),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.center,
-                                      children: [
-                                        Container(
-                                          width: isExpressive ? 44 : 40,
-                                          height: isExpressive ? 44 : 40,
-                                          decoration: BoxDecoration(
-                                            color: _showInbox
-                                                ? (isUnread
-                                                    ? cs.secondaryContainer
-                                                    : cs.secondary.withValues(
-                                                        alpha: 0.16,
-                                                      ))
-                                                : cs.primary.withValues(
-                                                    alpha: 0.12,
-                                                  ),
-                                            borderRadius:
-                                                BorderRadius.circular(
-                                              isExpressive ? 14 : 12,
-                                            ),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Icon(
-                                            _showInbox
-                                                ? (isUnread
-                                                    ? Icons
-                                                        .mark_email_unread_rounded
-                                                    : Icons.mail_rounded)
-                                                : Icons.campaign_rounded,
-                                            color: _showInbox
-                                                ? (isUnread
-                                                    ? cs.onSecondaryContainer
-                                                    : cs.secondary)
-                                                : cs.primary,
-                                            size: isExpressive ? 22 : 20,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 14),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Row(
-                                                children: [
-                                                  Expanded(
-                                                    child: Text(
-                                                      item.title,
-                                                      style: GoogleFonts.outfit(
-                                                        fontSize: 16.5,
-                                                        fontWeight:
-                                                            FontWeight.w800,
-                                                        height: 1.2,
-                                                        color: cs.onSurface,
-                                                      ),
-                                                    ),
-                                                  ),
-                                                  if (isUnread) ...[
-                                                    const SizedBox(width: 6),
-                                                    Container(
-                                                      width: 9,
-                                                      height: 9,
-                                                      decoration:
-                                                          BoxDecoration(
-                                                        color: cs.primary,
-                                                        shape: BoxShape.circle,
-                                                      ),
-                                                    ),
-                                                  ],
-                                                ],
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Icon(
-                                          Icons.chevron_right_rounded,
-                                          color: cs.onSurfaceVariant
-                                              .withValues(alpha: 0.6),
-                                          size: 20,
-                                        ),
-                                      ],
-                                    ),
-                                    if (item.previewBody.isNotEmpty) ...[
-                                      const SizedBox(height: 10),
-                                      Text(
-                                        item.previewBody,
-                                        maxLines: 3,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 13.5,
-                                          fontWeight: FontWeight.w500,
-                                          color: cs.onSurfaceVariant,
-                                          height: 1.35,
-                                        ),
-                                      ),
-                                    ],
-                                    const SizedBox(height: 12),
-                                    Wrap(
-                                      spacing: 8,
-                                      runSpacing: 6,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        if (item.date != null)
-                                          _infoChip(
-                                            context,
-                                            _formatDate(item.date),
-                                            Icons.schedule_rounded,
-                                          ),
-                                        if ((item.author ?? '').isNotEmpty)
-                                          _infoChip(
-                                            context,
-                                            item.author!,
-                                            Icons.person_outline_rounded,
-                                          ),
-                                        if (item.attachments.isNotEmpty)
-                                          _infoAttachmentSummary(
-                                            context,
-                                            item,
-                                          ),
-                                      ],
-                                    ),
-                                    if (item.url != null) ...[
-                                      const SizedBox(height: 8),
-                                      TextButton.icon(
-                                        onPressed: () =>
-                                            _openInfoUrl(context, item.url),
-                                        icon: const Icon(
-                                          Icons.open_in_new_rounded,
-                                          size: 16,
-                                        ),
-                                        label: Text(
-                                          l.infoOpenLink,
-                                          style: GoogleFonts.outfit(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13,
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ],
                                 ),
                               ),
                             ),
+                      )
+                    : UntisMasterDetailLayout(
+                        rowKey: isCurrentTab
+                            ? const ValueKey('notifications-master-detail')
+                            : null,
+                        masterWidth: masterWidth,
+                        detailBorderRadius: BorderRadius.circular(
+                          isExpressive
+                              ? UntisRadius.card
+                              : UntisRadius.cardCompact,
+                        ),
+                        master: ExpressiveRefreshIndicator(
+                          onRefresh: _reload,
+                          child: _buildTabletNotificationList(
+                            context,
+                            activeItems,
+                            selectedItem,
+                            isInbox: isInbox,
                           ),
                         ),
-                      );
-                    }),
-                ],
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _infoChip(BuildContext context, String text, IconData icon) {
-    final cs = Theme.of(context).colorScheme;
-    final isExpressive = _usesExpressiveComponents(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: cs.secondaryContainer.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(isExpressive ? 12 : 8),
-        border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: 0.18),
-          width: 0.8,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: cs.onSecondaryContainer),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 160),
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: cs.onSecondaryContainer,
+                        detail: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 200),
+                          child: selectedItem == null
+                              ? Center(
+                                  key: const ValueKey(
+                                    'notifications-empty-detail',
+                                  ),
+                                  child: buildUnifiedEmptyState(
+                                    context: context,
+                                    icon: emptyIcon,
+                                    title: l.infoEmpty,
+                                    hint: l.infoEmptyHint,
+                                  ),
+                                )
+                              : KeyedSubtree(
+                                  key: ValueKey(selectedItem.id),
+                                  child: _SchoolNotificationDetailPage(
+                                    item: selectedItem,
+                                    isInbox: isInbox,
+                                    embedded: true,
+                                  ),
+                                ),
+                        ),
+                      ),
               ),
+            ],
+          ],
+        ),
+      );
+    }
+
+    return UntisScrollBody(
+      isTabPage: true,
+      onRefresh: _reload,
+      children: [
+        searchBar,
+        if (_loading && rawItems.isEmpty)
+          const UntisLoadingState(topPadding: 100)
+        else ...[
+          if (_refreshing && activeItems.isNotEmpty)
+            const UntisLoadingState.inline(),
+          if (error != null)
+            UntisStatusBanner(
+              margin: const EdgeInsets.only(top: UntisSpacing.md),
+              message: error,
+              tone: UntisStatusTone.error,
             ),
-          ),
+          const SizedBox(height: UntisSpacing.lg),
+          if (rawItems.isEmpty)
+            buildUnifiedEmptyState(
+              context: context,
+              icon: emptyIcon,
+              title: l.infoEmpty,
+              hint: l.infoEmptyHint,
+            )
+          else if (activeItems.isEmpty)
+            buildUnifiedEmptyState(
+              context: context,
+              icon: Icons.search_off_rounded,
+              title: _infoLabel(l, 'search_empty'),
+              hint: _infoLabel(l, 'search_empty_hint'),
+            )
+          else
+            ...activeItems.map(
+              (item) => _buildNotificationCard(context, l, item, isInbox: isInbox),
+            ),
         ],
-      ),
+      ],
     );
   }
 
-  Widget _infoAttachmentSummary(
-    BuildContext context,
-    _SchoolNotificationItem item,
-  ) {
-    final cs = Theme.of(context).colorScheme;
+  @override
+  Widget build(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
-    final isExpressive = _usesExpressiveComponents(context);
-    final ext = item.uniformAttachmentExtension;
-    final label = l.infoAttachmentLabel(item.attachments.length, ext);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: cs.primaryContainer.withValues(alpha: 0.40),
-        borderRadius: BorderRadius.circular(isExpressive ? 12 : 8),
-        border: Border.all(
-          color: cs.primary.withValues(alpha: 0.20),
-          width: 0.8,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(Icons.attach_file_rounded, size: 14, color: cs.primary),
-          const SizedBox(width: 6),
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 180),
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w700,
-                color: cs.primary,
-              ),
+    final cs = Theme.of(context).colorScheme;
+
+    return UntisPageScaffold(
+      title: l.infoTitle,
+      headerStyle: UntisHeaderStyle.mainTab,
+      actions: [
+        if (_showInbox)
+          IconButton(
+            tooltip: l.messageComposeTitle,
+            onPressed: _openMessageComposer,
+            icon: const Icon(Icons.edit_rounded),
+          ),
+        Padding(
+          padding: const EdgeInsets.only(right: UntisSpacing.sm),
+          child: IconButton(
+            tooltip: _lastUpdated == null
+                ? l.reload
+                : '${l.reload} (${_formatDate(_lastUpdated)})',
+            onPressed: _refreshing ? null : _reload,
+            icon: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 180),
+              child: _refreshing
+                  ? SizedBox(
+                      key: const ValueKey('notifications-refreshing'),
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: cs.onSurfaceVariant,
+                      ),
+                    )
+                  : const Icon(
+                      Icons.refresh_rounded,
+                      key: ValueKey('notifications-refresh'),
+                    ),
             ),
           ),
+        ),
+      ],
+      bottom: buildUntisPageTabBar(
+        context,
+        controller: _tabController,
+        selectedIndex: _tabController.index,
+        onTap: (index) {
+          final showInbox = index == 1;
+          if (showInbox == _showInbox) return;
+          setState(() {
+            _showInbox = showInbox;
+            _selectedNotificationId = _firstNotificationId(
+              showInbox ? _inboxItems : _newsItems,
+            );
+          });
+        },
+        items: [
+          UntisPageTab(
+            icon: Icons.campaign_outlined,
+            selectedIcon: Icons.campaign_rounded,
+            label: l.start,
+          ),
+          UntisPageTab(
+            icon: Icons.inbox_outlined,
+            selectedIcon: Icons.inbox_rounded,
+            label: l.notifications,
+            badgeCount: _unreadMessageIds.length,
+          ),
         ],
+      ),
+      body: Builder(
+        builder: (context) => TabBarView(
+          controller: _tabController,
+          children: [
+            _buildTabContent(context, isInbox: false),
+            _buildTabContent(context, isInbox: true),
+          ],
+        ),
       ),
     );
   }
@@ -1512,7 +1331,7 @@ class _InfoHtmlBody extends StatelessWidget {
                       constraints: const BoxConstraints(minWidth: 96),
                       color: cell.localName == 'th'
                           ? cs.primaryContainer
-                          : cs.surfaceContainerHigh,
+                          : untisInnerChipColor(cs),
                       padding: const EdgeInsets.all(8),
                       child: _richText(
                         context,
@@ -1574,9 +1393,7 @@ class _InfoHtmlBody extends StatelessWidget {
         'em' || 'i' => const TextStyle(fontStyle: FontStyle.italic),
         'code' => TextStyle(
           fontFamily: 'monospace',
-          backgroundColor: Theme.of(
-            context,
-          ).colorScheme.surfaceContainerHighest,
+          backgroundColor: untisInnerChipColor(Theme.of(context).colorScheme),
         ),
         _ => null,
       };

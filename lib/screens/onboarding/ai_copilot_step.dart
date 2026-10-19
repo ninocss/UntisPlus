@@ -115,150 +115,26 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     }
   }
 
-  void _showModelPicker(BuildContext context, AppL10n l) {
-    final colors = Theme.of(context).colorScheme;
-    showModalBottomSheet(
+  Future<void> _showModelPicker(BuildContext context, AppL10n l) async {
+    final selected = await _showUnifiedOptionSheet<String>(
       context: context,
-      isScrollControlled: true,
-      backgroundColor: colors.surfaceContainerLow,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (ctx) {
-        return SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Center(
-                  child: Container(
-                    width: 36,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: colors.outlineVariant.withValues(alpha: 0.4),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  l.onboardingSelectModel,
-                  style: untisThemeTextStyle(
-                    ctx,
-                    display: true,
-                    fontSize: 20,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: MediaQuery.of(ctx).size.height * 0.55,
-                  ),
-                  child: ListView.separated(
-                    shrinkWrap: true,
-                    itemCount: kLocalModels.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 8),
-                    itemBuilder: (_, index) {
-                      final model = kLocalModels[index];
-                      final isSelected = model.id == _model;
-
-                      return Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            AppHaptics.selection();
-                            setState(() {
-                              _model = model.id;
-                            });
-                            Navigator.of(ctx).pop();
-                          },
-                          borderRadius: BorderRadius.circular(18),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isSelected
-                                  ? colors.primaryContainer.withValues(alpha: 0.7)
-                                  : colors.surfaceContainerHigh.withValues(alpha: 0.5),
-                              borderRadius: BorderRadius.circular(18),
-                              border: Border.all(
-                                color: isSelected
-                                    ? colors.primary
-                                    : colors.outlineVariant.withValues(alpha: 0.3),
-                                width: isSelected ? 1.5 : 1,
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: isSelected
-                                        ? colors.primary.withValues(alpha: 0.15)
-                                        : colors.surface.withValues(alpha: 0.5),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    Icons.memory_rounded,
-                                    color: isSelected ? colors.primary : colors.onSurfaceVariant,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        model.name,
-                                        style: untisThemeTextStyle(
-                                          ctx,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14.5,
-                                          color: isSelected
-                                              ? colors.onPrimaryContainer
-                                              : colors.onSurface,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 2),
-                                      Text(
-                                        '${l.settingsAiLocalModelSize(model.sizeGb)} · ${_getLocalModelDescription(model, l)}',
-                                        style: untisThemeTextStyle(
-                                          ctx,
-                                          fontSize: 12,
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  isSelected
-                                      ? Icons.check_circle_rounded
-                                      : Icons.radio_button_unchecked_rounded,
-                                  color: isSelected ? colors.primary : colors.outlineVariant,
-                                  size: 22,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ),
+      title: l.onboardingSelectModel,
+      options: [
+        for (final model in kLocalModels)
+          _SheetOption(
+            value: model.id,
+            title: model.name,
+            subtitle:
+                '${l.settingsAiLocalModelSize(model.sizeGb)} · ${_getLocalModelDescription(model, l)}',
+            icon: Icons.memory_rounded,
+            selected: model.id == _model,
           ),
-        );
-      },
+      ],
     );
+    if (selected != null && mounted) {
+      AppHaptics.selection();
+      setState(() => _model = selected);
+    }
   }
 
   @override
@@ -274,289 +150,145 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             const SizedBox(height: 8),
-            // Header with AI sparkle emblem
-            Row(
-              children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [colors.primaryContainer, colors.tertiaryContainer],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(4, 0, 4, 18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    l.onboardingFeatureAiTitle,
+                    style: untisThemeTextStyle(
+                      context,
+                      display: true,
+                      fontSize: 26,
+                      fontWeight: FontWeight.w900,
+                      color: colors.onSurface,
                     ),
-                    borderRadius: BorderRadius.circular(16),
                   ),
-                  child: Icon(
-                    Icons.auto_awesome_rounded,
-                    color: colors.primary,
-                    size: 24,
+                  const SizedBox(height: 4),
+                  Text(
+                    l.onboardingGeminiSubtitle,
+                    style: untisThemeTextStyle(
+                      context,
+                      fontSize: 14,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
+                ],
+              ),
+            ),
+            SettingsGroup(
+              title: l.settingsAiProvider,
+              children: [
+                _buildProviderTile(
+                  id: 'gemini',
+                  title: 'Google Gemini',
+                  subtitle: l.onboardingAiGeminiDesc,
+                  badge: l.onboardingAiBadgeRecommended,
+                  icon: Icons.auto_awesome_rounded,
+                  colors: colors,
                 ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        l.onboardingFeatureAiTitle,
-                        style: untisThemeTextStyle(
-                          context,
-                          display: true,
-                          fontSize: 22,
-                          fontWeight: FontWeight.w900,
-                          color: colors.onSurface,
-                        ),
-                      ),
-                      Text(
-                        l.onboardingGeminiSubtitle,
-                        style: untisThemeTextStyle(
-                          context,
-                          fontSize: 13,
-                          color: colors.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
+                _buildProviderTile(
+                  id: 'local',
+                  title: l.settingsAiLocalModel,
+                  subtitle: l.onboardingAiLocalDesc,
+                  badge: l.onboardingAiBadgePrivate,
+                  icon: Icons.memory_rounded,
+                  colors: colors,
+                ),
+                _buildProviderTile(
+                  id: 'openai',
+                  title: 'OpenAI (ChatGPT)',
+                  subtitle: l.onboardingAiOpenAiDesc,
+                  icon: Icons.chat_bubble_outline_rounded,
+                  colors: colors,
+                ),
+                _buildProviderTile(
+                  id: 'custom',
+                  title: l.settingsAiProviderCustom,
+                  subtitle: l.onboardingAiCustomDesc,
+                  icon: Icons.settings_ethernet_rounded,
+                  colors: colors,
                 ),
               ],
             ),
-            const SizedBox(height: 20),
-
-            // Bento selector cards
-            _buildProviderBento(
-              id: 'gemini',
-              title: 'Google Gemini',
-              subtitle: l.onboardingAiGeminiDesc,
-              badge: l.onboardingAiBadgeRecommended,
-              icon: Icons.auto_awesome_rounded,
-              colors: colors,
-            ),
-            const SizedBox(height: 10),
-
-            _buildProviderBento(
-              id: 'local',
-              title: l.settingsAiLocalModel,
-              subtitle: l.onboardingAiLocalDesc,
-              badge: l.onboardingAiBadgePrivate,
-              icon: Icons.memory_rounded,
-              colors: colors,
-            ),
-            const SizedBox(height: 10),
-
-            _buildProviderBento(
-              id: 'openai',
-              title: 'OpenAI (ChatGPT)',
-              subtitle: l.onboardingAiOpenAiDesc,
-              icon: Icons.chat_bubble_outline_rounded,
-              colors: colors,
-            ),
-            const SizedBox(height: 10),
-
-            _buildProviderBento(
-              id: 'custom',
-              title: l.settingsAiProviderCustom,
-              subtitle: l.onboardingAiCustomDesc,
-              icon: Icons.settings_ethernet_rounded,
-              colors: colors,
-            ),
-            const SizedBox(height: 18),
-
-            // Provider-specific details / inputs
-            if (isLocal) ...[
-              // Local Model Selection & Download Card
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: colors.primary.withValues(alpha: 0.3),
+            if (isLocal)
+              SettingsGroup(
+                title: l.settingsAiLocalModel,
+                children: [
+                  SettingsTile(
+                    icon: Icons.memory_rounded,
+                    title: _selectedLocalModel.name,
+                    subtitle:
+                        '${l.settingsAiLocalModelSize(_selectedLocalModel.sizeGb)} · ${_getLocalModelDescription(_selectedLocalModel, l)}',
+                    trailing: const Icon(Icons.swap_horiz_rounded),
+                    onTap: () => _showModelPicker(context, l),
                   ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.memory_rounded, color: colors.primary, size: 22),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Text(
-                            l.settingsAiLocalModel,
-                            style: untisThemeTextStyle(
-                              context,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 15,
-                              color: colors.onSurface,
-                            ),
-                          ),
-                        ),
-                        // Choose model trigger button
-                        OutlinedButton.icon(
-                          onPressed: () => _showModelPicker(context, l),
-                          icon: const Icon(Icons.swap_horiz_rounded, size: 16),
-                          label: Text(
-                            l.onboardingSelectModel,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                            minimumSize: const Size(0, 32),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      _selectedLocalModel.name,
-                      style: untisThemeTextStyle(
-                        context,
-                        fontWeight: FontWeight.w700,
-                        fontSize: 15,
-                        color: colors.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${l.settingsAiLocalModelSize(_selectedLocalModel.sizeGb)} · ${_getLocalModelDescription(_selectedLocalModel, l)}',
-                      style: untisThemeTextStyle(
-                        context,
-                        fontSize: 12.5,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                    if (_isDownloading) ...[
-                      const SizedBox(height: 14),
-                      LinearProgressIndicator(
+                  if (_isDownloading)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+                      child: LinearProgressIndicator(
                         value: _downloadProgress > 0 ? _downloadProgress : null,
                         borderRadius: BorderRadius.circular(99),
                       ),
-                    ],
-                    const SizedBox(height: 14),
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.tonalIcon(
-                        onPressed: () {
-                          // Trigger local download simulation or download start
-                          setState(() {
-                            _isDownloading = !_isDownloading;
-                            _downloadProgress = 0.5;
-                          });
-                        },
-                        icon: const Icon(Icons.download_rounded),
-                        label: Text(l.settingsAiLocalModelDownload),
-                      ),
                     ),
-                  ],
-                ),
-              ),
-            ] else ...[
-              // API Key input field
-              Container(
-                decoration: BoxDecoration(
-                  color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: colors.outlineVariant.withValues(alpha: 0.3),
-                  ),
-                ),
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                child: TextField(
-                  controller: _apiKeyController,
-                  obscureText: true,
-                  style: untisThemeTextStyle(context, fontSize: 15),
-                  decoration: InputDecoration(
-                    icon: Icon(Icons.key_rounded, color: colors.primary, size: 20),
-                    labelText: l.settingsAiApiKey,
-                    labelStyle: untisThemeTextStyle(
-                      context,
-                      color: colors.onSurfaceVariant,
-                      fontSize: 13,
-                    ),
-                    hintText: 'AIzaSy...',
-                    hintStyle: untisThemeTextStyle(
-                      context,
-                      color: colors.onSurfaceVariant.withValues(alpha: 0.5),
-                    ),
-                    filled: false,
-                    fillColor: Colors.transparent,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    errorBorder: InputBorder.none,
-                    disabledBorder: InputBorder.none,
-                  ),
-                ),
-              ),
-              if (_provider == 'gemini' || _provider == 'openai' || _provider == 'mistral') ...[
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: TextButton.icon(
-                    onPressed: () async {
-                      final url = _settingsApiKeyPortalUrlForProvider(_provider);
-                      if (url.isNotEmpty) {
-                        await url_launcher.launchUrlString(
-                          url,
-                          mode: url_launcher.LaunchMode.externalApplication,
-                        );
-                      }
+                  SettingsTile(
+                    icon: Icons.download_rounded,
+                    title: l.settingsAiLocalModelDownload,
+                    trailing: null,
+                    onTap: () {
+                      // Trigger local download simulation or download start
+                      setState(() {
+                        _isDownloading = !_isDownloading;
+                        _downloadProgress = 0.5;
+                      });
                     },
-                    icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                    label: Text(
-                      _provider == 'gemini'
+                  ),
+                ],
+              )
+            else
+              SettingsGroup(
+                title: l.settingsAiApiKey,
+                children: [
+                  _buildInputRow(
+                    controller: _apiKeyController,
+                    icon: Icons.key_rounded,
+                    label: l.settingsAiApiKey,
+                    hint: 'AIzaSy...',
+                    obscure: true,
+                    colors: colors,
+                  ),
+                  if (_provider == 'gemini' ||
+                      _provider == 'openai' ||
+                      _provider == 'mistral')
+                    SettingsTile(
+                      icon: Icons.open_in_new_rounded,
+                      title: _provider == 'gemini'
                           ? l.onboardingGeminiGetApiKeyLink
                           : l.settingsAiApiKeyGet,
-                      style: untisThemeTextStyle(
-                        context,
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: colors.primary,
-                      ),
+                      trailing: null,
+                      onTap: () async {
+                        final url = _settingsApiKeyPortalUrlForProvider(
+                          _provider,
+                        );
+                        if (url.isNotEmpty) {
+                          await url_launcher.launchUrlString(
+                            url,
+                            mode: url_launcher.LaunchMode.externalApplication,
+                          );
+                        }
+                      },
                     ),
-                  ),
-                ),
-              ],
-              if (isCustom) ...[
-                const SizedBox(height: 12),
-                Container(
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.3),
+                  if (isCustom)
+                    _buildInputRow(
+                      controller: _customBaseUrlController,
+                      icon: Icons.link_rounded,
+                      label: l.settingsAiCustomBaseUrl,
+                      hint: 'https://api.openai.com/v1',
+                      colors: colors,
                     ),
-                  ),
-                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                  child: TextField(
-                    controller: _customBaseUrlController,
-                    style: untisThemeTextStyle(context, fontSize: 15),
-                    decoration: InputDecoration(
-                      icon: Icon(Icons.link_rounded, color: colors.primary, size: 20),
-                      labelText: l.settingsAiCustomBaseUrl,
-                      labelStyle: untisThemeTextStyle(
-                        context,
-                        color: colors.onSurfaceVariant,
-                        fontSize: 13,
-                      ),
-                      hintText: 'https://api.openai.com/v1',
-                      filled: false,
-                      fillColor: Colors.transparent,
-                      border: InputBorder.none,
-                      enabledBorder: InputBorder.none,
-                      focusedBorder: InputBorder.none,
-                      errorBorder: InputBorder.none,
-                      disabledBorder: InputBorder.none,
-                    ),
-                  ),
-                ),
-              ],
-            ],
+                ],
+              ),
             const SizedBox(height: 16),
           ],
         ),
@@ -584,7 +316,46 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     );
   }
 
-  Widget _buildProviderBento({
+  Widget _buildInputRow({
+    required TextEditingController controller,
+    required IconData icon,
+    required String label,
+    required String hint,
+    required ColorScheme colors,
+    bool obscure = false,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: TextField(
+        controller: controller,
+        obscureText: obscure,
+        style: untisThemeTextStyle(context, fontSize: 15),
+        decoration: InputDecoration(
+          icon: Icon(icon, color: colors.primary, size: 20),
+          labelText: label,
+          labelStyle: untisThemeTextStyle(
+            context,
+            color: colors.onSurfaceVariant,
+            fontSize: 13,
+          ),
+          hintText: hint,
+          hintStyle: untisThemeTextStyle(
+            context,
+            color: colors.onSurfaceVariant.withValues(alpha: 0.5),
+          ),
+          filled: false,
+          fillColor: Colors.transparent,
+          border: InputBorder.none,
+          enabledBorder: InputBorder.none,
+          focusedBorder: InputBorder.none,
+          errorBorder: InputBorder.none,
+          disabledBorder: InputBorder.none,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProviderTile({
     required String id,
     required String title,
     required String subtitle,
@@ -593,107 +364,21 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     String? badge,
   }) {
     final isSelected = _provider == id;
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () => _onProviderChanged(id),
-        borderRadius: BorderRadius.circular(22),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 200),
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? colors.primaryContainer.withValues(alpha: 0.5)
-                : colors.surfaceContainerHigh.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(22),
-            border: Border.all(
-              color: isSelected
-                  ? colors.primary
-                  : colors.outlineVariant.withValues(alpha: 0.3),
-              width: isSelected ? 1.8 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? colors.primary
-                      : colors.surface.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Icon(
-                  icon,
-                  color: isSelected ? colors.onPrimary : colors.primary,
-                  size: 22,
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text(
-                          title,
-                          style: untisThemeTextStyle(
-                            context,
-                            fontWeight: FontWeight.w700,
-                            fontSize: 14.5,
-                            color: colors.onSurface,
-                          ),
-                        ),
-                        if (badge != null) ...[
-                          const SizedBox(width: 8),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.primary.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(99),
-                            ),
-                            child: Text(
-                              badge,
-                              style: untisThemeTextStyle(
-                                context,
-                                fontSize: 10.5,
-                                fontWeight: FontWeight.w800,
-                                color: colors.primary,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      style: untisThemeTextStyle(
-                        context,
-                        fontSize: 12,
-                        color: colors.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              Icon(
-                isSelected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: isSelected ? colors.primary : colors.outlineVariant,
-                size: 22,
-              ),
-            ],
-          ),
-        ),
+    return SettingsTile(
+      icon: icon,
+      iconColor: isSelected ? colors.onPrimary : colors.primary,
+      iconBackgroundColor: isSelected
+          ? colors.primary
+          : colors.primary.withValues(alpha: 0.14),
+      title: title,
+      subtitle: badge == null ? subtitle : '$badge · $subtitle',
+      trailing: Icon(
+        isSelected
+            ? Icons.radio_button_checked_rounded
+            : Icons.radio_button_unchecked_rounded,
+        color: isSelected ? colors.primary : colors.outlineVariant,
       ),
+      onTap: () => _onProviderChanged(id),
     );
   }
 }

@@ -62,7 +62,9 @@ class WelcomeHeroStep extends StatelessWidget {
                     ),
                   ),
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
+                    borderRadius: BorderRadius.circular(
+                      _resolvedSurfaceCornerRadius(24),
+                    ),
                     child: Image.asset(
                       'assets/icons/icon.png',
                       fit: BoxFit.cover,
@@ -106,18 +108,34 @@ class WelcomeHeroStep extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 24),
-                // Vertical Language Selection Cards
-                for (int i = 0; i < languages.length; i++) ...[
-                  _buildLanguageCard(
-                    context,
-                    code: languages[i].$1,
-                    name: languages[i].$2,
-                    flag: languages[i].$3,
-                    isSelected: currentLocale == languages[i].$1,
-                    colors: colors,
-                  ),
-                  if (i < languages.length - 1) const SizedBox(height: 10),
-                ],
+                SettingsGroup(
+                  children: [
+                    for (final lang in languages)
+                      SettingsTile(
+                        leading: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerHighest,
+                            shape: BoxShape.circle,
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            lang.$3,
+                            style: const TextStyle(fontSize: 21),
+                          ),
+                        ),
+                        title: lang.$2,
+                        trailing: currentLocale == lang.$1
+                            ? Icon(
+                                Icons.check_circle_rounded,
+                                color: colors.primary,
+                              )
+                            : null,
+                        onTap: () => _selectLanguage(lang.$1),
+                      ),
+                  ],
+                ),
                 const SizedBox(height: 16),
               ],
             ),
@@ -146,91 +164,13 @@ class WelcomeHeroStep extends StatelessWidget {
     );
   }
 
-  Widget _buildLanguageCard(
-    BuildContext context, {
-    required String code,
-    required String name,
-    required String flag,
-    required bool isSelected,
-    required ColorScheme colors,
-  }) {
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: () async {
-          AppHaptics.selection();
-          await ensureDateFormattingForLocale(code);
-          appLocaleNotifier.value = code;
-          final prefs = SettingsStore.instance.preferences;
-          await prefs.setString('appLocale', code);
-          unawaited(WidgetService.publishNativeCopy(code));
-          unawaited(AlarmService.instance.refreshNativeCopy());
-        },
-        borderRadius: BorderRadius.circular(18),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? colors.primaryContainer.withValues(alpha: 0.85)
-                : colors.surfaceContainerHigh.withValues(alpha: 0.65),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(
-              color: isSelected
-                  ? colors.primary
-                  : colors.outlineVariant.withValues(alpha: 0.35),
-              width: isSelected ? 1.5 : 1,
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: isSelected
-                      ? colors.primary.withValues(alpha: 0.14)
-                      : colors.surface.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                alignment: Alignment.center,
-                child: Text(flag, style: const TextStyle(fontSize: 22)),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(
-                  name,
-                  style: untisThemeTextStyle(
-                    context,
-                    fontSize: 15.5,
-                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w500,
-                    color: isSelected
-                        ? colors.onPrimaryContainer
-                        : colors.onSurface,
-                  ),
-                ),
-              ),
-              AnimatedSwitcher(
-                duration: const Duration(milliseconds: 200),
-                child: isSelected
-                    ? Icon(
-                        Icons.check_circle_rounded,
-                        key: const ValueKey('checked'),
-                        color: colors.primary,
-                        size: 22,
-                      )
-                    : Icon(
-                        Icons.radio_button_unchecked_rounded,
-                        key: const ValueKey('unchecked'),
-                        color: colors.outlineVariant.withValues(alpha: 0.7),
-                        size: 22,
-                      ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
+  Future<void> _selectLanguage(String code) async {
+    AppHaptics.selection();
+    await ensureDateFormattingForLocale(code);
+    appLocaleNotifier.value = code;
+    final prefs = SettingsStore.instance.preferences;
+    await prefs.setString('appLocale', code);
+    unawaited(WidgetService.publishNativeCopy(code));
+    unawaited(AlarmService.instance.refreshNativeCopy());
   }
 }

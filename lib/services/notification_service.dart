@@ -7,8 +7,10 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_all.dart' as tz;
+import 'package:timezone/timezone.dart' as tz;
 import '../l10n.dart';
 import '../platform/native_channel_names.dart';
+import 'next_lesson_notification_planner.dart';
 import 'widget_service.dart';
 
 /// Identifiers for different notification types.
@@ -18,6 +20,9 @@ abstract class NotificationIds {
   static const int dailyBriefing = 3;
   static const int importantChanges = 4;
   static const int modelDownload = 5;
+  static const int nextLessonRoom = 6;
+  static const int nextLessonRoomBase = 1000;
+  static const int nextLessonRoomMaxCount = 32;
 }
 
 /// Channel identifiers for Android notification channels.
@@ -27,11 +32,15 @@ abstract class NotificationChannels {
   static const String importantChanges = 'important_changes_channel';
   static const String updates = 'updates_channel';
   static const String downloads = 'downloads_channel';
+  static const String nextLessonRoom = 'next_lesson_room_channel';
 }
 
 /// Persisted signature of the last iOS progressive notification content. Used
 /// to avoid re-presenting an unchanged "current lesson" notification.
 const String _progressiveSignatureKey = 'lastProgressiveNotificationSignature';
+
+/// Persisted signature of the last scheduled "next lesson room" plan.
+const String _nextLessonRoomSignatureKey = 'lastNextLessonRoomScheduleSignature';
 
 /// Represents an action triggered from a notification.
 class NotificationActionEvent {
@@ -508,6 +517,152 @@ class NotificationService {
     );
   }
 
+  /// Schedules upcoming "next lesson room" reminders so they fire even when
+  /// the app process is closed.
+  Future<void> scheduleNextLessonRoomNotifications({
+    required List<NextLessonNotificationEntry> entries,
+    required String locale,
+    bool force = false,
+  }) async {
+    if (kIsWeb) return;
+
+    if (entries.isEmpty) {
+      await cancelNextLessonRoomNotifications();
+      return;
+    }
+
+    final signature = [
+      locale,
+      for (final entry in entries)
+        '${entry.id}|${entry.triggerAt.millisecondsSinceEpoch}|${entry.room}|${entry.subject}|${entry.startTimeFormatted}|${entry.leadMinutes}',
+    ].join('\u0001');
+
+    final prefs = await SharedPreferences.getInstance();
+    if (!force && prefs.getString(_nextLessonRoomSignatureKey) == signature) {
+      return;
+    }
+
+    final l = appL10nFor(locale);
+    final channelName = _getChannelName(
+      locale,
+      NotificationChannels.nextLessonRoom,
+    );
+    final channelDesc = _getChannelDesc(
+      locale,
+      NotificationChannels.nextLessonRoom,
+    );
+
+    if (Platform.isAndroid) {
+      final nativeEntries = entries
+          .map((entry) {
+            final subText = l.nextLessonInMinutes(entry.leadMinutes);
+            final subjectLine =
+                '${entry.subject} · ${entry.startTimeFormatted}';
+            return {
+              ...entry.toNativeMap(
+                subText: subText,
+                subjectLine: subjectLine,
+                locale: locale,
+              ),
+              'channelName': channelName,
+              'channelDesc': channelDesc,
+            };
+          })
+          .toList(growable: false);
+
+      try {
+        await _nativeChannel.invokeMethod<bool>(
+          'replaceNextLessonNotifications',
+          {'entries': nativeEntries},
+        );
+        await prefs.setString(_nextLessonRoomSignatureKey, signature);
+      } on MissingPluginException {
+        // Background WorkManager isolates do not attach MainActivity's channel.
+        // Skip silently without double-scheduling; MainActivity refreshes on launch.
+      } catch (e) {
+        debugPrint('Native next-lesson notification scheduling failed: $e');
+      }
+      return;
+    }
+
+    await init();
+    for (
+      var i = 0;
+      i < NotificationIds.nextLessonRoomMaxCount;
+      i++
+    ) {
+      try {
+        await _plugin.cancel(id: NotificationIds.nextLessonRoomBase + i);
+      } catch (_) {}
+    }
+
+    for (final entry in entries) {
+      final subText = l.nextLessonInMinutes(entry.leadMinutes);
+      final subjectLine = '${entry.subject} · ${entry.startTimeFormatted}';
+      final scheduledDate = tz.TZDateTime.fromMillisecondsSinceEpoch(
+        tz.UTC,
+        entry.triggerAt.millisecondsSinceEpoch,
+      );
+      await _plugin.zonedSchedule(
+        id: entry.id,
+        title: entry.room,
+        body: subjectLine,
+        scheduledDate: scheduledDate,
+        notificationDetails: NotificationDetails(
+          iOS: DarwinNotificationDetails(
+            subtitle: subText,
+            threadIdentifier: NotificationChannels.nextLessonRoom,
+            interruptionLevel: InterruptionLevel.timeSensitive,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        payload: jsonEncode({
+          'type': 'next_lesson_room',
+          'date': entry.lessonDate,
+          'startTime': entry.lessonStartTime,
+          'nextLesson': entry.subject,
+        }),
+      );
+    }
+
+    await prefs.setString(_nextLessonRoomSignatureKey, signature);
+  }
+
+  /// Cancels all scheduled and displayed "next lesson room" reminders.
+  Future<void> cancelNextLessonRoomNotifications() async {
+    if (kIsWeb) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_nextLessonRoomSignatureKey);
+
+    if (Platform.isAndroid) {
+      try {
+        await _nativeChannel.invokeMethod<bool>(
+          'cancelNextLessonNotifications',
+        );
+      } on MissingPluginException {
+        // Headless background isolate has no native channel; ignore cleanly.
+      } catch (_) {}
+      if (_initialized) {
+        try {
+          await _plugin.cancel(id: NotificationIds.nextLessonRoom);
+        } catch (_) {}
+      }
+      return;
+    }
+
+    if (_initialized) {
+      for (
+        var i = 0;
+        i < NotificationIds.nextLessonRoomMaxCount;
+        i++
+      ) {
+        try {
+          await _plugin.cancel(id: NotificationIds.nextLessonRoomBase + i);
+        } catch (_) {}
+      }
+    }
+  }
+
   /// Cancels a specific notification by ID.
   Future<void> cancelNotification(int id) async {
     if (_initialized) {
@@ -583,6 +738,9 @@ class NotificationService {
     if (channelId == NotificationChannels.downloads) {
       return l.settingsAiDownloadChannel;
     }
+    if (channelId == NotificationChannels.nextLessonRoom) {
+      return l.notificationChannelNextLessonRoomName;
+    }
     return l.notificationChannelUpdatesName;
   }
 
@@ -599,6 +757,9 @@ class NotificationService {
     }
     if (channelId == NotificationChannels.downloads) {
       return l.settingsAiDownloadChannelDesc;
+    }
+    if (channelId == NotificationChannels.nextLessonRoom) {
+      return l.notificationChannelNextLessonRoomDesc;
     }
     return l.notificationChannelUpdatesDesc;
   }

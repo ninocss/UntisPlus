@@ -209,4 +209,144 @@ void main() {
     expect(find.text('IF'), findsOneWidget);
     expect(find.text('SP'), findsOneWidget);
   });
+
+  testWidgets(
+    'ExpressiveLessonCard uses high-contrast light ink when cancelled in dark mode',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(useMaterial3: true),
+          home: const Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 250,
+                height: 100,
+                child: ExpressiveLessonCard(
+                  subject: 'MA',
+                  teacher: 'Olivia Carter',
+                  room: 'A101',
+                  isCancelled: true,
+                  isDark: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final teacherText = tester.widget<Text>(find.text('Olivia Carter'));
+      expect(teacherText.style?.color?.computeLuminance(), greaterThan(0.6));
+      final badgeText = tester.widget<Text>(find.text('MA'));
+      expect(badgeText.style?.color?.computeLuminance(), greaterThan(0.7));
+    },
+  );
+
+  testWidgets(
+    'ExpressiveLessonCard handles long subject, teacher and room names without overflow across sizes',
+    (tester) async {
+      const longSubject = 'Wirtschafts- und Rechtslehre Leistungskurs';
+      const longTeacher = 'Frau Dr. Maximilian von der Heide';
+      const longRoom = 'Naturwissenschaftstrakt Raum 204';
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: SingleChildScrollView(
+              child: Column(
+                children: [
+                  SizedBox(
+                    width: 250,
+                    height: 100,
+                    child: ExpressiveLessonCard(
+                      subject: longSubject,
+                      teacher: longTeacher,
+                      room: longRoom,
+                      isCancelled: false,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 200,
+                    height: 50,
+                    child: ExpressiveLessonCard(
+                      subject: longSubject,
+                      teacher: longTeacher,
+                      room: longRoom,
+                      isCancelled: false,
+                      availableWidth: 200,
+                      availableHeight: 50,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 180,
+                    height: 34,
+                    child: ExpressiveLessonCard(
+                      subject: longSubject,
+                      teacher: longTeacher,
+                      room: longRoom,
+                      isCancelled: false,
+                      availableWidth: 180,
+                      availableHeight: 34,
+                    ),
+                  ),
+                  SizedBox(
+                    width: 64,
+                    height: 72,
+                    child: ExpressiveLessonCard(
+                      subject: longSubject,
+                      teacher: longTeacher,
+                      room: longRoom,
+                      isCancelled: false,
+                      availableWidth: 64,
+                      availableHeight: 72,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text(longSubject), findsNWidgets(4));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'ExpressiveLessonCard displays explicit subjectShort in badge and full subject as headline',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 250,
+                height: 100,
+                child: ExpressiveLessonCard(
+                  subject: 'Wirtschaftslehre',
+                  subjectShort: 'WL',
+                  teacher: 'Hr. Weber',
+                  room: 'B202',
+                  isCancelled: false,
+                  isNow: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('WL'), findsOneWidget);
+      expect(find.text('Wirtschaftslehre'), findsOneWidget);
+      expect(find.text('Hr. Weber'), findsOneWidget);
+      expect(find.text('B202'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('expressive-lesson-now-dot')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

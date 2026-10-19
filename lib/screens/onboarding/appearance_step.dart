@@ -5,10 +5,7 @@ part of '../../main.dart';
 class AppearanceStep extends StatelessWidget {
   final VoidCallback onNext;
 
-  const AppearanceStep({
-    super.key,
-    required this.onNext,
-  });
+  const AppearanceStep({super.key, required this.onNext});
 
   static List<Color> _themeColors(AppThemeId theme) => switch (theme) {
     AppThemeId.defaultTheme => const [Color(0xFF0F766E), Color(0xFFD5F5EF)],
@@ -62,7 +59,8 @@ class AppearanceStep extends StatelessWidget {
               valueListenable: visualThemeNotifier,
               builder: (context, currentTheme, _) {
                 final previewColors = _themeColors(currentTheme);
-                final isSharp = currentTheme == AppThemeId.manga ||
+                final isSharp =
+                    currentTheme == AppThemeId.manga ||
                     currentTheme == AppThemeId.cyber;
                 final cardRadius = isSharp ? 6.0 : 28.0;
 
@@ -124,7 +122,9 @@ class AppearanceStep extends StatelessWidget {
                             flex: 3,
                             child: Container(
                               height: 44,
-                              padding: const EdgeInsets.symmetric(horizontal: 12),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
                               decoration: BoxDecoration(
                                 color: colors.surface.withValues(alpha: 0.8),
                                 borderRadius: BorderRadius.circular(
@@ -169,9 +169,13 @@ class AppearanceStep extends StatelessWidget {
                             flex: 2,
                             child: Container(
                               height: 44,
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                              ),
                               decoration: BoxDecoration(
-                                color: colors.primaryContainer.withValues(alpha: 0.9),
+                                color: colors.primaryContainer.withValues(
+                                  alpha: 0.9,
+                                ),
                                 borderRadius: BorderRadius.circular(
                                   isSharp ? 4 : 14,
                                 ),
@@ -197,219 +201,126 @@ class AppearanceStep extends StatelessWidget {
             ),
 
             const SizedBox(height: 22),
-            // Theme Grid Picker (Height fixed to 64 per item)
             ValueListenableBuilder<AppThemeId>(
               valueListenable: visualThemeNotifier,
               builder: (context, selectedTheme, _) {
-                return ResponsiveFixedGrid(
-                  itemCount: AppThemeId.values.length,
-                  mainAxisExtent: 64,
-                  spacing: 10,
-                  itemBuilder: (context, index) {
-                    final theme = AppThemeId.values[index];
-                    final isActive = theme == selectedTheme;
-                    final preview = _themeColors(theme);
-                    final isSharp = theme == AppThemeId.manga ||
-                        theme == AppThemeId.cyber;
-
-                    return Material(
-                      color: Colors.transparent,
-                      child: InkWell(
+                return SettingsGroup(
+                  title: l.settingsAppearance,
+                  children: [
+                    for (final theme in AppThemeId.values)
+                      SettingsTile(
                         key: ValueKey('onboarding-theme-${theme.storageKey}'),
+                        leading: Container(
+                          width: 42,
+                          height: 42,
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: _themeColors(theme),
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                            ),
+                            borderRadius: BorderRadius.circular(
+                              theme == AppThemeId.manga ||
+                                      theme == AppThemeId.cyber
+                                  ? 6
+                                  : 13,
+                            ),
+                            border: Border.all(
+                              color: colors.outlineVariant.withValues(
+                                alpha: 0.4,
+                              ),
+                            ),
+                          ),
+                        ),
+                        title: _themeName(l, theme),
+                        trailing: theme == selectedTheme
+                            ? Icon(
+                                Icons.check_circle_rounded,
+                                color: colors.primary,
+                              )
+                            : null,
                         onTap: () {
                           AppHaptics.selection();
                           unawaited(_settingsSetVisualTheme(theme));
                         },
-                        borderRadius: BorderRadius.circular(isSharp ? 4 : 16),
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutBack,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 8,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.surfaceContainerHigh.withValues(
-                              alpha: 0.75,
-                            ),
-                            borderRadius: BorderRadius.circular(isSharp ? 4 : 16),
-                            border: Border.all(
-                              color: isActive
-                                  ? colors.primary
-                                  : colors.outlineVariant.withValues(alpha: 0.35),
-                              width: isActive ? 2 : 1,
-                            ),
-                          ),
-                          child: Row(
-                            children: [
-                              Container(
-                                width: 34,
-                                height: 34,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    colors: preview,
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(
-                                    isSharp ? 4 : 10,
-                                  ),
-                                  border: Border.all(
-                                    color: colors.outlineVariant.withValues(
-                                      alpha: 0.4,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  _themeName(l, theme),
-                                  style: untisThemeTextStyle(
-                                    context,
-                                    fontSize: 14.5,
-                                    fontWeight: isActive
-                                        ? FontWeight.w800
-                                        : FontWeight.w600,
-                                    color: isActive
-                                        ? colors.primary
-                                        : colors.onSurface,
-                                  ),
-                                ),
-                              ),
-                              if (isActive)
-                                Icon(
-                                  Icons.check_circle_rounded,
-                                  size: 20,
-                                  color: colors.primary,
-                                ),
-                            ],
-                          ),
-                        ),
                       ),
-                    );
-                  },
+                  ],
                 );
               },
             ),
-
-            const SizedBox(height: 20),
-            // Theme Mode Row (System / Light / Dark)
-            ValueListenableBuilder<ThemeMode>(
-              valueListenable: themeModeNotifier,
-              builder: (context, currentMode, _) {
-                final modes = [
-                  (ThemeMode.system, l.settingsThemeSystem, Icons.brightness_auto_rounded),
-                  (ThemeMode.light, l.settingsThemeLight, Icons.light_mode_rounded),
-                  (ThemeMode.dark, l.settingsThemeDark, Icons.dark_mode_rounded),
-                ];
-
-                return Container(
-                  padding: const EdgeInsets.all(5),
-                  decoration: BoxDecoration(
-                    color: colors.surfaceContainerHigh.withValues(alpha: 0.65),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: colors.outlineVariant.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Row(
-                    children: modes.map((m) {
-                      final isSel = currentMode == m.$1;
-                      return Expanded(
-                        child: Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            onTap: () {
-                              AppHaptics.selection();
-                              unawaited(_settingsSetThemeMode(m.$1));
-                            },
-                            borderRadius: BorderRadius.circular(20),
-                            child: AnimatedContainer(
-                              duration: const Duration(milliseconds: 200),
-                              padding: const EdgeInsets.symmetric(vertical: 9),
-                              decoration: BoxDecoration(
-                                color: isSel ? colors.surface : Colors.transparent,
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: isSel
-                                    ? [
-                                        BoxShadow(
-                                          color: colors.shadow.withValues(alpha: 0.08),
-                                          blurRadius: 8,
-                                          offset: const Offset(0, 2),
-                                        ),
-                                      ]
-                                    : null,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Icon(
-                                    m.$3,
-                                    size: 16,
-                                    color: isSel ? colors.primary : colors.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Flexible(
-                                    child: Text(
-                                      m.$2,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: untisThemeTextStyle(
-                                        context,
-                                        fontSize: 12.5,
-                                        fontWeight: isSel ? FontWeight.w700 : FontWeight.w500,
-                                        color: isSel ? colors.primary : colors.onSurfaceVariant,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+            SettingsGroup(
+              title: l.settingsThemeMode,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                  child: ValueListenableBuilder<ThemeMode>(
+                    valueListenable: themeModeNotifier,
+                    builder: (context, currentMode, _) {
+                      return SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ThemeMode>(
+                          showSelectedIcon: false,
+                          segments: [
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              label: Text(l.settingsThemeSystem),
+                              icon: const Icon(
+                                Icons.phone_android_rounded,
+                                size: 18,
                               ),
                             ),
-                          ),
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              label: Text(l.settingsThemeLight),
+                              icon: const Icon(
+                                Icons.light_mode_rounded,
+                                size: 18,
+                              ),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              label: Text(l.settingsThemeDark),
+                              icon: const Icon(
+                                Icons.dark_mode_rounded,
+                                size: 18,
+                              ),
+                            ),
+                          ],
+                          selected: {currentMode},
+                          onSelectionChanged: (selection) {
+                            AppHaptics.selection();
+                            unawaited(_settingsSetThemeMode(selection.first));
+                          },
                         ),
                       );
-                    }).toList(),
+                    },
                   ),
-                );
-              },
+                ),
+              ],
             ),
-
-            const SizedBox(height: 18),
-            // Toggles: Background Animations & Blur
-            ValueListenableBuilder<bool>(
-              valueListenable: backgroundAnimationsNotifier,
-              builder: (context, bgActive, _) {
-                return _buildM3Toggle(
-                  context,
-                  title: l.settingsBackgroundAnimations,
-                  subtitle: l.settingsBackgroundAnimationsDesc,
-                  icon: Icons.animation_rounded,
-                  value: bgActive,
-                  onChanged: (val) {
-                    AppHaptics.selection();
-                    unawaited(_settingsSetBackgroundAnimations(val));
-                  },
-                );
-              },
-            ),
-            const SizedBox(height: 10),
-            ValueListenableBuilder<bool>(
-              valueListenable: blurEnabledNotifier,
-              builder: (context, blurActive, _) {
-                return _buildM3Toggle(
-                  context,
-                  title: l.settingsGlassEffect,
-                  subtitle: l.settingsGlassEffectDesc,
-                  icon: Icons.blur_on_rounded,
-                  value: blurActive,
-                  onChanged: (val) {
-                    AppHaptics.selection();
-                    unawaited(_settingsSetBlurEnabled(val));
-                  },
-                );
-              },
+            SettingsGroup(
+              children: [
+                ValueListenableBuilder<bool>(
+                  valueListenable: backgroundAnimationsNotifier,
+                  builder: (context, bgActive, _) => SettingsSwitchTile(
+                    icon: Icons.auto_awesome_rounded,
+                    title: l.settingsBackgroundAnimations,
+                    subtitle: l.settingsBackgroundAnimationsDesc,
+                    value: bgActive,
+                    onChanged: _settingsSetBackgroundAnimations,
+                  ),
+                ),
+                ValueListenableBuilder<bool>(
+                  valueListenable: blurEnabledNotifier,
+                  builder: (context, blurActive, _) => SettingsSwitchTile(
+                    icon: Icons.blur_on_rounded,
+                    title: l.settingsGlassEffect,
+                    subtitle: l.settingsGlassEffectDesc,
+                    value: blurActive,
+                    onChanged: _settingsSetBlurEnabled,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: 16),
           ],
@@ -419,72 +330,6 @@ class AppearanceStep extends StatelessWidget {
         label: l.onboardingNext,
         icon: Icons.arrow_forward_rounded,
         onPressed: onNext,
-      ),
-    );
-  }
-
-  Widget _buildM3Toggle(
-    BuildContext context, {
-    required String title,
-    required String subtitle,
-    required IconData icon,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
-    final colors = Theme.of(context).colorScheme;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.65),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.28),
-        ),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 38,
-            height: 38,
-            decoration: BoxDecoration(
-              color: colors.primary.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: colors.primary, size: 20),
-          ),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  title,
-                  style: untisThemeTextStyle(
-                    context,
-                    fontWeight: FontWeight.w700,
-                    fontSize: 14.5,
-                    color: colors.onSurface,
-                  ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: untisThemeTextStyle(
-                    context,
-                    fontSize: 12,
-                    color: colors.onSurfaceVariant,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Switch(
-            value: value,
-            onChanged: onChanged,
-          ),
-        ],
       ),
     );
   }

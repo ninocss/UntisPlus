@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:dynamic_color/dynamic_color.dart';
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -105,6 +106,10 @@ export 'features/updates/data/github_release_repository.dart';
 part 'core/app_theme.dart';
 part 'app/untis_plus_app.dart';
 part 'core/shared_ui.dart';
+part 'core/ui/untis_design_system.dart';
+part 'core/ui/untis_navigation.dart';
+part 'core/ui/untis_layout.dart';
+part 'core/ui/untis_common_ui.dart';
 part 'core/app_state.dart';
 part 'core/custom_backgrounds.dart';
 part 'screens/onboarding_flow.dart';
@@ -340,6 +345,11 @@ Future<void> _initializeDeferredNativeServices() async {
   // boundary refresh so the notification can never be more than ~1 minute stale.
   try {
     await refreshProgressiveNotificationFromCache();
+  } catch (_) {
+    // Non-fatal: the periodic background sync will recover.
+  }
+  try {
+    await refreshNextLessonRoomNotificationsFromCache();
   } catch (_) {
     // Non-fatal: the periodic background sync will recover.
   }
@@ -581,7 +591,7 @@ void main() async {
   );
   lessonCleanDesignNotifier.value = prefs.getBool('lessonCleanDesign') ?? false;
   lessonExpressiveDesignNotifier.value =
-      prefs.getBool('lessonExpressiveDesign') ?? false;
+      prefs.getBool('lessonExpressiveDesign') ?? true;
   glowEffectsEnabledNotifier.value =
       prefs.getBool('glowEffectsEnabled') ?? false;
   lessonBlurEnabledNotifier.value = prefs.getBool('lessonBlurEnabled') ?? false;
@@ -611,6 +621,12 @@ void main() async {
   notifyChangeTeacherNotifier.value =
       prefs.getBool('notifyChangeTeacher') ?? true;
   notifyChangeOtherNotifier.value = prefs.getBool('notifyChangeOther') ?? true;
+  nextLessonRoomPushNotifier.value =
+      prefs.getBool('nextLessonRoomPush') ?? false;
+  nextLessonRoom30MinNotifier.value =
+      prefs.getBool('nextLessonRoom30Min') ?? true;
+  nextLessonRoom5MinNotifier.value =
+      prefs.getBool('nextLessonRoom5Min') ?? true;
 
   await loadCustomBackgroundsFromPrefs(prefs);
   await loadAiPreferences(prefs, preloadedKeys: await aiKeysFuture);

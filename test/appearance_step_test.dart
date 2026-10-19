@@ -14,7 +14,7 @@ void main() {
     appLocaleNotifier.value = 'de';
   });
 
-  testWidgets('AppearanceStep renders preview, theme cards with fixed height, and toggles', (
+  testWidgets('AppearanceStep renders preview, theme tiles, and toggles', (
     tester,
   ) async {
     var nextTapped = false;
@@ -34,7 +34,7 @@ void main() {
     final preview = find.byKey(const ValueKey('onboarding-theme-preview'));
     expect(preview, findsOneWidget);
 
-    // 4 supported themes exist with height 64
+    // 4 supported themes exist
     final defaultCard = find.byKey(const ValueKey('onboarding-theme-default'));
     final cyberCard = find.byKey(const ValueKey('onboarding-theme-cyber'));
     final glassCard = find.byKey(const ValueKey('onboarding-theme-glass'));
@@ -44,13 +44,14 @@ void main() {
     expect(cyberCard, findsOneWidget);
     expect(glassCard, findsOneWidget);
     expect(mangaCard, findsOneWidget);
-    expect(tester.getSize(defaultCard).height, 64);
 
     // Removed legacy themes must NOT exist
     expect(find.byKey(const ValueKey('onboarding-theme-vivid')), findsNothing);
     expect(find.byKey(const ValueKey('onboarding-theme-paper')), findsNothing);
 
     // Tapping Cyber switches visual theme
+    await tester.ensureVisible(cyberCard);
+    await tester.pumpAndSettle();
     await tester.tap(cyberCard);
     await tester.pumpAndSettle();
     expect(visualThemeNotifier.value, AppThemeId.cyber);

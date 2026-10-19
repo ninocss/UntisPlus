@@ -81,7 +81,8 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final l = appL10nFor(appLocaleNotifier.value);
-    final hasSelectedSchool = widget.schoolController.text.isNotEmpty &&
+    final hasSelectedSchool =
+        widget.schoolController.text.isNotEmpty &&
         widget.serverController.text.isNotEmpty;
 
     final showSearch = !_manualSchoolEntry && !hasSelectedSchool;
@@ -119,7 +120,9 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
               Container(
                 decoration: BoxDecoration(
                   color: colors.surfaceContainerHigh.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(24),
+                  borderRadius: BorderRadius.circular(
+                    _resolvedSurfaceCornerRadius(24),
+                  ),
                   border: Border.all(
                     color: colors.outlineVariant.withValues(alpha: 0.35),
                   ),
@@ -136,10 +139,7 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
                     ),
                     prefixIcon: Padding(
                       padding: const EdgeInsets.only(left: 14, right: 8),
-                      child: Icon(
-                        Icons.search_rounded,
-                        color: colors.primary,
-                      ),
+                      child: Icon(Icons.search_rounded, color: colors.primary),
                     ),
                     prefixIconConstraints: const BoxConstraints(minWidth: 0),
                     filled: false,
@@ -165,88 +165,25 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
                   child: Center(child: CircularProgressIndicator()),
                 )
               else if (_searchResults.isNotEmpty)
-                Column(
-                  children: _searchResults.map((school) {
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 8),
-                      child: Material(
-                        color: Colors.transparent,
-                        child: InkWell(
-                          onTap: () {
-                            AppHaptics.selection();
-                            setState(() {
-                              widget.schoolController.text = school.loginName;
-                              widget.serverController.text = school.serverUrl;
-                              _searchResults = [];
-                            });
-                          },
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.all(14),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerHigh.withValues(
-                                alpha: 0.65,
-                              ),
-                              borderRadius: BorderRadius.circular(20),
-                              border: Border.all(
-                                color: colors.outlineVariant.withValues(alpha: 0.25),
-                              ),
-                            ),
-                            child: Row(
-                              children: [
-                                Container(
-                                  width: 40,
-                                  height: 40,
-                                  decoration: BoxDecoration(
-                                    color: colors.primary.withValues(alpha: 0.12),
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  child: Icon(
-                                    Icons.school_rounded,
-                                    color: colors.primary,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        school.displayName,
-                                        style: untisThemeTextStyle(
-                                          context,
-                                          fontWeight: FontWeight.w700,
-                                          fontSize: 14.5,
-                                          color: colors.onSurface,
-                                        ),
-                                      ),
-                                      Text(
-                                        school.address.isNotEmpty
-                                            ? school.address
-                                            : school.loginName,
-                                        style: untisThemeTextStyle(
-                                          context,
-                                          fontSize: 12,
-                                          color: colors.onSurfaceVariant,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.chevron_right_rounded,
-                                  color: colors.onSurfaceVariant.withValues(alpha: 0.6),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
+                SettingsGroup(
+                  children: [
+                    for (final school in _searchResults)
+                      SettingsTile(
+                        icon: Icons.school_rounded,
+                        title: school.displayName,
+                        subtitle: school.address.isNotEmpty
+                            ? school.address
+                            : school.loginName,
+                        onTap: () {
+                          AppHaptics.selection();
+                          setState(() {
+                            widget.schoolController.text = school.loginName;
+                            widget.serverController.text = school.serverUrl;
+                            _searchResults = [];
+                          });
+                        },
                       ),
-                    );
-                  }).toList(),
+                  ],
                 )
               else
                 Container(
@@ -275,72 +212,25 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
             ] else ...[
               // Selected School Card (if from search)
               if (hasSelectedSchool && !_manualSchoolEntry) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: colors.primaryContainer.withValues(alpha: 0.45),
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: colors.primary.withValues(alpha: 0.3),
+                SettingsGroup(
+                  margin: const EdgeInsets.only(bottom: 16),
+                  children: [
+                    SettingsTile(
+                      icon: Icons.school_rounded,
+                      iconColor: colors.onPrimaryContainer,
+                      iconBackgroundColor: colors.primaryContainer,
+                      title: widget.schoolController.text,
+                      subtitle: widget.serverController.text,
+                      trailing: const Icon(Icons.close_rounded),
+                      onTap: () {
+                        setState(() {
+                          widget.schoolController.clear();
+                          widget.serverController.clear();
+                        });
+                      },
                     ),
-                  ),
-                  child: Row(
-                    children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: Icon(
-                          Icons.school_rounded,
-                          color: colors.onPrimaryContainer,
-                          size: 22,
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              widget.schoolController.text,
-                              style: untisThemeTextStyle(
-                                context,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 15,
-                                color: colors.onSurface,
-                              ),
-                            ),
-                            Text(
-                              widget.serverController.text,
-                              style: untisThemeTextStyle(
-                                context,
-                                fontSize: 12,
-                                color: colors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                      IconButton(
-                        icon: Icon(
-                          Icons.close_rounded,
-                          size: 20,
-                          color: colors.onSurfaceVariant,
-                        ),
-                        onPressed: () {
-                          setState(() {
-                            widget.schoolController.clear();
-                            widget.serverController.clear();
-                          });
-                        },
-                      ),
-                    ],
-                  ),
+                  ],
                 ),
-                const SizedBox(height: 16),
               ],
 
               // Manual Server & School inputs (if manual mode)
@@ -401,7 +291,9 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
                 controller: widget.passwordController,
                 label: widget.useLoginKey ? l.loginLoginKey : l.loginPassword,
                 hint: '••••••••',
-                icon: widget.useLoginKey ? Icons.key_rounded : Icons.lock_rounded,
+                icon: widget.useLoginKey
+                    ? Icons.key_rounded
+                    : Icons.lock_rounded,
                 obscure: true,
               ),
 
@@ -452,7 +344,9 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: OutlinedButton.icon(
-                      onPressed: widget.isLoggingIn ? null : widget.onDemoModeSelected,
+                      onPressed: widget.isLoggingIn
+                          ? null
+                          : widget.onDemoModeSelected,
                       icon: const Icon(Icons.science_rounded, size: 18),
                       label: Text(
                         l.loginDemoShort,
@@ -475,7 +369,9 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
             ),
           ] else ...[
             M3PillButton(
-              label: widget.requiresTwoFactor ? l.loginVerifyButton : l.loginButton,
+              label: widget.requiresTwoFactor
+                  ? l.loginVerifyButton
+                  : l.loginButton,
               icon: Icons.arrow_forward_rounded,
               isLoading: widget.isLoggingIn,
               onPressed: widget.onLogin,
@@ -509,41 +405,39 @@ class _SchoolLoginStepState extends State<SchoolLoginStep> {
   }) {
     final colors = Theme.of(context).colorScheme;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(
-          color: colors.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      child: TextField(
-        controller: controller,
-        obscureText: obscure,
-        keyboardType: keyboardType,
-        style: untisThemeTextStyle(context, fontSize: 15),
-        decoration: InputDecoration(
-          icon: Icon(icon, color: colors.primary, size: 20),
-          labelText: label,
-          labelStyle: untisThemeTextStyle(
-            context,
-            color: colors.onSurfaceVariant,
-            fontSize: 13,
+    return ThemedSurface(
+      borderRadius: BorderRadius.circular(_resolvedSurfaceCornerRadius(20)),
+      color: untisCardSurfaceColor(colors),
+      showShadow: false,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        child: TextField(
+          controller: controller,
+          obscureText: obscure,
+          keyboardType: keyboardType,
+          style: untisThemeTextStyle(context, fontSize: 15),
+          decoration: InputDecoration(
+            icon: Icon(icon, color: colors.primary, size: 20),
+            labelText: label,
+            labelStyle: untisThemeTextStyle(
+              context,
+              color: colors.onSurfaceVariant,
+              fontSize: 13,
+            ),
+            hintText: hint,
+            hintStyle: untisThemeTextStyle(
+              context,
+              color: colors.onSurfaceVariant.withValues(alpha: 0.6),
+              fontSize: 14,
+            ),
+            filled: false,
+            fillColor: Colors.transparent,
+            border: InputBorder.none,
+            enabledBorder: InputBorder.none,
+            focusedBorder: InputBorder.none,
+            errorBorder: InputBorder.none,
+            disabledBorder: InputBorder.none,
           ),
-          hintText: hint,
-          hintStyle: untisThemeTextStyle(
-            context,
-            color: colors.onSurfaceVariant.withValues(alpha: 0.6),
-            fontSize: 14,
-          ),
-          filled: false,
-          fillColor: Colors.transparent,
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          disabledBorder: InputBorder.none,
         ),
       ),
     );

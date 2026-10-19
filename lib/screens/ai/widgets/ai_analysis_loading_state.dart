@@ -24,7 +24,7 @@ class _AiAnalysisLoadingState extends StatelessWidget {
           ThemedSurface(
             showShadow: false,
             borderRadius: BorderRadius.circular(_aiRadius(28)),
-            color: cs.surfaceContainerHigh.withValues(alpha: 0.8),
+            color: untisCardSurfaceColor(cs),
             child: Padding(
               padding: const EdgeInsets.all(20),
               child: Column(
@@ -100,7 +100,7 @@ class _AiSkeletonBlock extends StatelessWidget {
       return Container(
         height: 82,
         decoration: BoxDecoration(
-          color: cs.surfaceContainer.withValues(alpha: 0.55),
+          color: untisCardSurfaceColor(cs).withValues(alpha: 0.7),
           borderRadius: BorderRadius.circular(_aiRadius(22)),
         ),
       );
@@ -113,7 +113,7 @@ class _AiSkeletonBlock extends StatelessWidget {
       builder: (context, value, _) => Container(
         height: 82,
         decoration: BoxDecoration(
-          color: cs.surfaceContainerHigh.withValues(alpha: value),
+          color: untisCardSurfaceColor(cs).withValues(alpha: value),
           borderRadius: BorderRadius.circular(_aiRadius(22)),
         ),
       ),

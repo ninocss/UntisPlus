@@ -28,13 +28,8 @@ dependencies:
   
   cupertino_icons: ^1.0.8
   home_widget: 0.10.0
-<<<<<<< HEAD
-  flutter_local_notifications: ^22.3.0
-  timezone: ^0.11.2
-=======
   flutter_local_notifications: ^22.3.2
-  timezone: ^0.11.0
->>>>>>> 5fa7d8c08128f0b0954709e866f9ecd5a8557806
+  timezone: ^0.11.2
   workmanager: 0.10.10
   url_launcher: ^6.3.2
   provider: ^6.1.2
@@ -74,6 +69,7 @@ flutter_launcher_icons:
   ios: true
   remove_alpha_ios: true
   image_path: "assets/icon.png"
-  adaptive_icon_background: "#ffffff"
-  adaptive_icon_foreground: "assets/icon.png"
+  adaptive_icon_background: "assets/icon_background.png"
+  adaptive_icon_foreground: "assets/icon_foreground.png"
+  adaptive_icon_foreground_inset: 20
   min_sdk_android: 21

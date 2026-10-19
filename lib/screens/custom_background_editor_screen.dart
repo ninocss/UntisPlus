@@ -838,48 +838,28 @@ class _CustomBackgroundEditorScreenState
   }) {
     final cs = Theme.of(context).colorScheme;
     final effectiveAccent = accent ?? cs.surfaceContainerHighest;
-    return Padding(
+    return UntisSurfaceCard(
       key: key,
-      padding: const EdgeInsets.only(bottom: 12),
-      child: _glassContainer(
-        context: context,
-        borderRadius: BorderRadius.circular(radius),
-        sigma: 20,
-        color: cs.surface.withValues(alpha: 0.46),
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            effectiveAccent.withValues(alpha: 0.10),
-            cs.surfaceContainerHighest.withValues(alpha: 0.70),
-          ],
-        ),
-        border: Border.all(
-          color: effectiveAccent.withValues(alpha: 0.18),
-          width: 1,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
-          child: child,
-        ),
+      margin: const EdgeInsets.only(bottom: UntisSpacing.cardGap),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
+      borderRadius: radius,
+      sigma: 20,
+      color: cs.surface.withValues(alpha: 0.46),
+      gradient: LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [
+          effectiveAccent.withValues(alpha: 0.10),
+          cs.surfaceContainerHighest.withValues(alpha: 0.70),
+        ],
       ),
-    );
-  }
-
-  Widget _header(String title, IconData icon, {Color? color}) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Icon(icon, size: 18, color: color ?? cs.primary),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: GoogleFonts.outfit(
-            fontWeight: FontWeight.w900,
-            fontSize: 15.5,
-          ),
-        ),
-      ],
+      border: Border.all(
+        color: effectiveAccent.withValues(alpha: 0.18),
+        width: 1,
+      ),
+      showShadow: true,
+      respectSurfaceCornerPreference: true,
+      child: child,
     );
   }
 
@@ -1061,20 +1041,44 @@ class _CustomBackgroundEditorScreenState
                             spacing: 7,
                             runSpacing: 7,
                             children: [
-                              _previewInfoChip(
-                                cs,
-                                Icons.gradient_rounded,
-                                _gradientSummary(_draft.base),
+                              UntisBadge.meta(
+                                icon: Icons.gradient_rounded,
+                                label: _gradientSummary(_draft.base),
+                                backgroundColor: cs.surface.withValues(
+                                  alpha: 0.74,
+                                ),
+                                foregroundColor: cs.onSurface,
+                                iconColor: cs.primary,
+                                borderColor: cs.outlineVariant.withValues(
+                                  alpha: 0.42,
+                                ),
+                                maxWidth: null,
                               ),
-                              _previewInfoChip(
-                                cs,
-                                Icons.blur_circular_rounded,
-                                _orbsSummary(_draft.orbs),
+                              UntisBadge.meta(
+                                icon: Icons.blur_circular_rounded,
+                                label: _orbsSummary(_draft.orbs),
+                                backgroundColor: cs.surface.withValues(
+                                  alpha: 0.74,
+                                ),
+                                foregroundColor: cs.onSurface,
+                                iconColor: cs.primary,
+                                borderColor: cs.outlineVariant.withValues(
+                                  alpha: 0.42,
+                                ),
+                                maxWidth: null,
                               ),
-                              _previewInfoChip(
-                                cs,
-                                Icons.motion_photos_on_rounded,
-                                _motionSummary(),
+                              UntisBadge.meta(
+                                icon: Icons.motion_photos_on_rounded,
+                                label: _motionSummary(),
+                                backgroundColor: cs.surface.withValues(
+                                  alpha: 0.74,
+                                ),
+                                foregroundColor: cs.onSurface,
+                                iconColor: cs.primary,
+                                borderColor: cs.outlineVariant.withValues(
+                                  alpha: 0.42,
+                                ),
+                                maxWidth: null,
                               ),
                             ],
                           ),
@@ -1128,32 +1132,6 @@ class _CustomBackgroundEditorScreenState
     );
   }
 
-  Widget _previewInfoChip(ColorScheme cs, IconData icon, String label) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-      decoration: BoxDecoration(
-        color: cs.surface.withValues(alpha: 0.74),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: cs.outlineVariant.withValues(alpha: 0.42)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: cs.primary),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: GoogleFonts.outfit(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: cs.onSurface,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -1203,10 +1181,12 @@ class _CustomBackgroundEditorScreenState
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _header(
+                buildSectionHeader(
+                  context,
                   l.bgEditorLibrary,
                   Icons.collections_bookmark_rounded,
-                  color: cs.secondary,
+                  accentColor: cs.secondary,
+                  padding: EdgeInsets.zero,
                 ),
                 const SizedBox(height: 12),
                 GridView.builder(
@@ -1475,7 +1455,13 @@ class _CustomBackgroundEditorScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _header(l.bgEditorMeta, Icons.edit_rounded, color: cs.primary),
+            buildSectionHeader(
+              context,
+              l.bgEditorMeta,
+              Icons.edit_rounded,
+              accentColor: cs.primary,
+              padding: EdgeInsets.zero,
+            ),
             const SizedBox(height: 12),
             TextField(
               controller: _nameCtrl,
@@ -1501,7 +1487,13 @@ class _CustomBackgroundEditorScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _header(l.bgEditorBase, Icons.gradient_rounded, color: cs.primary),
+            buildSectionHeader(
+              context,
+              l.bgEditorBase,
+              Icons.gradient_rounded,
+              accentColor: cs.primary,
+              padding: EdgeInsets.zero,
+            ),
             const SizedBox(height: 12),
             SwitchListTile.adaptive(
               contentPadding: EdgeInsets.zero,
@@ -1666,10 +1658,12 @@ class _CustomBackgroundEditorScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _header(
+            buildSectionHeader(
+              context,
               l.bgEditorOrbs,
               Icons.blur_circular_rounded,
-              color: cs.tertiary,
+              accentColor: cs.tertiary,
+              padding: EdgeInsets.zero,
             ),
             const SizedBox(height: 12),
             SwitchListTile.adaptive(
@@ -1846,10 +1840,12 @@ class _CustomBackgroundEditorScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _header(
+            buildSectionHeader(
+              context,
               l.bgEditorEffects,
               Icons.auto_fix_high_rounded,
-              color: cs.secondary,
+              accentColor: cs.secondary,
+              padding: EdgeInsets.zero,
             ),
             const SizedBox(height: 12),
             SegmentedButton<CustomBackgroundPatternType>(
@@ -1948,10 +1944,12 @@ class _CustomBackgroundEditorScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _header(
+            buildSectionHeader(
+              context,
               l.bgEditorMotion,
               Icons.motion_photos_on_rounded,
-              color: cs.primary,
+              accentColor: cs.primary,
+              padding: EdgeInsets.zero,
             ),
             const SizedBox(height: 12),
             SwitchListTile.adaptive(
@@ -1995,10 +1993,12 @@ class _CustomBackgroundEditorScreenState
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _header(
+            buildSectionHeader(
+              context,
               l.bgEditorAiTitle,
               Icons.auto_awesome_rounded,
-              color: cs.tertiary,
+              accentColor: cs.tertiary,
+              padding: EdgeInsets.zero,
             ),
             const SizedBox(height: 10),
             Text(
@@ -2069,9 +2069,10 @@ class _CustomBackgroundEditorScreenState
       child: Scaffold(
         backgroundColor: cs.surface,
         extendBodyBehindAppBar: true,
-        appBar: _settingsHeaderAppBar(
+        appBar: buildUntisPageHeader(
           context,
           l.bgEditorTitle,
+          style: UntisHeaderStyle.settings,
           actions: [
             IconButton(
               tooltip: l.bgEditorUndo,

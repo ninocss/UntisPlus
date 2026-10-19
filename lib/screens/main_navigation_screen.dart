@@ -1451,12 +1451,9 @@ $suffix''';
     final l = appL10nFor(appLocaleNotifier.value);
 
     if (_loading) {
-      return Scaffold(
-        backgroundColor: Colors.transparent,
-        appBar: _mainTabHeaderAppBar(
-          context,
-          l.aiTitle,
-        ),
+      return UntisPageScaffold(
+        title: l.aiTitle,
+        headerStyle: UntisHeaderStyle.mainTab,
         body: Center(
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
@@ -1514,14 +1511,11 @@ $suffix''';
             .title
         : l.aiTitle;
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
+    return UntisPageScaffold(
+      title: activeTitle,
+      headerStyle: UntisHeaderStyle.mainTab,
       resizeToAvoidBottomInset: false,
-      extendBodyBehindAppBar: true,
-      appBar: _mainTabHeaderAppBar(
-        context,
-        activeTitle,
-        leading: IconButton(
+      leading: IconButton(
           tooltip: MaterialLocalizations.of(context).openAppDrawerTooltip,
           icon: const Icon(Icons.menu_rounded),
           onPressed: () {
@@ -1574,7 +1568,6 @@ $suffix''';
             ],
           ),
         ],
-      ),
       body: LayoutBuilder(
         builder: (context, constraints) {
           final body = _buildBody(context, cs);
@@ -2021,6 +2014,26 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     });
   }
 
+  int _visualNavOrder(int pageIndex) {
+    if (aiEnabledNotifier.value) {
+      return switch (pageIndex) {
+        3 => 0,
+        2 => 1,
+        1 => 2,
+        4 => 3,
+        0 => 4,
+        _ => pageIndex,
+      };
+    }
+    return switch (pageIndex) {
+      3 => 0,
+      2 => 1,
+      1 => 2,
+      0 => 3,
+      _ => pageIndex,
+    };
+  }
+
   void _onNavTap(int index) {
     if (index == 4 && !aiEnabledNotifier.value) return;
     if (_selectedIndex != index) {
@@ -2264,7 +2277,8 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                                       ),
                                       active: active,
                                       relativePosition:
-                                          entry.key - _selectedIndex,
+                                          _visualNavOrder(entry.key) -
+                                          _visualNavOrder(_selectedIndex),
                                       transitionType: transitionType,
                                       child: TickerMode(
                                         enabled: active,
@@ -2350,7 +2364,6 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   Widget _buildFloatingNavBar(BuildContext context, ColorScheme cs) {
-    final timetableSelected = _selectedIndex == 0;
     final l = appL10nFor(appLocaleNotifier.value);
 
     final items = [
@@ -2392,9 +2405,18 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           tutorialLabelKey: _tutorialNavLabelKeys[4],
           tutorialHighlight: _isTutorialTarget(4),
         ),
+      _NavItem(
+        icon: Icons.watch_later_outlined,
+        selectedIcon: Icons.watch_later_rounded,
+        label: l.navWeek,
+        pageIndex: 0,
+        tutorialKey: _tutorialNavKeys[0],
+        tutorialLabelKey: _tutorialNavLabelKeys[0],
+        tutorialHighlight: _isTutorialTarget(0),
+        badgeCount: unreadTimetableChangesNotifier.value,
+      ),
     ];
 
-    // Which item in the secondary bar is selected? -1 = none (timetable active)
     final selectedBarIndex = items.indexWhere(
       (item) => item.pageIndex == _selectedIndex,
     );
@@ -2402,130 +2424,25 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
     return Center(
       child: Padding(
         padding: const EdgeInsets.only(bottom: 24),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Flexible(
-              child: LayoutBuilder(
-                builder: (context, bounds) => TweenAnimationBuilder<double>(
-                  tween: Tween(begin: 0.0, end: 1.0),
-                  duration: const Duration(milliseconds: 560),
-                  curve: _kSmoothBounce,
-                  builder: (context, val, child) {
-                    return Transform.translate(
-                      offset: Offset(0, (1 - val) * 26),
-                      child: Opacity(opacity: val.clamp(0, 1), child: child),
-                    );
-                  },
-                  child: _ExpressiveNavBar(
-                    maxWidth: bounds.maxWidth,
-                    items: items,
-                    selectedIndex: selectedBarIndex,
-                    colorScheme: cs,
-                    onTap: (pageIndex) => _onNavTap(pageIndex),
-                  ),
-                ),
-              ),
+        child: LayoutBuilder(
+          builder: (context, bounds) => TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 560),
+            curve: _kSmoothBounce,
+            builder: (context, val, child) {
+              return Transform.translate(
+                offset: Offset(0, (1 - val) * 26),
+                child: Opacity(opacity: val.clamp(0, 1), child: child),
+              );
+            },
+            child: _ExpressiveNavBar(
+              maxWidth: bounds.maxWidth,
+              items: items,
+              selectedIndex: selectedBarIndex,
+              colorScheme: cs,
+              onTap: (pageIndex) => _onNavTap(pageIndex),
             ),
-
-            const SizedBox(width: 12),
-
-            TweenAnimationBuilder<double>(
-              tween: Tween(begin: 0.0, end: 1.0),
-              duration: const Duration(milliseconds: 620),
-              curve: _kSmoothBounce,
-              builder: (context, value, child) {
-                return Transform.translate(
-                  offset: Offset(0, (1 - value) * 20),
-                  child: Transform.scale(
-                    scale: 0.92 + (value * 0.08),
-                    child: Opacity(opacity: value.clamp(0, 1), child: child),
-                  ),
-                );
-              },
-              child: KeyedSubtree(
-                key: _tutorialNavKeys[0],
-                child: _BouncyButton(
-                  onTap: () => _onNavTap(0),
-                  scaleTarget: 0.88,
-                  child: ValueListenableBuilder<bool>(
-                    valueListenable: blurEnabledNotifier,
-                    builder: (context, blurEnabled, _) {
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 480),
-                        curve: _kSoftBounce,
-                        height: _ExpressiveNavBarState._barHeight,
-                        width: _ExpressiveNavBarState._barHeight,
-                        child: ThemedSurface(
-                          blur: !timetableSelected,
-                          respectSurfaceBlurPreference: false,
-                          respectSurfaceCornerPreference: false,
-                          color: timetableSelected
-                              ? cs.primary
-                              : cs.surfaceContainerHigh.withValues(
-                                  alpha: blurEnabled ? 0.72 : 1,
-                                ),
-                          borderRadius: BorderRadius.circular(
-                            timetableSelected ? 22 : 18,
-                          ),
-                          border: Border.all(
-                            color: _isTutorialTarget(0)
-                                ? cs.tertiary
-                                : timetableSelected
-                                ? cs.primary.withValues(alpha: 0.38)
-                                : cs.outlineVariant.withValues(alpha: 0.30),
-                            width: _isTutorialTarget(0) ? 2.0 : 0.8,
-                          ),
-                          child: Center(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 420),
-                              switchInCurve: _kSmoothBounce,
-                              switchOutCurve: _kSoftBounce,
-                              transitionBuilder: (child, anim) {
-                                final slide = Tween<Offset>(
-                                  begin: const Offset(0, 0.15),
-                                  end: Offset.zero,
-                                ).animate(anim);
-                                return FadeTransition(
-                                  opacity: anim,
-                                  child: SlideTransition(
-                                    position: slide,
-                                    child: ScaleTransition(
-                                      scale: Tween<double>(
-                                        begin: 0.85,
-                                        end: 1.0,
-                                      ).animate(anim),
-                                      child: child,
-                                    ),
-                                  ),
-                                );
-                              },
-                              child: AnimatedRotation(
-                                turns: timetableSelected ? 0 : -0.03,
-                                duration: const Duration(milliseconds: 400),
-                                curve: _kSmoothBounce,
-                                child: Icon(
-                                  timetableSelected
-                                      ? Icons.watch_later_rounded
-                                      : Icons.watch_later_outlined,
-                                  key: ValueKey('timetable_$timetableSelected'),
-                                  color: timetableSelected
-                                      ? cs.onPrimary
-                                      : cs.onSurfaceVariant,
-                                  size: timetableSelected ? 34 : 28,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ),
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -2966,15 +2883,15 @@ class _ExpressiveNavBar extends StatefulWidget {
 
 class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     with TickerProviderStateMixin {
-  // Morphing stage: a spring simulation drives t (0..1, with slight overshoot)
-  // between the previously rendered layout ("from") and the target layout ("to").
+  // Morphing stage: an unclamped spring simulation drives t (0..1, with
+  // natural overshoot) between the previously rendered layout and the target.
   late AnimationController _morphController;
 
-  // Alpha animation for the "no selection" state (pill fades out)
+  // Alpha animation for the "no selection" fallback state (pill fades out)
   late AnimationController _visibilityController;
   late Animation<double> _pillAlpha;
 
-  // Per-item icon wiggle
+  // Per-item icon pop/wiggle
   final List<AnimationController> _iconWiggle = [];
 
   // Per-item label reveal controller. The pill width morphs for both the
@@ -2982,13 +2899,16 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
   // otherwise a deselected tab's label/width snaps back instantly.
   final List<AnimationController> _labelControllers = [];
 
-  static const _itemWidth = 46.0;
-  static const _pillBaseWidth = 42.0;
-  static const _pillExpandedExtra = 56.0; // extra px when label visible
-  static const _pillHeight = 44.0;
+  static const _itemWidth = 44.0;
+  static const _pillBaseWidth = 44.0;
+  static const _pillExpandedExtra = 66.0; // extra px when label visible
+  static const _pillHeight = 50.0;
   static const _barHeight = 64.0;
-  static const _barHPad = 8.0;
+  static const _barHPad = 7.0;
   static const _itemGap = 2.0;
+
+  // Currently pressed item index for tactile press-down squeeze
+  int? _pressedIndex;
 
   // From-state (frozen at the start of the current morph)
   List<double> _fromWidths = const [];
@@ -3016,25 +2936,7 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     );
     _pillAlpha = _visibilityController;
 
-    for (int i = 0; i < widget.items.length; i++) {
-      _iconWiggle.add(
-        AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 380),
-        ),
-      );
-    }
-
-    final initialSel = widget.selectedIndex;
-    for (int i = 0; i < widget.items.length; i++) {
-      _labelControllers.add(
-        AnimationController(
-          vsync: this,
-          duration: const Duration(milliseconds: 260),
-          value: i == initialSel ? 1.0 : 0.0,
-        ),
-      );
-    }
+    _syncItemControllers(initialSel: widget.selectedIndex);
 
     final sel = widget.selectedIndex;
     _targetSel = sel;
@@ -3054,10 +2956,56 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     }
   }
 
+  void _syncItemControllers({int? initialSel}) {
+    final targetCount = widget.items.length;
+    while (_iconWiggle.length > targetCount) {
+      _iconWiggle.removeLast().dispose();
+    }
+    while (_iconWiggle.length < targetCount) {
+      _iconWiggle.add(
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 420),
+        ),
+      );
+    }
+
+    while (_labelControllers.length > targetCount) {
+      _labelControllers.removeLast().dispose();
+    }
+    while (_labelControllers.length < targetCount) {
+      final idx = _labelControllers.length;
+      _labelControllers.add(
+        AnimationController(
+          vsync: this,
+          duration: const Duration(milliseconds: 300),
+          value: initialSel != null && idx == initialSel ? 1.0 : 0.0,
+        ),
+      );
+    }
+  }
+
   @override
   void didUpdateWidget(_ExpressiveNavBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.selectedIndex == widget.selectedIndex) return;
+
+    final lengthChanged = oldWidget.items.length != widget.items.length;
+    if (lengthChanged) {
+      _syncItemControllers(initialSel: widget.selectedIndex);
+      if (_lastWidths.length != widget.items.length) {
+        final fallback = _layoutFor(
+          widget.selectedIndex,
+          widget.selectedIndex >= 0 ? 1.0 : 0.0,
+        );
+        _fromWidths = _lastWidths = List.of(fallback.widths);
+        _fromLeft = _lastLeft = fallback.left;
+        _fromWidth = _lastWidth = fallback.width;
+      }
+    }
+
+    if (oldWidget.selectedIndex == widget.selectedIndex && !lengthChanged) {
+      return;
+    }
 
     final newSel = widget.selectedIndex;
     if (!AppMotion.enabled(context)) {
@@ -3077,7 +3025,7 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     final wasHidden = _pillAlpha.value < 0.05;
 
     final oldSel = oldWidget.selectedIndex;
-    if (oldSel >= 0 && oldSel < _labelControllers.length) {
+    if (oldSel >= 0 && oldSel < _labelControllers.length && oldSel != newSel) {
       // Outgoing tab label slides away while the pill morphs to the new tab.
       _labelControllers[oldSel].reverse();
     }
@@ -3091,7 +3039,7 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     _fromWidths = List.of(_lastWidths);
 
     if (newSel < 0) {
-      // Timetable selected -> fold pill to compact size in place and fade out.
+      // Fold pill to compact size in place and fade out.
       _targetSel = _targetSel >= 0 ? _targetSel : 0;
       _targetFrac = 0.0;
       _visibilityController.reverse();
@@ -3105,7 +3053,7 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
       _targetFrac = 1.0;
       _visibilityController.forward();
     } else {
-      // Secondary tab -> secondary tab: morph between the two layouts.
+      // Tab -> tab: morph between the two layouts with expressive spring physics.
       _targetSel = newSel;
       _targetFrac = 1.0;
       _visibilityController.forward();
@@ -3127,15 +3075,15 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     }
     _morphController.value = 0;
     final spring = SpringDescription.withDampingRatio(
-      mass: 1,
-      stiffness: 460,
-      ratio: 0.78,
+      mass: 1.0,
+      stiffness: 520.0,
+      ratio: 0.68,
     );
     final sim = SpringSimulation(
       spring,
-      0,
+      0.0,
       1.0,
-      0, // initial velocity
+      0.0, // initial velocity
     );
     _morphController.animateWith(sim);
   }
@@ -3183,28 +3131,43 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
     final cs = widget.colorScheme;
     final n = widget.items.length;
     final tokens = untisThemeTokensOf(context);
+    final isDefault = tokens.id == AppThemeId.defaultTheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final navRadius = BorderRadius.circular(switch (tokens.id) {
-      AppThemeId.defaultTheme => 35,
+      AppThemeId.defaultTheme => 999,
       AppThemeId.manga => 2,
       _ => tokens.controlRadius + 8,
     });
+    final barColor = isDefault
+        ? (isDark ? cs.primaryContainer : cs.primary)
+        : cs.surfaceContainerHigh.withValues(
+            alpha: tokens.id == AppThemeId.manga
+                ? 0.66
+                : tokens.navigationOpacity,
+          );
+    final pillColor = isDefault
+        ? (isDark
+              ? cs.primary
+              : Color.alphaBlend(
+                  cs.primaryContainer.withValues(alpha: 0.32),
+                  cs.surfaceContainerLowest,
+                ))
+        : (isDark ? cs.primaryContainer : cs.primary);
 
-    return ThemedSurface(
+    final navSurface = ThemedSurface(
+      blur: !isDefault,
       respectSurfaceBlurPreference: false,
       respectSurfaceCornerPreference: false,
+      showShadow: !isDefault,
       borderRadius: navRadius,
-      color: cs.surfaceContainerHigh.withValues(
-        alpha:
-            tokens.id == AppThemeId.defaultTheme ||
-                tokens.id == AppThemeId.manga
-            ? 0.66
-            : tokens.navigationOpacity,
-      ),
+      color: barColor,
       border: Border.all(
-        color: tokens.id == AppThemeId.manga
-            ? cs.outline
-            : cs.outlineVariant.withValues(alpha: 0.32),
-        width: tokens.borderWidth,
+        color: isDefault
+            ? Colors.transparent
+            : (tokens.id == AppThemeId.manga
+                  ? cs.outline
+                  : cs.outlineVariant.withValues(alpha: 0.32)),
+        width: isDefault ? 0 : tokens.borderWidth,
       ),
       child: Container(
         height: _barHeight,
@@ -3216,28 +3179,54 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
             ..._labelControllers,
           ]),
           builder: (context, _) {
-            final t = _morphController.value.clamp(0.0, 1.0);
+            final rawT = _morphController.value;
+            final layoutT = rawT.clamp(0.0, 1.0);
             final to = _layoutFor(_targetSel, _targetFrac);
 
-            // Interpolate every item width (and the pill rect) from the frozen
-            // start layout toward the target layout – this keeps the pill glued
-            // to the moving items without the reference-frame jumps.
+            // Clamp item width interpolation to [0, 1] so the Row never
+            // overflows during spring overshoot, while letting the floating pill
+            // overshoot and stretch organically.
             final widths = List.generate(n, (i) {
               final from = i < _fromWidths.length ? _fromWidths[i] : _itemWidth;
-              return from + (to.widths[i] - from) * t;
+              return from + (to.widths[i] - from) * layoutT;
             });
-            final pillLeft = _fromLeft + (to.left - _fromLeft) * t;
-            final pillWidth = _fromWidth + (to.width - _fromWidth) * t;
-
-            // Render snapshot (start point for the next morph).
-            _lastWidths = List.of(widths);
-            _lastLeft = pillLeft;
-            _lastWidth = pillWidth;
 
             // Total bar content width
             final totalW =
                 widths.fold(0.0, (a, b) => a + b) +
                 (n - 1) * _itemGap; // gaps between items
+
+            final travelDelta = to.left - _fromLeft;
+            final travelDist = travelDelta.abs();
+            final flight = math.sin(layoutT * math.pi).clamp(0.0, 1.0);
+            final stretch = (travelDist * 0.24).clamp(0.0, 28.0) * flight;
+
+            final basePillLeft = _fromLeft + travelDelta * rawT;
+            final basePillWidth = (_fromWidth + (to.width - _fromWidth) * layoutT)
+                .clamp(_pillBaseWidth, totalW);
+
+            final stretchedWidth =
+                (basePillWidth + stretch).clamp(_pillBaseWidth, totalW);
+            final stretchShift =
+                travelDelta >= 0 ? -stretch * 0.35 : -stretch * 0.65;
+            final maxPillLeft = (_barHPad + totalW - stretchedWidth + 2.0)
+                .clamp(_barHPad - 2.0, double.infinity);
+            final pillLeft =
+                (basePillLeft + stretchShift).clamp(_barHPad - 2.0, maxPillLeft);
+
+            final isPressingSelected =
+                _pressedIndex != null && _pressedIndex == widget.selectedIndex;
+            final pillHeight =
+                (_pillHeight -
+                        (stretch / 28.0) * 5.0 -
+                        (isPressingSelected ? 3.0 : 0.0))
+                    .clamp(42.0, _pillHeight);
+
+            // Render snapshot (start point for the next morph).
+            _lastWidths = List.of(widths);
+            _lastLeft = basePillLeft;
+            _lastWidth = basePillWidth;
+
             final pillAlpha = _pillAlpha.value;
 
             return SizedBox(
@@ -3250,18 +3239,32 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
                     left: pillLeft - _barHPad,
                     child: Opacity(
                       opacity: pillAlpha.clamp(0.0, 1.0),
-                      child: Container(
-                        width: pillWidth,
-                        height: _pillHeight,
+                      child: AnimatedContainer(
+                        duration: AppMotion.duration(
+                          context,
+                          const Duration(milliseconds: 110),
+                        ),
+                        curve: Curves.easeOutCubic,
+                        width: stretchedWidth,
+                        height: pillHeight,
                         decoration: BoxDecoration(
-                          color: Theme.of(context).brightness == Brightness.dark
-                              ? cs.primaryContainer
-                              : cs.primary,
+                          color: pillColor,
                           borderRadius: BorderRadius.circular(
                             tokens.id == AppThemeId.cyber
                                 ? tokens.controlRadius
-                                : _pillHeight / 2,
+                                : pillHeight / 2,
                           ),
+                          boxShadow: [
+                            BoxShadow(
+                              color:
+                                  (isDefault
+                                          ? (isDark ? cs.primary : cs.shadow)
+                                          : cs.primary)
+                                      .withValues(alpha: isDark ? 0.24 : 0.14),
+                              blurRadius: 10,
+                              offset: const Offset(0, 2),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -3272,7 +3275,15 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
                     children: [
                       for (int i = 0; i < n; i++) ...[
                         if (i > 0) const SizedBox(width: 2),
-                        _buildItem(i, widths[i], t, cs),
+                        _buildItem(
+                          i,
+                          widths[i],
+                          layoutT,
+                          cs,
+                          isDefault: isDefault,
+                          barColor: barColor,
+                          pillColor: pillColor,
+                        ),
                       ],
                     ],
                   ),
@@ -3283,12 +3294,49 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
         ),
       ),
     );
+
+    if (!isDefault) return navSurface;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        borderRadius: navRadius,
+        boxShadow: [
+          BoxShadow(
+            color: cs.shadow.withValues(alpha: isDark ? 0.36 : 0.24),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      child: navSurface,
+    );
   }
 
-  Widget _buildItem(int i, double width, double labelT, ColorScheme cs) {
+  Widget _buildItem(
+    int i,
+    double width,
+    double labelT,
+    ColorScheme cs, {
+    required bool isDefault,
+    required Color barColor,
+    required Color pillColor,
+  }) {
     final item = widget.items[i];
     final selected = widget.selectedIndex == i;
+    final isPressed = _pressedIndex == i;
     final wiggle = _iconWiggle[i];
+    final labelProgress = Curves.easeOutCubic.transform(
+      _labelControllers[i].value.clamp(0.0, 1.0),
+    );
+    final labelOpacity = ((labelProgress - 0.15) / 0.85).clamp(0.0, 1.0);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final activeForeground = isDefault
+        ? (isDark ? cs.onPrimary : cs.primary)
+        : (isDark ? cs.onPrimaryContainer : cs.onPrimary);
+    final inactiveForeground = item.tutorialHighlight
+        ? cs.tertiary
+        : (isDefault
+              ? (isDark ? cs.onPrimaryContainer : cs.onPrimary)
+              : cs.onSurfaceVariant.withValues(alpha: 0.8));
 
     return Semantics(
       key: item.tutorialKey,
@@ -3297,6 +3345,21 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
       label: item.label,
       value: item.badgeCount > 0 ? '${item.badgeCount}' : null,
       child: GestureDetector(
+        onTapDown: (_) {
+          if (_pressedIndex != i) {
+            setState(() => _pressedIndex = i);
+          }
+        },
+        onTapUp: (_) {
+          if (_pressedIndex == i) {
+            setState(() => _pressedIndex = null);
+          }
+        },
+        onTapCancel: () {
+          if (_pressedIndex == i) {
+            setState(() => _pressedIndex = null);
+          }
+        },
         onTap: () {
           if (!selected) unawaited(AppHaptics.lightImpact());
           widget.onTap(item.pageIndex);
@@ -3306,183 +3369,129 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
           width: width,
           height: _barHeight,
           child: Center(
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Stack(
-                  clipBehavior: Clip.none,
-                  children: [
-                    AnimatedBuilder(
-                      animation: wiggle,
-                      builder: (context, child) {
-                        // Spring-style wiggle: sin wave decaying
-                        final t = wiggle.value;
-                        final angle =
-                            math.sin(t * math.pi * 4) * 0.08 * (1 - t);
-                        return Transform.rotate(angle: angle, child: child);
-                      },
-                      child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 280),
-                        switchInCurve: _kSmoothBounce,
-                        switchOutCurve: Curves.easeOut,
-                        transitionBuilder: (child, anim) => ScaleTransition(
-                          scale: Tween(begin: 0.7, end: 1.0).animate(anim),
-                          child: FadeTransition(opacity: anim, child: child),
-                        ),
-                        child: Icon(
-                          selected ? item.selectedIcon : item.icon,
-                          key: ValueKey('${item.pageIndex}_$selected'),
-                          size: selected ? 22 : 24,
-                          color: selected
-                              ? (Theme.of(context).brightness == Brightness.dark
-                                    ? cs.onPrimaryContainer
-                                    : cs.onPrimary)
-                              : item.tutorialHighlight
-                              ? cs.tertiary
-                              : cs.onSurfaceVariant.withValues(alpha: 0.8),
-                        ),
-                      ),
-                    ),
-                    if (item.badgeCount > 0)
-                      Positioned(
-                        right: -6,
-                        top: -5,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 3.5,
-                            vertical: 1,
-                          ),
-                          constraints: const BoxConstraints(minWidth: 13),
-                          decoration: BoxDecoration(
-                            color: cs.error,
-                            borderRadius: BorderRadius.circular(9),
-                            border: Border.all(
-                              color: cs.surfaceContainerHigh,
-                              width: 1.5,
+            child: AnimatedScale(
+              scale: isPressed ? 0.90 : 1.0,
+              duration: AppMotion.duration(
+                context,
+                const Duration(milliseconds: 110),
+              ),
+              curve: Curves.easeOutCubic,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      AnimatedBuilder(
+                        animation: wiggle,
+                        builder: (context, child) {
+                          final t = wiggle.value;
+                          final popScale =
+                              1.0 +
+                              math.sin(t * math.pi) * 0.22 * (1 - t * 0.35);
+                          final angle =
+                              math.sin(t * math.pi * 2.5) * 0.11 * (1 - t);
+                          return Transform.rotate(
+                            angle: angle,
+                            child: Transform.scale(
+                              scale: popScale,
+                              child: child,
                             ),
+                          );
+                        },
+                        child: AnimatedSwitcher(
+                          duration: const Duration(milliseconds: 280),
+                          switchInCurve: _kSmoothBounce,
+                          switchOutCurve: Curves.easeOut,
+                          transitionBuilder: (child, anim) => ScaleTransition(
+                            scale: Tween(begin: 0.72, end: 1.0).animate(anim),
+                            child: FadeTransition(opacity: anim, child: child),
                           ),
-                          child: Text(
-                            item.badgeCount > 99 ? '99+' : '${item.badgeCount}',
-                            style: TextStyle(
-                              color: cs.onError,
-                              fontSize: 8.5,
-                              fontWeight: FontWeight.w800,
-                              height: 1,
-                            ),
-                            textAlign: TextAlign.center,
+                          child: Icon(
+                            selected ? item.selectedIcon : item.icon,
+                            key: ValueKey('${item.pageIndex}_$selected'),
+                            size: selected ? 22 : 24,
+                            color: selected
+                                ? activeForeground
+                                : inactiveForeground,
                           ),
                         ),
                       ),
-                  ],
-                ),
+                      if (item.badgeCount > 0)
+                        Positioned(
+                          right: -6,
+                          top: -5,
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 3.5,
+                              vertical: 1,
+                            ),
+                            constraints: const BoxConstraints(minWidth: 13),
+                            decoration: BoxDecoration(
+                              color: cs.error,
+                              borderRadius: BorderRadius.circular(9),
+                              border: Border.all(
+                                color: isDefault
+                                    ? (selected ? pillColor : barColor)
+                                    : cs.surfaceContainerHigh,
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Text(
+                              item.badgeCount > 99
+                                  ? '99+'
+                                  : '${item.badgeCount}',
+                              style: TextStyle(
+                                color: cs.onError,
+                                fontSize: 8.5,
+                                fontWeight: FontWeight.w800,
+                                height: 1,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
 
-                Flexible(
-                  child: ClipRect(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      widthFactor: _labelControllers[i].value,
-                      child: Opacity(
-                        opacity: _labelControllers[i].value,
-                        child: Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Text(
-                            item.label,
-                            key: item.tutorialLabelKey,
-                            style: untisThemeTextStyle(
-                              context,
-                              color:
-                                  Theme.of(context).brightness ==
-                                      Brightness.dark
-                                  ? cs.onPrimaryContainer
-                                  : cs.onPrimary,
-                              fontWeight: FontWeight.w600,
-                              fontSize: 13.5,
+                  Flexible(
+                    child: ClipRect(
+                      child: Align(
+                        alignment: Alignment.centerLeft,
+                        widthFactor: labelProgress,
+                        child: Opacity(
+                          opacity: labelOpacity,
+                          child: Transform.translate(
+                            offset: Offset((1 - labelProgress) * -6.0, 0),
+                            child: Padding(
+                              padding: const EdgeInsets.only(left: 6),
+                              child: Text(
+                                item.label,
+                                key: item.tutorialLabelKey,
+                                style: untisThemeTextStyle(
+                                  context,
+                                  color: activeForeground,
+                                  fontWeight: isDefault
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  fontSize: isDefault ? 14 : 13.5,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
                             ),
-                            maxLines: 1,
-                            overflow: TextOverflow.clip,
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
       ),
-    );
-  }
-}
-
-class _BouncyButton extends StatefulWidget {
-  final Widget child;
-  final VoidCallback onTap;
-  final double scaleTarget;
-
-  const _BouncyButton({
-    required this.child,
-    required this.onTap,
-    this.scaleTarget = 0.9,
-  });
-
-  @override
-  State<_BouncyButton> createState() => _BouncyButtonState();
-}
-
-class _BouncyButtonState extends State<_BouncyButton>
-    with SingleTickerProviderStateMixin {
-  late AnimationController _controller;
-  late Animation<double> _scaleAnimation;
-  bool _tapLocked = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 120),
-      reverseDuration: const Duration(milliseconds: 320),
-    );
-    _scaleAnimation = Tween<double>(begin: 1.0, end: widget.scaleTarget)
-        .animate(
-          CurvedAnimation(
-            parent: _controller,
-            curve: _kSoftBounce,
-            reverseCurve: _kSmoothBounce,
-          ),
-        );
-  }
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTapDown: (_) {
-        if (_tapLocked) return;
-        if (AppMotion.enabled(context)) _controller.forward();
-        unawaited(AppHaptics.lightImpact());
-      },
-      onTap: () {
-        if (_tapLocked) return;
-        _tapLocked = true;
-        widget.onTap();
-        if (AppMotion.enabled(context)) _controller.reverse();
-        Future.delayed(const Duration(milliseconds: 140), () {
-          if (!mounted) return;
-          _tapLocked = false;
-        });
-      },
-      onTapCancel: () {
-        if (AppMotion.enabled(context)) _controller.reverse();
-      },
-      child: ScaleTransition(scale: _scaleAnimation, child: widget.child),
     );
   }
 }

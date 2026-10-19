@@ -56,7 +56,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _onboardingAiProvider,
       customCompatibility: _onboardingAiCustomCompatibility,
     );
-    if (_onboardingAiProvider != 'custom' && !models.contains(_onboardingAiModel)) {
+    if (_onboardingAiProvider != 'custom' &&
+        !models.contains(_onboardingAiModel)) {
       _onboardingAiModel = _defaultModelForProvider(
         _onboardingAiProvider,
         customCompatibility: _onboardingAiCustomCompatibility,
@@ -132,8 +133,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (_currentPage > 0) {
       final prev =
           (!widget.accountOnly && _currentPage == 3 && demoModeNotifier.value)
-              ? 1
-              : _currentPage - 1;
+          ? 1
+          : _currentPage - 1;
       _pageController.animateToPage(
         prev,
         duration: const Duration(milliseconds: 40),
@@ -272,9 +273,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         content: Text(msg),
         backgroundColor: Theme.of(context).colorScheme.error,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
     );
   }
@@ -334,45 +333,10 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     return ValueListenableBuilder<String>(
       valueListenable: appLocaleNotifier,
       builder: (context, currentLocale, _) {
-        return Scaffold(
-          resizeToAvoidBottomInset: true,
-          body: Stack(
-            children: [
-              // Background gradient
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 800),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      _currentPage % 2 == 0
-                          ? colors.primaryContainer.withValues(alpha: 0.35)
-                          : colors.secondaryContainer.withValues(alpha: 0.35),
-                      colors.surface,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-              ),
-          // Animated background scene
-          ValueListenableBuilder<AppThemeId>(
-            valueListenable: visualThemeNotifier,
-            builder: (context, theme, _) => ValueListenableBuilder<bool>(
-              valueListenable: backgroundAnimationsNotifier,
-              builder: (context, enabled, _) {
-                if (!enabled ||
-                    !appThemeCapabilities(theme).supportsBackgroundMotion) {
-                  return const SizedBox.shrink();
-                }
-                return ValueListenableBuilder<int>(
-                  valueListenable: backgroundAnimationStyleNotifier,
-                  builder: (context, style, _) =>
-                      _AnimatedBackgroundScene(style: style),
-                );
-              },
-            ),
-          ),
-          SafeArea(
+        return UntisPageScaffold(
+          showAppBar: false,
+          withAnimatedBackground: true,
+          body: SafeArea(
             child: Align(
               alignment: Alignment.topCenter,
               child: ConstrainedBox(
@@ -389,7 +353,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                       child: M3ExpressiveProgressHeader(
                         currentStep: _currentPage,
                         totalSteps: _totalOnboardingSteps,
-                        onBack: _currentPage > 0 ||
+                        onBack:
+                            _currentPage > 0 ||
                                 (widget.accountOnly &&
                                     Navigator.of(context).canPop())
                             ? _previousPage
@@ -474,9 +439,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                               accountOnly: true,
                             )
                           else ...[
-                            WelcomeHeroStep(
-                              onGetStarted: _nextPage,
-                            ),
+                            WelcomeHeroStep(onGetStarted: _nextPage),
                             AppearanceStep(
                               onNext: () {
                                 if (demoModeNotifier.value) {
@@ -518,14 +481,13 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                               initialCustomCompatibility:
                                   _onboardingAiCustomCompatibility,
                               initialApiKeys: _onboardingProviderApiKeys,
-                              initialCustomBaseUrl: _aiCustomBaseUrlController.text,
+                              initialCustomBaseUrl:
+                                  _aiCustomBaseUrlController.text,
                               onSave: (map) => _applyAiSettings(map),
                               onNext: _nextPage,
                               onSkip: _nextPage,
                             ),
-                            FeaturesReadyStep(
-                              onComplete: _completeOnboarding,
-                            ),
+                            FeaturesReadyStep(onComplete: _completeOnboarding),
                           ],
                         ],
                       ),
@@ -535,9 +497,7 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
               ),
             ),
           ),
-        ],
-      ),
-    );
+        );
       },
     );
   }

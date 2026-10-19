@@ -111,12 +111,7 @@ class _SchoolWrappedHubState extends State<SchoolWrappedHub> {
           secondary: Text(demo ? l.wrapped('demo') : l.wrapped('settingsDesc')),
         ),
         if (_loading)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(30),
-              child: CircularProgressIndicator(),
-            ),
-          ),
+          const UntisLoadingState(topPadding: 30, padding: EdgeInsets.all(30)),
         if (demo)
           SettingsTile(
             icon: Icons.play_circle_fill_rounded,
@@ -610,8 +605,9 @@ class _SchoolWrappedStoryState extends State<SchoolWrappedStory>
     }
     final snapshot = _snapshot;
     if (snapshot == null) {
-      return Scaffold(
-        appBar: RoundedBlurAppBar(title: Text(l.wrapped('title'))),
+      return UntisPageScaffold(
+        title: l.wrapped('title'),
+        withAnimatedBackground: true,
         body: Center(
           child: FilledButton(
             onPressed: () {
@@ -629,27 +625,20 @@ class _SchoolWrappedStoryState extends State<SchoolWrappedStory>
         snapshot.exams == 0 &&
         snapshot.homework == 0 &&
         !demoModeNotifier.value) {
-      return Scaffold(
-        appBar: RoundedBlurAppBar(title: Text(l.wrapped('title'))),
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(Icons.cloud_off_rounded, size: 52),
-                const SizedBox(height: 18),
-                Text(l.wrapped('noData'), textAlign: TextAlign.center),
-                const SizedBox(height: 18),
-                FilledButton(
-                  onPressed: () {
-                    setState(() => _loading = true);
-                    _load();
-                  },
-                  child: Text(l.wrapped('retry')),
-                ),
-              ],
-            ),
+      return UntisPageScaffold(
+        title: l.wrapped('title'),
+        withAnimatedBackground: true,
+        body: buildUnifiedEmptyState(
+          context: context,
+          icon: Icons.cloud_off_rounded,
+          title: l.wrapped('title'),
+          hint: l.wrapped('noData'),
+          action: FilledButton(
+            onPressed: () {
+              setState(() => _loading = true);
+              _load();
+            },
+            child: Text(l.wrapped('retry')),
           ),
         ),
       );
