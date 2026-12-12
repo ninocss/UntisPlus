@@ -75,14 +75,28 @@ class _SchoolNotificationDetailPage extends StatelessWidget {
         ? 'untisplus-attachment'
         : attachment.name;
     try {
-      final bytes = await SchoolInfoRepository().downloadAttachment(
-        schoolUrl: schoolUrl,
-        schoolName: schoolName,
-        sessionId: sessionID,
-        attachmentId: attachment.id,
-        messageId: attachment.messageId ?? item.id,
-        reauthenticate: () async => await _reAuthenticate() ? sessionID : null,
-      );
+      // Messages of a merged account are downloaded from their own school.
+      final profile = item.sourceAccountId.isEmpty
+          ? null
+          : untisAccountsNotifier.value.byId(item.sourceAccountId);
+      final bytes = profile != null
+          ? await SchoolInfoRepository().downloadAttachment(
+              schoolUrl: profile.schoolUrl,
+              schoolName: profile.schoolName,
+              sessionId: _schoolProfileSession(profile),
+              attachmentId: attachment.id,
+              messageId: attachment.messageId ?? item.remoteId,
+              reauthenticate: () => _renewSchoolProfileSession(profile),
+            )
+          : await SchoolInfoRepository().downloadAttachment(
+              schoolUrl: schoolUrl,
+              schoolName: schoolName,
+              sessionId: sessionID,
+              attachmentId: attachment.id,
+              messageId: attachment.messageId ?? item.remoteId,
+              reauthenticate: () async =>
+                  await _reAuthenticate() ? sessionID : null,
+            );
       final result = await FilePicker.saveFile(
         dialogTitle: l.attachmentSave,
         fileName: name,

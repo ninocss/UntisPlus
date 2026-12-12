@@ -52,20 +52,35 @@ void _showLessonDetail(
   final eventName = lesson['_eventName']?.toString() ?? '';
   final classNames = lesson['_classNames']?.toString() ?? '';
   final activityType = lesson['_activityType']?.toString() ?? '';
+  // Lessons of a merged account name the profile they come from.
+  final sourceLabel = lesson[mergedLessonSourceLabelField]?.toString() ?? '';
+  final canExcludeFromMerged =
+      activeMergedAccount != null &&
+      (lesson[mergedLessonSourceAccountField]?.toString() ?? '').isNotEmpty;
 
   // Attach homework and class-register notes for this specific lesson. The
   // lesson id alone is not unique across dates, so match on date as well.
   final lessonId = lesson['id'] ?? lesson['lsid'];
   final dateInt = lesson['date'] as int?;
+  // Lesson ids are only unique within one school. With a merged account,
+  // homework and notes carry their profile like the lesson does; solo items
+  // carry none and belong to the active profile.
+  final schoolId = activeSchoolAccount?.id;
+  String? profileOf(Map<dynamic, dynamic> item) =>
+      item[mergedLessonSourceAccountField]?.toString() ?? schoolId;
+  final lessonProfile = profileOf(lesson);
 
   final homework = homeworksNotifier.value
-      .where((h) => h['lessonId'] == lessonId)
+      .where(
+        (h) => profileOf(h) == lessonProfile && h['lessonId'] == lessonId,
+      )
       .map((h) => h['text']?.toString() ?? '')
       .where((t) => t.isNotEmpty)
       .join('\n');
 
   final registerNotes = lessonNotesNotifier.value
       .where((n) {
+        if (profileOf(n) != lessonProfile) return false;
         final noteLessonId = n['lessonId'];
         final noteDate = n['date'] as int?;
         return noteLessonId == lessonId &&
@@ -96,6 +111,27 @@ void _showLessonDetail(
       studentNotes: studentNotes,
       registerNotes: registerNotes,
       homework: homework,
+      sourceLabel: sourceLabel,
+      onExcludeFromMerged: canExcludeFromMerged
+          ? () async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              final message = appL10nFor(
+                appLocaleNotifier.value,
+              ).mergedLessonExcluded;
+              Navigator.of(context).pop();
+              final excluded = await excludeLessonFromActiveMergedAccount(
+                lesson,
+              );
+              if (excluded) {
+                messenger?.showSnackBar(
+                  SnackBar(
+                    content: Text(message),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            }
+          : null,
       onHideSubject: () {
         Navigator.of(context).pop();
         final keyToHide =
@@ -115,8 +151,10 @@ class _LessonDetailSheet extends StatelessWidget {
   final String originalTeacher;
   final String eventName, classNames, activityType;
   final String studentNotes, registerNotes, homework;
+  final String sourceLabel;
   final bool isCancelled, isSubstitution;
   final VoidCallback? onHideSubject;
+  final VoidCallback? onExcludeFromMerged;
 
   const _LessonDetailSheet({
     required this.subject,
@@ -135,7 +173,9 @@ class _LessonDetailSheet extends StatelessWidget {
     this.studentNotes = '',
     this.registerNotes = '',
     this.homework = '',
+    this.sourceLabel = '',
     this.onHideSubject,
+    this.onExcludeFromMerged,
   });
 
   Widget _topActionButton(
@@ -329,6 +369,18 @@ class _LessonDetailSheet extends StatelessWidget {
                   ),
                 ),
               const Spacer(),
+              if (onExcludeFromMerged != null) ...[
+                Tooltip(
+                  message: l.mergedLessonExclude,
+                  child: _topActionButton(
+                    context,
+                    Icons.link_off_rounded,
+                    cs.onSurface.withValues(alpha: 0.6),
+                    onTap: onExcludeFromMerged,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               _topActionButton(
                 context,
                 Icons.visibility_off_outlined,
@@ -426,6 +478,8 @@ class _LessonDetailSheet extends StatelessWidget {
           _row(context, Icons.room_rounded, l.detailRoom, room),
           if (classNames.isNotEmpty)
             _row(context, Icons.group_rounded, l.detailClass, classNames),
+          if (sourceLabel.isNotEmpty)
+            _row(context, Icons.merge_rounded, l.mergedLessonSource, sourceLabel),
           if (activityType.isNotEmpty && activityType != 'Unterricht')
             _row(context, Icons.category_rounded, 'Art', activityType),
           if (lessonNr.isNotEmpty && lessonNr != '0')

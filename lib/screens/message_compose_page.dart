@@ -25,17 +25,80 @@ class _MessageComposePageState extends State<_MessageComposePage>
 
   String get _draftKey => _accountDataKey('messageComposeDraftV1');
 
+  /// Profile a merged account sends from; null uses the active profile.
+  UntisAccount? _sender;
+
+  /// Profiles to choose from while a merged account is active.
+  List<UntisAccount> get _senderOptions =>
+      activeMergedAccount == null ? const [] : activeSchoolDataProfiles;
+
+  String get _senderSchoolUrl => _sender?.schoolUrl ?? schoolUrl;
+  String get _senderSchoolName => _sender?.schoolName ?? schoolName;
+  String get _senderSession {
+    final sender = _sender;
+    return sender == null ? sessionID : _schoolProfileSession(sender);
+  }
+
+  Future<bool> _renewSenderSession() async {
+    final sender = _sender;
+    if (sender == null) return _reAuthenticate();
+    return await _renewSchoolProfileSession(sender) != null;
+  }
+
+  Future<void> _chooseSender() async {
+    final options = _senderOptions;
+    final l = appL10nFor(appLocaleNotifier.value);
+    final selected = await showUntisModalBottomSheet<UntisAccount>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      useSafeArea: true,
+      sheetAnimationStyle: _kBottomSheetAnimationStyle,
+      builder: (sheetContext) => UntisSheetScaffold(
+        title: Text(l.messageSendAs),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final option in options)
+              ListTile(
+                leading: Icon(
+                  option.id == _sender?.id
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_unchecked_rounded,
+                ),
+                title: Text(option.label),
+                subtitle: Text(option.schoolName),
+                onTap: () => Navigator.pop(sheetContext, option),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (selected == null || selected.id == _sender?.id || !mounted) return;
+    // Recipients belong to one school; a new sender needs its own list.
+    setState(() {
+      _sender = selected;
+      _recipients = const [];
+      _selectedRecipients.clear();
+      _loading = true;
+      _error = null;
+    });
+    await _load(restoreDraft: false);
+  }
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _subjectController.addListener(_queueDraftSave);
     _bodyController.addListener(_queueDraftSave);
+    final options = _senderOptions;
+    if (options.isNotEmpty) _sender = options.first;
     _load();
   }
 
-  Future<void> _load({bool retryAuth = true}) async {
-    await _restoreDraft();
+  Future<void> _load({bool retryAuth = true, bool restoreDraft = true}) async {
+    if (restoreDraft) await _restoreDraft();
     if (demoModeNotifier.value) {
       if (!mounted) return;
       setState(() {
@@ -52,24 +115,32 @@ class _MessageComposePageState extends State<_MessageComposePage>
       return;
     }
 
+    // Recipients belong to one school: a result for a sender that has been
+    // changed in the meantime is dropped.
+    final requestSenderId = _sender?.id;
+    bool isCurrentSender() => mounted && _sender?.id == requestSenderId;
     try {
       final data = await _service.loadComposeData(
-        schoolUrl: schoolUrl,
-        schoolName: schoolName,
-        sessionId: sessionID,
+        schoolUrl: _senderSchoolUrl,
+        schoolName: _senderSchoolName,
+        sessionId: _senderSession,
       );
-      if (!mounted) return;
+      if (!isCurrentSender()) return;
+      final available = {for (final r in data.recipients) r.id};
       setState(() {
         _recipients = data.recipients;
         _permissions = data.permissions;
+        // A restored draft may name people this school does not know.
+        _selectedRecipients.removeWhere((id, _) => !available.contains(id));
         _loading = false;
         _error = null;
       });
     } on WebUntisMessageFailure catch (error) {
+      if (!isCurrentSender()) return;
       if (retryAuth &&
           (error.statusCode == 401 || error.statusCode == 403) &&
-          await _reAuthenticate()) {
-        return _load(retryAuth: false);
+          await _renewSenderSession()) {
+        return _load(retryAuth: false, restoreDraft: false);
       }
       if (!mounted) return;
       setState(() {
@@ -81,7 +152,7 @@ class _MessageComposePageState extends State<_MessageComposePage>
             : appL10nFor(appLocaleNotifier.value).messageRecipientsFailed;
       });
     } catch (_) {
-      if (!mounted) return;
+      if (!isCurrentSender()) return;
       setState(() {
         _loading = false;
         _error = appL10nFor(appLocaleNotifier.value).messageRecipientsFailed;
@@ -98,6 +169,13 @@ class _MessageComposePageState extends State<_MessageComposePage>
       if (decoded is! Map) return;
       _subjectController.text = decoded['subject']?.toString() ?? '';
       _bodyController.text = decoded['body']?.toString() ?? '';
+      // A merged account restores the profile the draft was written as.
+      final senderId = decoded['senderAccountId']?.toString();
+      if (senderId != null) {
+        for (final option in _senderOptions) {
+          if (option.id == senderId) _sender = option;
+        }
+      }
       final rawRecipients = decoded['recipients'];
       if (rawRecipients is List) {
         for (final item in rawRecipients.whereType<Map>()) {
@@ -139,6 +217,7 @@ class _MessageComposePageState extends State<_MessageComposePage>
           'subject': subject,
           'body': body,
           'recipients': recipients,
+          if (_sender != null) 'senderAccountId': _sender!.id,
           'updatedAt': DateTime.now().toIso8601String(),
         }),
       );
@@ -329,7 +408,7 @@ class _MessageComposePageState extends State<_MessageComposePage>
       Navigator.pop(context, true);
     } on WebUntisMessageFailure catch (error) {
       if ((error.statusCode == 401 || error.statusCode == 403) &&
-          await _reAuthenticate()) {
+          await _renewSenderSession()) {
         try {
           await _sendOnce();
           await _clearDraft();
@@ -352,9 +431,9 @@ class _MessageComposePageState extends State<_MessageComposePage>
   }
 
   Future<void> _sendOnce() => _service.sendMessage(
-    schoolUrl: schoolUrl,
-    schoolName: schoolName,
-    sessionId: sessionID,
+    schoolUrl: _senderSchoolUrl,
+    schoolName: _senderSchoolName,
+    sessionId: _senderSession,
     subject: _subjectController.text,
     content: _bodyController.text,
     recipients: _selectedRecipients.values.toList(growable: false),
@@ -428,6 +507,18 @@ class _MessageComposePageState extends State<_MessageComposePage>
                     ),
                   ),
                 ),
+              ),
+            if (_senderOptions.length > 1)
+              SettingsGroup(
+                children: [
+                  SettingsTile(
+                    key: const ValueKey('messageSendAs'),
+                    icon: Icons.merge_rounded,
+                    title: l.messageSendAs,
+                    subtitle: _sender?.sourceLabel ?? '',
+                    onTap: _sending ? null : _chooseSender,
+                  ),
+                ],
               ),
             SettingsGroup(
               children: [

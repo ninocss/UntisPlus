@@ -32,7 +32,7 @@ void main() {
     expect(find.byKey(const ValueKey('info-search-field')), findsOneWidget);
 
     // Segmented button for Start vs Nachrichten
-    expect(find.byType(SegmentedButton<bool>), findsOneWidget);
+    expect(find.byType(SegmentedButton<SchoolInfoSection>), findsOneWidget);
 
     // Unified empty state
     expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
@@ -69,5 +69,42 @@ void main() {
     await tester.enterText(searchField, 'ZzzNonExistentString123');
     await tester.pumpAndSettle();
     expect(find.text('Willkommen bei Untis+'), findsNothing);
+  });
+
+  testWidgets('Info page shows absences as its own sub-tab', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    demoModeNotifier.value = true;
+    addTearDown(() => demoModeNotifier.value = false);
+
+    await tester.pumpWidget(
+      const UntisPlusApp(startScreen: SchoolNotificationsPage(isActive: true)),
+    );
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+
+    final absencesSegment = find.text('Abwesenheiten');
+    expect(absencesSegment, findsOneWidget);
+    await tester.tap(absencesSegment);
+    await tester.pumpAndSettle();
+
+    // Demo absences, the summary and the status filters are shown.
+    expect(find.text('Mathematik'), findsOneWidget);
+    expect(find.text('Sport'), findsOneWidget);
+    expect(find.byType(ChoiceChip), findsNWidgets(5));
+    // No compose action outside of the inbox.
+    expect(find.byIcon(Icons.edit_rounded), findsNothing);
+
+    // The search field filters absences, too.
+    await tester.enterText(
+      find.byKey(const ValueKey('info-search-field')),
+      'Sport',
+    );
+    await tester.pumpAndSettle();
+    expect(find.widgetWithText(ListTile, 'Mathematik'), findsNothing);
+    expect(find.widgetWithText(ListTile, 'Sport'), findsOneWidget);
   });
 }

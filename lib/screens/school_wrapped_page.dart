@@ -23,10 +23,10 @@ class _SchoolWrappedHubState extends State<SchoolWrappedHub> {
   }
 
   Future<void> _load() async {
-    final account = activeUntisAccount;
+    final account = activeSchoolAccount;
     if (account != null && !demoModeNotifier.value) {
       var years = await _repository.years(account.id);
-      if (!mounted || account.id != activeUntisAccountId) return;
+      if (!mounted || !_isActiveSchoolAccount(account.id)) return;
       setState(() {
         _years = years;
         _needsDates = !years.any((year) => year.contains(DateTime.now()));
@@ -34,7 +34,7 @@ class _SchoolWrappedHubState extends State<SchoolWrappedHub> {
       });
       final remote = await _repository.refreshSchoolYear(account);
       years = await _repository.years(account.id);
-      if (!mounted || account.id != activeUntisAccountId) return;
+      if (!mounted || !_isActiveSchoolAccount(account.id)) return;
       setState(() {
         _years = years;
         _needsDates =
@@ -69,14 +69,14 @@ class _SchoolWrappedHubState extends State<SchoolWrappedHub> {
       helpText: l.wrapped('endDate'),
     );
     if (!mounted || end == null) return;
-    final account = activeUntisAccount;
+    final account = activeSchoolAccount;
     if (account == null) return;
     await _repository.saveYear(
       account.id,
       WrappedYear(start: start, end: end, manual: true),
     );
     final years = await _repository.years(account.id);
-    if (mounted && account.id == activeUntisAccountId) {
+    if (mounted && _isActiveSchoolAccount(account.id)) {
       setState(() {
         _years = years;
         _needsDates = false;
@@ -87,7 +87,7 @@ class _SchoolWrappedHubState extends State<SchoolWrappedHub> {
   void _open(WrappedYear year) {
     Navigator.of(context).push(
       _buildBouncyRoute(
-        SchoolWrappedStory(year: year, account: activeUntisAccount),
+        SchoolWrappedStory(year: year, account: activeSchoolAccount),
       ),
     );
   }
@@ -97,7 +97,7 @@ class _SchoolWrappedHubState extends State<SchoolWrappedHub> {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
     final now = DateTime.now();
-    final demo = demoModeNotifier.value || activeUntisAccount == null;
+    final demo = demoModeNotifier.value || activeSchoolAccount == null;
     final demoYear = WrappedYear(
       start: DateTime(now.year - (now.month < 7 ? 1 : 0), 8, 1),
       end: DateTime(now.year + (now.month >= 7 ? 1 : 0), 7, 31),
@@ -325,7 +325,7 @@ class _SchoolWrappedStoryState extends State<SchoolWrappedStory>
     }
     final account = widget.account!;
     await loadCustomData();
-    if (_stopped || !mounted || account.id != activeUntisAccountId) return;
+    if (_stopped || !mounted || !_isActiveSchoolAccount(account.id)) return;
     final current = await _repository.snapshot(
       accountId: account.id,
       year: widget.year,
@@ -341,7 +341,7 @@ class _SchoolWrappedStoryState extends State<SchoolWrappedStory>
     await _repository.fillMissing(
       account: account,
       year: widget.year,
-      cancelled: () => _stopped || account.id != activeUntisAccountId,
+      cancelled: () => _stopped || !_isActiveSchoolAccount(account.id),
       onProgress: (done, total) {
         if (mounted && !_stopped) {
           setState(() {
@@ -351,7 +351,7 @@ class _SchoolWrappedStoryState extends State<SchoolWrappedStory>
         }
       },
     );
-    if (!mounted || _stopped || account.id != activeUntisAccountId) return;
+    if (!mounted || _stopped || !_isActiveSchoolAccount(account.id)) return;
     final updated = await _repository.snapshot(
       accountId: account.id,
       year: widget.year,

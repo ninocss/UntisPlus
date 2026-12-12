@@ -82,6 +82,12 @@ class WebUntisSessionManager {
     return request(_context(account, renewed.sessionId));
   }
 
+  /// The newest session this manager obtained for [accountId], if any.
+  String? latestSessionId(String accountId) {
+    final session = _latestSessions[accountId]?.sessionId;
+    return session == null || session.isEmpty ? null : session;
+  }
+
   Future<WebUntisSession> renewSession(WebUntisAccountLogin account) {
     final active = _renewals[account.accountId];
     if (active != null) return active;

@@ -16,6 +16,7 @@ class WebUntisExamRepository {
     required DateTime start,
     required DateTime end,
     WebUntisAccountLogin? account,
+    WebUntisSessionManager? sessions,
   }) async {
     final query =
         'startDate=${formatUntisDate(start)}&endDate=${formatUntisDate(end)}';
@@ -54,24 +55,15 @@ class WebUntisExamRepository {
       return const [];
     }
 
-    if (account != null) {
-      try {
-        for (final path in paths) {
-          await _client.getJson(
-            uri: Uri.parse(
-              '${untisBaseUrl(schoolUrl: context.schoolUrl)}$path?$query',
-            ),
-            headers: {
-              'Accept': 'application/json',
-              if (context.sessionId.isNotEmpty)
-                'Cookie':
-                    'JSESSIONID=${context.sessionId}; schoolname=${context.schoolName}',
-            },
-          );
-        }
-      } catch (_) {
-        return const [];
-      }
+    // With a session manager an expired session is renewed once for this
+    // account. Endpoints a school does not offer are skipped by [request];
+    // they must not hide the exams of the endpoint that does work.
+    if (account != null && sessions != null) {
+      return sessions.runAuthenticated(
+        account: account,
+        currentSessionId: context.sessionId,
+        request: request,
+      );
     }
     return request(context);
   }
