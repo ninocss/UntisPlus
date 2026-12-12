@@ -197,6 +197,7 @@
   "detailHomework": "Devoirs",
   "detailCancelled": "ANNULÉ",
   "detailRegular": "Cours régulier",
+  "detailExam": "Examen",
   "detailHideSubject": "Masquer la matière définitivement",
   "detailCancelledBadge": "ANNULÉ",
   "examsTitle": "Examens",

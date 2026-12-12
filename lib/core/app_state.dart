@@ -628,6 +628,38 @@ Future<List<Map<String, dynamic>>> fetchMergedExams(
   return combineExams(results);
 }
 
+/// Server exams of the active account (every source of a merged account)
+/// between [start] and [end]. Returns null when no account can be asked.
+Future<List<Map<String, dynamic>>?> fetchActiveAccountExams({
+  required DateTime start,
+  required DateTime end,
+}) async {
+  if (demoModeNotifier.value) {
+    return DemoModeService.demoExams(locale: appLocaleNotifier.value);
+  }
+  final merged = activeMergedAccount;
+  if (merged != null) {
+    final results = await fetchMergedExams(merged, start: start, end: end);
+    // The user may have switched accounts while the request was running.
+    return merged.id == activeUntisAccountId ? results : null;
+  }
+  if (sessionID.isEmpty) return null;
+  final account = activeSchoolAccount;
+  return _webUntisExamRepository.fetch(
+    context: WebUntisRequestContext(
+      schoolUrl: account?.schoolUrl ?? schoolUrl,
+      schoolName: account?.schoolName ?? schoolName,
+      sessionId: sessionID,
+    ),
+    personId: account?.personId ?? personId,
+    start: start,
+    end: end,
+    account: account == null ? null : schoolProfileLogin(account),
+    // Renews an expired session of the profile once.
+    sessions: _schoolProfileSessions,
+  );
+}
+
 /// Inbox and announcements of every source of [merged].
 Future<CombinedSchoolInfo> fetchMergedSchoolInfo(UntisAccount merged) async {
   final results = await loadForSchoolProfiles(

@@ -89,41 +89,13 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 14));
     final end = now.add(const Duration(days: 90));
-    final merged = activeMergedAccount;
-    if (merged != null) {
-      // Every source profile brings its own session and exams.
-      final results = await fetchMergedExams(merged, start: start, end: end);
-      if (merged.id != activeUntisAccountId) return;
-      _apiExams = results;
-      apiExamsNotifier.value = results;
-      return;
-    }
-    if (sessionID.isEmpty) return;
-    final account = activeSchoolAccount;
-    final results = await _webUntisExamRepository.fetch(
-      context: WebUntisRequestContext(
-        schoolUrl: account?.schoolUrl ?? schoolUrl,
-        schoolName: account?.schoolName ?? schoolName,
-        sessionId: sessionID,
-      ),
-      personId: account?.personId ?? personId,
-      start: start,
-      end: end,
-      account: account == null
-          ? null
-          : WebUntisAccountLogin(
-              accountId: account.id,
-              username: account.username,
-              schoolUrl: account.schoolUrl,
-              schoolName: account.schoolName,
-              personId: account.personId,
-              personType: account.personType,
-            ),
-      // Renews an expired session of the profile once.
-      sessions: _schoolProfileSessions,
-    );
+    // Every source profile of a merged account brings its own session and
+    // exams.
+    final results = await fetchActiveAccountExams(start: start, end: end);
+    if (results == null) return;
     _apiExams = results;
     apiExamsNotifier.value = results;
+    if (activeMergedAccount != null) return;
     if (activeUntisAccountId != null && results.isNotEmpty) {
       final wrapped = SchoolWrappedRepository();
       for (final year in await wrapped.years(activeUntisAccountId!)) {

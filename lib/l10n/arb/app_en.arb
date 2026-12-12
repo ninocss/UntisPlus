@@ -192,6 +192,7 @@
   "detailHomework": "Homework",
   "detailCancelled": "CANCELLED",
   "detailRegular": "Regular lesson",
+  "detailExam": "Exam",
   "detailHideSubject": "Permanently hide subject",
   "detailCancelledBadge": "CANCELLED",
   "examsTitle": "Exams",

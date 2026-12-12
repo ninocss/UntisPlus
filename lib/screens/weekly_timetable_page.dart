@@ -1,5 +1,25 @@
 part of '../main.dart';
 
+/// The exam that takes place in [lesson]: a server exam of the lesson's
+/// profile, otherwise a custom exam. Cancelled lessons hold no exam.
+Map<String, dynamic>? timetableExamForLesson(Map<dynamic, dynamic> lesson) {
+  if (isTimetableCancelled(lesson)) return null;
+  final profile = lesson[mergedLessonSourceAccountField]?.toString();
+  final serverExam = findExamForLesson(
+    lesson,
+    apiExamsNotifier.value.where(
+      (exam) => exam[mergedLessonSourceAccountField]?.toString() == profile,
+    ),
+  );
+  return serverExam ?? findExamForLesson(lesson, customExamsNotifier.value);
+}
+
+/// Whether [lesson] is an exam, either flagged by WebUntis or matched with a
+/// known exam.
+bool isTimetableExamLesson(Map<dynamic, dynamic> lesson) =>
+    !isTimetableCancelled(lesson) &&
+    (isTimetableExamPeriod(lesson) || timetableExamForLesson(lesson) != null);
+
 // --- WOCHENPLAN (TAB VIEW) ---
 class WeeklyTimetablePage extends StatefulWidget {
   const WeeklyTimetablePage({super.key});
@@ -108,6 +128,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   bool _isDayCarouselAnimating = false;
   bool _suppressDayTabControllerRebuild = false;
   int _weekFetchGeneration = 0;
+  // Range of the server exams this page loaded into [apiExamsNotifier].
+  String? _timetableExamsAccountId;
+  DateTime? _timetableExamsStart;
+  DateTime? _timetableExamsEnd;
+  List<Map<String, dynamic>>? _timetableExamsValue;
+  bool _timetableExamsLoading = false;
   bool _isExportingTimetable = false;
   final GlobalKey _timetableExportKey = GlobalKey();
   final Map<String, Map<dynamic, dynamic>> _temporaryLessonOriginals = {};
@@ -739,6 +765,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     lessonShowRoomNotifier.addListener(_onHiddenSubjectsChanged);
     lessonCompactModeNotifier.addListener(_onHiddenSubjectsChanged);
     lessonDimPastNotifier.addListener(_onHiddenSubjectsChanged);
+    // Exams arriving later (exam page, custom exams) restyle their lessons.
+    apiExamsNotifier.addListener(_onHiddenSubjectsChanged);
+    customExamsNotifier.addListener(_onHiddenSubjectsChanged);
     _pageAccountId = activeUntisAccountId;
     _mergedSelectionSignature = _currentMergedSelectionSignature();
     untisAccountsNotifier.addListener(_onAccountsChanged);
@@ -1067,6 +1096,62 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     await prefs.setInt('timetableViewModeV2', _viewMode);
   }
 
+  /// Exams only belong to the user's own timetable, not to a viewed class.
+  bool _isExamLesson(Map<dynamic, dynamic> lesson) => _viewingClassId == null
+      ? isTimetableExamLesson(lesson)
+      : isTimetableExamPeriod(lesson) && !isTimetableCancelled(lesson);
+
+  /// Loads the server exams around the shown week so exam lessons can be
+  /// marked. Most schools plan exams in the WebUntis exam module and keep the
+  /// timetable period a regular lesson, so the timetable alone cannot tell.
+  /// The range also spans the exam page's window, and it is only requested
+  /// again when the shown week leaves it or on [force].
+  Future<void> _fetchTimetableExams({bool force = false}) async {
+    if (_viewingClassId != null) return;
+    final accountId = activeUntisAccountId ?? 'legacy';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final neededStart = _currentMonday.subtract(const Duration(days: 7));
+    final neededEnd = _currentMonday.add(const Duration(days: 13));
+    final loadedStart = _timetableExamsStart;
+    final loadedEnd = _timetableExamsEnd;
+    if (!force &&
+        _timetableExamsAccountId == accountId &&
+        // Another page may have replaced the list with a narrower range.
+        identical(apiExamsNotifier.value, _timetableExamsValue) &&
+        loadedStart != null &&
+        loadedEnd != null &&
+        !neededStart.isBefore(loadedStart) &&
+        !neededEnd.isAfter(loadedEnd)) {
+      return;
+    }
+    if (_timetableExamsLoading) return;
+    _timetableExamsLoading = true;
+    try {
+      final windowStart = today.subtract(const Duration(days: 14));
+      final windowEnd = today.add(const Duration(days: 90));
+      final start = neededStart.isBefore(windowStart)
+          ? neededStart
+          : windowStart;
+      final end = neededEnd.isAfter(windowEnd) ? neededEnd : windowEnd;
+      final exams = await fetchActiveAccountExams(start: start, end: end);
+      if (exams == null ||
+          !mounted ||
+          (activeUntisAccountId ?? 'legacy') != accountId) {
+        return;
+      }
+      _timetableExamsAccountId = accountId;
+      _timetableExamsStart = start;
+      _timetableExamsEnd = end;
+      _timetableExamsValue = exams;
+      apiExamsNotifier.value = exams;
+    } catch (error) {
+      debugPrint('Timetable exams unavailable: $error');
+    } finally {
+      _timetableExamsLoading = false;
+    }
+  }
+
   Future<void> _fetchHomeworkAndNotes() async {
     // Every source of a merged account brings its own session.
     final merged = demoModeNotifier.value ? null : activeMergedAccount;
@@ -1186,6 +1271,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       context,
       lesson,
       originalTeacher: _originalTeachers[_lessonIdentityOf(lesson)] ?? '',
+      matchExams: _viewingClassId == null,
     );
   }
 
@@ -2743,6 +2829,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     lessonFullTeacherNamesNotifier.removeListener(_onHiddenSubjectsChanged);
     showFullTeacherNamesNotifier.removeListener(_onTeacherNameModeChanged);
     timetableDaySpanNotifier.removeListener(_onHiddenSubjectsChanged);
+    apiExamsNotifier.removeListener(_onHiddenSubjectsChanged);
+    customExamsNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonShowRoomNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonCompactModeNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonDimPastNotifier.removeListener(_onHiddenSubjectsChanged);
@@ -2978,6 +3066,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         sameDate)) {
       return false;
     }
+    // An exam period must not disappear inside a regular lesson block.
+    if (_isExamLesson(a) != _isExamLesson(b)) return false;
 
     final aEnd = _lessonEndMinutes(a);
     final bStart = _lessonStartMinutes(b);
@@ -3678,21 +3768,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                             (hw['subject'] == sk ||
                                                 hw['subject'] == subject),
                                       );
-                                  final hasExam =
-                                      apiExamsNotifier.value.any((ex) => _sameSchoolProfile(ex, l) && (ex['date'] ??
-                                                    ex['examDate'] ??
-                                                    0) ==
-                                                lDateInt &&
-                                            (ex['subject'] == sk ||
-                                                ex['subjectName'] == sk ||
-                                                ex['subject'] == subject),
-                                      ) ||
-                                      customExamsNotifier.value.any(
-                                        (ex) =>
-                                            (ex['date'] ?? 0) == lDateInt &&
-                                            (ex['subject'] == sk ||
-                                                ex['subject'] == subject),
-                                      );
+                                  final hasExam = _isExamLesson(l);
 
                                   final originalTeacher =
                                       _originalTeachers[_lessonIdentityOf(l)] ??
@@ -3702,6 +3778,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       context,
                                       l,
                                       originalTeacher: originalTeacher,
+                                      matchExams: _viewingClassId == null,
                                     ),
                                     onLongPress: () =>
                                         _editLessonTemporarily(l),
@@ -3731,6 +3808,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                         context,
                                         l,
                                         originalTeacher: originalTeacher,
+                                        matchExams: _viewingClassId == null,
                                       ),
                                       onLongPress: () =>
                                           _editLessonTemporarily(l),
@@ -4236,24 +4314,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                                     subject),
                                                       );
                                               final hasExam =
-                                                  apiExamsNotifier.value.any((ex) => _sameSchoolProfile(ex, l) && (ex['date'] ??
-                                                                ex['examDate'] ??
-                                                                0) ==
-                                                            lDateInt &&
-                                                        (ex['subject'] == sk2 ||
-                                                            ex['subjectName'] ==
-                                                                sk2 ||
-                                                            ex['subject'] ==
-                                                                subject),
-                                                  ) ||
-                                                  customExamsNotifier.value.any(
-                                                    (ex) =>
-                                                        (ex['date'] ?? 0) ==
-                                                            lDateInt &&
-                                                        (ex['subject'] == sk2 ||
-                                                            ex['subject'] ==
-                                                                subject),
-                                                  );
+                                                  _isExamLesson(l);
 
                                               final originalTeacher =
                                                   _originalTeachers[_lessonIdentityOf(
@@ -4569,6 +4630,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       // Demo data is already complete. Persistence, homework and home-widget
       // refreshes must not keep the timetable behind a loading indicator.
       unawaited(_fetchHomeworkAndNotes());
+      unawaited(_fetchTimetableExams(force: silent));
       unawaited(
         _saveWeekToCache(
           requestPersonId: requestPersonId,
@@ -4705,6 +4767,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       if (!isMerged) await _fetchMasterData();
       if (!isCurrentRequest()) return;
       unawaited(_fetchHomeworkAndNotes());
+      unawaited(_fetchTimetableExams(force: silent));
 
       final allLessons = await timetableFuture;
       if (!isCurrentRequest()) return;
@@ -6376,6 +6439,7 @@ class TimetableLessonCard extends StatelessWidget {
         isSubstitution: isSubstitution,
         hasHomework: hasHomework,
         hasExam: hasExam,
+        examLabel: appL10nFor(appLocaleNotifier.value).detailExam,
         isTeacherMissing: isTeacherMissing,
         shapeVariant: variant,
         tone: tone,
@@ -6561,6 +6625,26 @@ class TimetableLessonCard extends StatelessWidget {
                   isSubstituted: isSubstituted,
                 ),
         ),
+        // Exams get an amber outline and, where it fits, a label, so they
+        // stand out like in the official Untis app.
+        if (hasExam && !isCancelled)
+          Positioned.fill(
+            child: LessonExamOutline(borderRadius: cardRadius, isDark: isDark),
+          ),
+        if (hasExam &&
+            !isCancelled &&
+            !widthCompact &&
+            // Below this height the label would cover the room line.
+            (availableHeight == null || availableHeight! >= 76))
+          Positioned(
+            right: 5,
+            bottom: 5,
+            child: LessonExamTag(
+              label: appL10nFor(appLocaleNotifier.value).detailExam,
+              isDark: isDark,
+              fontSize: 8.5,
+            ),
+          ),
       ],
     );
 
@@ -6648,7 +6732,9 @@ class TimetableLessonCard extends StatelessWidget {
                     ? Icons.assignment_turned_in_rounded
                     : Icons.assignment_rounded,
                 size: (effectiveSubjectFontSize * 0.9).clamp(10.0, 16.0),
-                color: effectiveTextColor.withValues(alpha: 0.85),
+                color: hasExam && !isCancelled
+                    ? lessonExamColor(isDark: isDark)
+                    : effectiveTextColor.withValues(alpha: 0.85),
               ),
             ],
             if (isTeacherMissing && !widthCompact) ...[
@@ -6826,7 +6912,9 @@ class TimetableLessonCard extends StatelessWidget {
                     ? Icons.assignment_turned_in_rounded
                     : Icons.assignment_rounded,
                 size: (effectiveSubjectFontSize * 0.9).clamp(10.0, 16.0),
-                color: effectiveTextColor.withValues(alpha: 0.8),
+                color: hasExam && !isCancelled
+                    ? lessonExamColor(isDark: isDark)
+                    : effectiveTextColor.withValues(alpha: 0.8),
               ),
             ],
             if (isTeacherMissing && !widthCompact) ...[

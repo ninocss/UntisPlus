@@ -18,6 +18,7 @@ void _showLessonDetail(
   BuildContext context,
   dynamic lesson, {
   String originalTeacher = '',
+  bool matchExams = true,
 }) {
   if (lesson is! Map) return;
   unawaited(AppHaptics.confirmation());
@@ -43,6 +44,11 @@ void _showLessonDetail(
       '${formatUntisTime(lesson['startTime'].toString())} – ${formatUntisTime(lesson['endTime'].toString())}';
   final isSubstitution = isTimetableSubstitution(lesson);
   final isCancelled = isTimetableCancelled(lesson);
+  // Exams planned in the exam module keep a regular timetable period, so look
+  // the lesson up among the known exams as well.
+  final exam = matchExams ? timetableExamForLesson(lesson) : null;
+  final isExam =
+      !isCancelled && (isTimetableExamPeriod(lesson) || exam != null);
   final info = (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
   final lessonNr = lesson['lsnumber']?.toString() ?? '';
   final studentNotes = (lesson['lsText'] ?? lesson['lstext'] ?? '')
@@ -103,6 +109,9 @@ void _showLessonDetail(
       time: time,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
+      isExam: isExam,
+      examType: exam == null ? '' : timetableExamTypeLabel(exam),
+      examDetails: exam == null ? '' : timetableExamDetails(exam),
       info: info,
       lessonNr: lessonNr,
       eventName: eventName,
@@ -152,7 +161,8 @@ class _LessonDetailSheet extends StatelessWidget {
   final String eventName, classNames, activityType;
   final String studentNotes, registerNotes, homework;
   final String sourceLabel;
-  final bool isCancelled, isSubstitution;
+  final String examType, examDetails;
+  final bool isCancelled, isSubstitution, isExam;
   final VoidCallback? onHideSubject;
   final VoidCallback? onExcludeFromMerged;
 
@@ -164,6 +174,9 @@ class _LessonDetailSheet extends StatelessWidget {
     required this.time,
     required this.isCancelled,
     required this.isSubstitution,
+    this.isExam = false,
+    this.examType = '',
+    this.examDetails = '',
     required this.info,
     required this.lessonNr,
     this.originalTeacher = '',
@@ -265,6 +278,9 @@ class _LessonDetailSheet extends StatelessWidget {
     final cancelledColor = Color(
       cancelledLessonColorNotifier.value,
     ).harmonizeWith(cs.primary);
+    final examColor = lessonExamColor(
+      isDark: Theme.of(context).brightness == Brightness.dark,
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -306,6 +322,43 @@ class _LessonDetailSheet extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                )
+              else if (isExam)
+                Flexible(
+                  child: Container(
+                    key: const ValueKey('lesson-detail-exam-chip'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: examColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.assignment_turned_in_rounded,
+                          size: 16,
+                          color: examColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            examType.isNotEmpty ? examType : l.detailExam,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              color: examColor,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               else if (isSubstitution)
@@ -425,6 +478,14 @@ class _LessonDetailSheet extends StatelessWidget {
           const SizedBox(height: 16),
 
           _row(context, Icons.access_time_rounded, l.detailTime, time),
+          if (isExam && examDetails.isNotEmpty)
+            _row(
+              context,
+              Icons.assignment_turned_in_rounded,
+              l.detailExam,
+              examDetails,
+              iconColor: examColor,
+            ),
           _row(context, Icons.person_rounded, l.detailTeacher, teacher),
           if (originalTeacher.isNotEmpty && originalTeacher != teacher)
             Padding(
