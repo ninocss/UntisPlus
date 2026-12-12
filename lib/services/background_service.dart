@@ -614,6 +614,9 @@ _widgetHomeworkAndExamSummaries({
   required String locale,
   required String accountId,
   Set<String> hiddenSubjects = const {},
+  // Profiles whose homework is summarized; a merged account lists its
+  // sources, which keep their own homework cache and done state.
+  List<String>? homeworkAccountIds,
 }) async {
   final l = appL10nFor(locale);
   var homeworkSummary = l.widgetNoOpenHomework;
@@ -625,19 +628,32 @@ _widgetHomeworkAndExamSummaries({
   }
 
   try {
-    if (scopedAccountId.isNotEmpty) {
+    final sourceIds = (homeworkAccountIds ?? [scopedAccountId])
+        .where((id) => id.trim().isNotEmpty)
+        .toList(growable: false);
+    if (sourceIds.isNotEmpty) {
       final now = DateTime.now();
-      final cached = await HomeworkService.loadCachedHomeworkAndNotes(
-        accountId: scopedAccountId,
-        startDate: now.subtract(const Duration(days: 30)),
-        endDate: now.add(const Duration(days: 30)),
-      );
-      final homeworks =
-          cached?['homeworks'] ?? const <Map<String, dynamic>>[];
-      if (homeworks.isNotEmpty) {
-        final doneIds = await HomeworkService.getDoneIds(
-          accountId: scopedAccountId,
+      final homeworks = <Map<String, dynamic>>[];
+      for (final sourceId in sourceIds) {
+        final cached = await HomeworkService.loadCachedHomeworkAndNotes(
+          accountId: sourceId,
+          startDate: now.subtract(const Duration(days: 30)),
+          endDate: now.add(const Duration(days: 30)),
         );
+        final done = await HomeworkService.getDoneIds(accountId: sourceId);
+        for (final item in cached?['homeworks'] ?? const []) {
+          // Ids are only unique per profile.
+          if (done.contains(item['id']?.toString() ?? '')) continue;
+          homeworks.add(item);
+        }
+      }
+      if (sourceIds.length > 1) {
+        homeworks.sort(
+        (a, b) => (int.tryParse('${a['dueDate'] ?? a['date'] ?? ''}') ?? 0)
+            .compareTo(int.tryParse('${b['dueDate'] ?? b['date'] ?? ''}') ?? 0),
+        );
+      }
+      if (homeworks.isNotEmpty) {
         final preview = homeworks
             .whereType<Map>()
             .where((item) {
@@ -648,8 +664,7 @@ _widgetHomeworkAndExamSummaries({
                       : null);
               return !hidden(subject) &&
                   item['isDone'] != true &&
-                  item['_done'] != true &&
-                  !doneIds.contains(item['id']?.toString() ?? '');
+                  item['_done'] != true;
             })
             .take(3)
             .map((item) {
@@ -1218,6 +1233,9 @@ Future<bool> updateUntisData() async {
     locale: locale,
     accountId: activeAccountId,
     hiddenSubjects: activeHiddenSubjects,
+    homeworkAccountIds: mergedAccount == null
+        ? null
+        : [for (final source in storedAccounts.sourcesOf(mergedAccount)) source.id],
   );
   await WidgetService.updateWidgets(
     currentLesson: hasActiveLesson ? currentLessonName : '',
@@ -1306,6 +1324,9 @@ Future<void> _refreshInactiveWidgetAccounts(
               accountId: id,
               accountLabel: merged.label,
               source: result.lessons,
+              homeworkAccountIds: [
+                for (final source in hydrated.sourcesOf(merged)) source.id,
+              ],
             );
           } catch (_) {
             // Retain the last confirmed widget payload.
@@ -1419,6 +1440,7 @@ Future<void> _writeInactiveWidget(
   required String accountId,
   required String accountLabel,
   required List<dynamic> source,
+  List<String>? homeworkAccountIds,
 }) async {
   final l = appL10nFor(locale);
   final hiddenSubjects =
@@ -1485,6 +1507,7 @@ Future<void> _writeInactiveWidget(
     locale: locale,
     accountId: accountId,
     hiddenSubjects: hiddenSubjects,
+    homeworkAccountIds: homeworkAccountIds,
   );
 
   await WidgetService.updateWidgets(

@@ -1632,5 +1632,11 @@
   "@mergedLessonsCount": {"placeholders": {"count": {"type": "int"}}},
   "mergedLessonSource": "Profil",
   "mergedLessonExclude": "Aus zusammengeführtem Stundenplan entfernen",
-  "mergedLessonExcluded": "Kurs entfernt. Unter Konten kannst du ihn wieder auswählen."
+  "mergedLessonExcluded": "Kurs entfernt. Unter Konten kannst du ihn wieder auswählen.",
+  "infoAbsences": "Abwesenheiten",
+  "mergedProfilesUnavailable": "Gerade nicht erreichbar: {profiles}",
+  "@mergedProfilesUnavailable": {"placeholders": {"profiles": {"type": "String"}}},
+  "absencesUnavailableFor": "Keine Abwesenheiten verfügbar für: {profiles}",
+  "@absencesUnavailableFor": {"placeholders": {"profiles": {"type": "String"}}},
+  "messageSendAs": "Senden als"
 }

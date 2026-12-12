@@ -47,11 +47,11 @@ import 'services/demo_mode_service.dart';
 import 'services/homework_service.dart';
 import 'services/webuntis_message_service.dart';
 import 'services/widget_service.dart';
-import 'core/app_providers.dart';
 import 'data/cache/offline_cache_store.dart';
 import 'data/security/credential_vault.dart';
 import 'data/webuntis/webuntis_client.dart';
 import 'data/webuntis/webuntis_session_manager.dart';
+import 'data/webuntis/webuntis_capabilities.dart';
 import 'data/webuntis/untis_endpoint.dart';
 import 'features/changes/data/change_repository.dart';
 import 'features/changes/domain/timetable_change.dart';
@@ -90,6 +90,7 @@ import 'features/ai/data/local_model_provider.dart';
 import 'features/ai/data/remote_ai_provider.dart';
 import 'features/accounts/domain/untis_account.dart';
 import 'features/accounts/data/untis_account_store.dart';
+import 'features/accounts/application/school_profiles.dart';
 import 'features/accounts/data/school_directory_repository.dart';
 import 'features/accounts/data/webuntis_login_repository.dart';
 import 'platform/native_ui_gateway.dart';
@@ -165,34 +166,39 @@ part 'services/local_model_download.dart';
 final WebUntisExamRepository _webUntisExamRepository = WebUntisExamRepository();
 final TimetableRepository _timetableRepository = TimetableRepository();
 final WebUntisClient _mergedTimetableClient = WebUntisClient();
+
+/// Sessions of the profiles behind a merged account (and of the profile
+/// behind the absences view). One renewal per profile is shared by all
+/// school data that is loaded for it.
+final WebUntisSessionManager _schoolProfileSessions = WebUntisSessionManager(
+  client: _mergedTimetableClient,
+  // Devices without a working secure store keep credentials in the account
+  // list; renewals must still find them.
+  readCredentials: (accountId) async {
+    final stored = await CredentialVault.instance.readAccount(accountId);
+    if (stored.password.isNotEmpty) return stored;
+    final account = untisAccountsNotifier.value.byId(accountId);
+    if (account == null || account.password.isEmpty) return stored;
+    return AccountCredentials(
+      password: account.password,
+      credentialMode: account.credentialMode,
+      sessionId: account.sessionId,
+    );
+  },
+  writeCredentials: (accountId, credentials) async {
+    try {
+      await CredentialVault.instance.writeAccount(
+        accountId: accountId,
+        credentials: credentials,
+      );
+    } catch (_) {
+      // The renewed session still serves this process.
+    }
+  },
+);
 final MergedTimetableRepository _mergedTimetableRepository =
     MergedTimetableRepository(
-      sessions: WebUntisSessionManager(
-        client: _mergedTimetableClient,
-        // Devices without a working secure store keep credentials in the
-        // account list; renewals of merged sources must still find them.
-        readCredentials: (accountId) async {
-          final stored = await CredentialVault.instance.readAccount(accountId);
-          if (stored.password.isNotEmpty) return stored;
-          final account = untisAccountsNotifier.value.byId(accountId);
-          if (account == null || account.password.isEmpty) return stored;
-          return AccountCredentials(
-            password: account.password,
-            credentialMode: account.credentialMode,
-            sessionId: account.sessionId,
-          );
-        },
-        writeCredentials: (accountId, credentials) async {
-          try {
-            await CredentialVault.instance.writeAccount(
-              accountId: accountId,
-              credentials: credentials,
-            );
-          } catch (_) {
-            // The renewed session still serves this process.
-          }
-        },
-      ),
+      sessions: _schoolProfileSessions,
       client: _mergedTimetableClient,
     );
 

@@ -11,6 +11,8 @@ class Absence {
     this.reason = '',
     this.text = '',
     this.checked = false,
+    this.sourceAccountId = '',
+    this.sourceLabel = '',
   });
 
   final String id;
@@ -22,6 +24,26 @@ class Absence {
   final String reason;
   final String text;
   final bool checked;
+
+  /// Profile the absence comes from; set while a merged account combines
+  /// the absences of several profiles.
+  final String sourceAccountId;
+  final String sourceLabel;
+
+  Absence withSource({required String accountId, required String label}) =>
+      Absence(
+        id: id,
+        date: date,
+        startTime: startTime,
+        endTime: endTime,
+        status: status,
+        subject: subject,
+        reason: reason,
+        text: text,
+        checked: checked,
+        sourceAccountId: accountId,
+        sourceLabel: label,
+      );
 
   factory Absence.fromJson(Map<String, dynamic> json) {
     final checked = json['checked'] == true || json['isChecked'] == true;
@@ -57,6 +79,8 @@ class Absence {
       reason: (json['reason'] ?? json['absenceReason'] ?? '').toString(),
       text: (json['text'] ?? json['remark'] ?? json['user'] ?? '').toString(),
       checked: checked,
+      sourceAccountId: json['sourceAccountId']?.toString() ?? '',
+      sourceLabel: json['sourceLabel']?.toString() ?? '',
     );
   }
 
@@ -70,5 +94,7 @@ class Absence {
     'reason': reason,
     'text': text,
     'checked': checked,
+    if (sourceAccountId.isNotEmpty) 'sourceAccountId': sourceAccountId,
+    if (sourceLabel.isNotEmpty) 'sourceLabel': sourceLabel,
   };
 }

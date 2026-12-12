@@ -532,6 +532,240 @@ Future<bool> excludeLessonFromActiveMergedAccount(
   return true;
 }
 
+// --- School data of merged accounts ---
+
+/// Profiles whose homework, exams, messages and absences the active account
+/// shows: every source of a merged account, otherwise the active profile.
+List<UntisAccount> get activeSchoolDataProfiles {
+  final merged = activeMergedAccount;
+  if (merged != null) return untisAccountsNotifier.value.sourcesOf(merged);
+  final school = activeSchoolAccount;
+  return school == null ? const [] : [school];
+}
+
+/// Newest known session of [profile].
+String _schoolProfileSession(UntisAccount profile) =>
+    _schoolProfileSessions.latestSessionId(profile.id) ?? profile.sessionId;
+
+/// Renews the session of [profile]; null when that is not possible.
+Future<String?> _renewSchoolProfileSession(UntisAccount profile) async {
+  try {
+    return (await _schoolProfileSessions.renewSession(
+      schoolProfileLogin(profile),
+    )).sessionId;
+  } catch (_) {
+    return null;
+  }
+}
+
+WebUntisRequestContext _schoolProfileContext(UntisAccount profile) =>
+    WebUntisRequestContext(
+      schoolUrl: profile.schoolUrl,
+      schoolName: profile.schoolName,
+      sessionId: _schoolProfileSession(profile),
+    );
+
+/// Homework and lesson notes of every source of [merged]. Each profile keeps
+/// its own cache and done state.
+Future<Map<String, List<Map<String, dynamic>>>> fetchMergedHomework(
+  UntisAccount merged, {
+  required DateTime start,
+  required DateTime end,
+}) async {
+  final results = await loadForSchoolProfiles(
+    untisAccountsNotifier.value.sourcesOf(merged),
+    (profile) => HomeworkService.fetchHomeworkAndNotes(
+      schoolUrl: profile.schoolUrl,
+      schoolName: profile.schoolName,
+      sessionId: _schoolProfileSession(profile),
+      personId: profile.personId,
+      personType: profile.personType,
+      accountId: profile.id,
+      account: schoolProfileLogin(profile),
+      startDate: start,
+      endDate: end,
+      sessions: _schoolProfileSessions,
+    ),
+  );
+  return combineHomeworkBundles(results);
+}
+
+/// Cached homework of every source of [merged]; null without any cache.
+Future<Map<String, List<Map<String, dynamic>>>?> loadCachedMergedHomework(
+  UntisAccount merged, {
+  required DateTime start,
+  required DateTime end,
+}) async {
+  final results = await loadForSchoolProfiles(
+    untisAccountsNotifier.value.sourcesOf(merged),
+    (profile) => HomeworkService.loadCachedHomeworkAndNotes(
+      accountId: profile.id,
+      startDate: start,
+      endDate: end,
+    ),
+  );
+  if (results.every((result) => result.data == null)) return null;
+  return combineHomeworkBundles(results);
+}
+
+/// Exams of every source of [merged].
+Future<List<Map<String, dynamic>>> fetchMergedExams(
+  UntisAccount merged, {
+  required DateTime start,
+  required DateTime end,
+}) async {
+  final results = await loadForSchoolProfiles(
+    untisAccountsNotifier.value.sourcesOf(merged),
+    (profile) => _webUntisExamRepository.fetch(
+      context: _schoolProfileContext(profile),
+      personId: profile.personId,
+      start: start,
+      end: end,
+      account: schoolProfileLogin(profile),
+      sessions: _schoolProfileSessions,
+    ),
+  );
+  return combineExams(results);
+}
+
+/// Inbox and announcements of every source of [merged].
+Future<CombinedSchoolInfo> fetchMergedSchoolInfo(UntisAccount merged) async {
+  final results = await loadForSchoolProfiles(
+    untisAccountsNotifier.value.sourcesOf(merged),
+    (profile) => SchoolInfoRepository().fetch(
+      schoolUrl: profile.schoolUrl,
+      schoolName: profile.schoolName,
+      sessionId: _schoolProfileSession(profile),
+      reauthenticate: () => _renewSchoolProfileSession(profile),
+    ),
+  );
+  return combineSchoolInfo(results);
+}
+
+AbsenceRepository _schoolAbsenceRepository() => AbsenceRepository(
+  client: _mergedTimetableClient,
+  sessionManager: _schoolProfileSessions,
+  capabilities: WebUntisCapabilitiesRepository(),
+);
+
+/// Cached absences of [profiles] (see [activeSchoolDataProfiles]).
+Future<CombinedAbsences> loadCachedSchoolAbsences(
+  List<UntisAccount> profiles,
+) async {
+  final repository = _schoolAbsenceRepository();
+  final states = await Future.wait(
+    profiles.map((profile) => repository.loadCached(profile.id)),
+  );
+  return combineAbsences([
+    for (var index = 0; index < profiles.length; index++)
+      (profiles[index], states[index]),
+  ]);
+}
+
+/// Loads the absences of the current school year for [profiles]. Profiles
+/// whose school does not provide absences are reported, not thrown.
+Future<CombinedAbsences> refreshSchoolAbsences(
+  List<UntisAccount> profiles, {
+  DateTime? now,
+}) async {
+  final repository = _schoolAbsenceRepository();
+  final today = now ?? DateTime.now();
+  final schoolYearStart = today.month >= 7
+      ? DateTime(today.year, 7, 1)
+      : DateTime(today.year - 1, 7, 1);
+  final states = await Future.wait(
+    profiles.map(
+      (profile) => repository.refresh(
+        accountId: profile.id,
+        context: _schoolProfileContext(profile),
+        account: schoolProfileLogin(profile),
+        start: schoolYearStart,
+        end: today,
+      ),
+    ),
+  );
+  final combined = combineAbsences([
+    for (var index = 0; index < profiles.length; index++)
+      (profiles[index], states[index]),
+  ]);
+  if (profiles.length == 1 &&
+      combined.state.source == SyncSource.network &&
+      combined.state.failure == null) {
+    unawaited(_recordAbsencesForWrapped(profiles.single, combined, today));
+  }
+  return combined;
+}
+
+/// School Wrapped belongs to a single profile.
+Future<void> _recordAbsencesForWrapped(
+  UntisAccount profile,
+  CombinedAbsences absences,
+  DateTime now,
+) async {
+  try {
+    final wrapped = SchoolWrappedRepository();
+    for (final year in await wrapped.years(profile.id)) {
+      if (year.contains(now)) {
+        await wrapped.recordAbsences(
+          accountId: profile.id,
+          year: year,
+          items: absences.state.data.map((item) => item.toJson()).toList(),
+        );
+      }
+    }
+  } catch (_) {}
+}
+
+/// Demo absences in the shape the absence views expect.
+CombinedAbsences demoSchoolAbsences() => CombinedAbsences(
+  state: SyncState(
+    data: DemoModeService.demoAbsences(),
+    phase: SyncPhase.ready,
+    source: SyncSource.network,
+    lastSuccessfulSync: DateTime.now(),
+  ),
+);
+
+/// False once every profile is known not to provide absences, so the
+/// absences section can be hidden for schools without that module.
+Future<bool> schoolAbsencesMayBeAvailable(List<UntisAccount> profiles) async {
+  if (profiles.isEmpty) return false;
+  final capabilities = WebUntisCapabilitiesRepository();
+  for (final profile in profiles) {
+    try {
+      final state = (await capabilities.load(
+        accountId: profile.id,
+        schoolUrl: profile.schoolUrl,
+      )).stateOf(WebUntisModule.absences);
+      if (state != WebUntisCapabilityState.unsupported &&
+          state != WebUntisCapabilityState.forbidden) {
+        return true;
+      }
+    } catch (_) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/// Whether any profile has not yet shown if it provides absences; such
+/// profiles are probed once in the background.
+Future<bool> schoolAbsencesCapabilityUnknown(
+  List<UntisAccount> profiles,
+) async {
+  final capabilities = WebUntisCapabilitiesRepository();
+  for (final profile in profiles) {
+    try {
+      final state = (await capabilities.load(
+        accountId: profile.id,
+        schoolUrl: profile.schoolUrl,
+      )).stateOf(WebUntisModule.absences);
+      if (state == WebUntisCapabilityState.unknown) return true;
+    } catch (_) {}
+  }
+  return false;
+}
+
 String geminiApiKey = "";
 String openAiApiKey = "";
 String mistralApiKey = "";

@@ -1,4 +1,5 @@
 import '../core/time_utils.dart';
+import '../features/absences/domain/absence.dart';
 
 class DemoModeService {
   static const int demoPersonType = 5;
@@ -354,6 +355,39 @@ class DemoModeService {
         ),
       ],
     };
+  }
+
+  /// A few absences of the current school year for demo mode.
+  static List<Absence> demoAbsences({DateTime? now}) {
+    final today = now ?? DateTime.now();
+    int daysAgo(int days) =>
+        untisDateInt(today.subtract(Duration(days: days)));
+    return [
+      Absence(
+        id: 'demo-absence-1',
+        date: daysAgo(3),
+        startTime: 800,
+        endTime: 935,
+        status: AbsenceStatus.open,
+        subject: 'Mathematik',
+      ),
+      Absence(
+        id: 'demo-absence-2',
+        date: daysAgo(17),
+        startTime: 800,
+        endTime: 1300,
+        status: AbsenceStatus.excused,
+        reason: 'Krankheit',
+      ),
+      Absence(
+        id: 'demo-absence-3',
+        date: daysAgo(40),
+        startTime: 1145,
+        endTime: 1230,
+        status: AbsenceStatus.unexcused,
+        subject: 'Sport',
+      ),
+    ];
   }
 
   static List<Map<String, dynamic>> demoExams({String locale = 'de'}) {

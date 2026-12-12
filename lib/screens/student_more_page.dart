@@ -208,14 +208,16 @@ class _MoreDestination extends StatelessWidget {
   );
 }
 
-class AbsencesPage extends ConsumerStatefulWidget {
+/// Absences of the active account as a standalone page. The Info tab shows
+/// the same content as its absences section.
+class AbsencesPage extends StatefulWidget {
   const AbsencesPage({super.key});
 
   @override
-  ConsumerState<AbsencesPage> createState() => _AbsencesPageState();
+  State<AbsencesPage> createState() => _AbsencesPageState();
 }
 
-class _AbsencesPageState extends ConsumerState<AbsencesPage> {
+class _AbsencesPageState extends State<AbsencesPage> {
   SyncState<List<Absence>> _state = const SyncState(data: []);
   AbsenceStatus? _filter;
 
@@ -226,70 +228,97 @@ class _AbsencesPageState extends ConsumerState<AbsencesPage> {
   }
 
   Future<void> _load() async {
-    final accountId = activeUntisAccountId ?? 'legacy';
-    bool isCurrentAccount() =>
-        mounted && accountId == (activeUntisAccountId ?? 'legacy');
-    final repository = AbsenceRepository(
-      client: ref.read(webUntisClientProvider),
-      sessionManager: ref.read(webUntisSessionManagerProvider),
-      capabilities: ref.read(webUntisCapabilitiesProvider),
-    );
-    final activeAccount = activeSchoolAccount;
-    final requestSchoolUrl = activeAccount?.schoolUrl ?? schoolUrl;
-    final requestSchoolName = activeAccount?.schoolName ?? schoolName;
-    final requestSessionId = activeAccount?.sessionId ?? sessionID;
-    final cached = await repository.loadCached(accountId);
+    final accountId = activeUntisAccountId;
+    bool isCurrentAccount() => mounted && accountId == activeUntisAccountId;
+    if (demoModeNotifier.value) {
+      setState(() => _state = demoSchoolAbsences().state);
+      return;
+    }
+    final profiles = activeSchoolDataProfiles;
+    if (profiles.isEmpty) {
+      setState(
+        () => _state = const SyncState(
+          data: [],
+          phase: SyncPhase.failed,
+          failure: WebUntisFailure(
+            WebUntisFailureKind.authentication,
+            'No signed-in profile.',
+          ),
+        ),
+      );
+      return;
+    }
+    final cached = await loadCachedSchoolAbsences(profiles);
     if (isCurrentAccount()) {
       setState(
-        () => _state = cached.copyWith(
-          phase: cached.hasData ? SyncPhase.refreshing : SyncPhase.loading,
+        () => _state = cached.state.copyWith(
+          phase: cached.state.hasData
+              ? SyncPhase.refreshing
+              : SyncPhase.loading,
         ),
       );
     }
-    final now = DateTime.now();
-    final schoolYearStart = now.month >= 7
-        ? DateTime(now.year, 7, 1)
-        : DateTime(now.year - 1, 7, 1);
-    final refreshed = await repository.refresh(
-      accountId: accountId,
-      context: WebUntisRequestContext(
-        schoolUrl: requestSchoolUrl,
-        schoolName: requestSchoolName,
-        sessionId: requestSessionId,
-      ),
-      account: activeAccount == null
-          ? null
-          : WebUntisAccountLogin(
-              accountId: activeAccount.id,
-              username: activeAccount.username,
-              schoolUrl: activeAccount.schoolUrl,
-              schoolName: activeAccount.schoolName,
-              personId: activeAccount.personId,
-              personType: activeAccount.personType,
-            ),
-      start: schoolYearStart,
-      end: now,
-    );
-    if (refreshed.source == SyncSource.network && isCurrentAccount()) {
-      final wrapped = SchoolWrappedRepository();
-      for (final year in await wrapped.years(accountId)) {
-        if (year.contains(now)) {
-          await wrapped.recordAbsences(
-            accountId: accountId,
-            year: year,
-            items: refreshed.data.map((item) => item.toJson()).toList(),
-          );
-        }
-      }
-    }
-    if (isCurrentAccount()) setState(() => _state = refreshed);
+    final refreshed = await refreshSchoolAbsences(profiles);
+    if (isCurrentAccount()) setState(() => _state = refreshed.state);
   }
 
   @override
+  Widget build(BuildContext context) => Scaffold(
+    extendBodyBehindAppBar: true,
+    appBar: RoundedBlurAppBar(
+      title: Text(
+        appL10nFor(appLocaleNotifier.value).infoAbsences,
+        style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
+      ),
+    ),
+    body: _AnimatedBackground(
+      child: ExpressiveRefreshIndicator(
+        onRefresh: _load,
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: EdgeInsets.fromLTRB(
+            16,
+            MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
+            16,
+            32,
+          ),
+          children: [
+            _AbsencesContent(
+              state: _state,
+              filter: _filter,
+              onFilterChanged: (value) => setState(() => _filter = value),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+/// Status banner, summary, status filter and list of absences.
+class _AbsencesContent extends StatelessWidget {
+  const _AbsencesContent({
+    required this.state,
+    required this.filter,
+    required this.onFilterChanged,
+    this.matches,
+  });
+
+  final SyncState<List<Absence>> state;
+  final AbsenceStatus? filter;
+  final ValueChanged<AbsenceStatus?> onFilterChanged;
+
+  /// Optional search filter.
+  final bool Function(Absence absence)? matches;
+
+  @override
   Widget build(BuildContext context) {
-    final values = _filter == null
-        ? _state.data
-        : _state.data.where((entry) => entry.status == _filter).toList();
+    final searched = matches == null
+        ? state.data
+        : state.data.where(matches!).toList();
+    final values = filter == null
+        ? searched
+        : searched.where((entry) => entry.status == filter).toList();
     final filters = <(AbsenceStatus?, String)>[
       (null, _studentCopy(de: 'Alle', en: 'All', fr: 'Toutes', es: 'Todas')),
       (
@@ -324,77 +353,52 @@ class _AbsencesPageState extends ConsumerState<AbsencesPage> {
         ),
       ),
     ];
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          _studentCopy(
-            de: 'Abwesenheiten',
-            en: 'Absences',
-            fr: 'Absences',
-            es: 'Ausencias',
-          ),
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-        ),
-      ),
-      body: _AnimatedBackground(
-        child: ExpressiveRefreshIndicator(
-          onRefresh: _load,
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              16,
-              MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
-              16,
-              32,
-            ),
-            children: [
-              _SyncStatusBanner(state: _state),
-              const SizedBox(height: 12),
-              _AbsenceSummary(absences: _state.data),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 4,
-                children: [
-                  for (final filter in filters)
-                    ChoiceChip(
-                      label: Text(filter.$2),
-                      selected: _filter == filter.$1,
-                      onSelected: (_) => setState(() => _filter = filter.$1),
-                    ),
-                ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SyncStatusBanner(state: state),
+        const SizedBox(height: 12),
+        _AbsenceSummary(absences: searched),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            for (final entry in filters)
+              ChoiceChip(
+                label: Text(entry.$2),
+                selected: filter == entry.$1,
+                onSelected: (_) => onFilterChanged(entry.$1),
               ),
-              const SizedBox(height: 16),
-              if (_state.phase == SyncPhase.loading && !_state.hasData)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(32),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
-              else if (values.isEmpty)
-                _FeatureEmptyState(
-                  icon: Icons.event_available_rounded,
-                  title: _studentCopy(
-                    de: 'Keine Abwesenheiten',
-                    en: 'No absences',
-                    fr: 'Aucune absence',
-                    es: 'Sin ausencias',
-                  ),
-                  message: _studentCopy(
-                    de: 'Für diesen Zeitraum sind keine passenden Fehlzeiten vorhanden.',
-                    en: 'There are no matching absences for this period.',
-                    fr: 'Aucune absence correspondante pour cette période.',
-                    es: 'No hay ausencias coincidentes en este período.',
-                  ),
-                )
-              else
-                ...values.map(_AbsenceTile.new),
-            ],
-          ),
+          ],
         ),
-      ),
+        const SizedBox(height: 16),
+        if (state.phase == SyncPhase.loading && !state.hasData)
+          const Center(
+            child: Padding(
+              padding: EdgeInsets.all(32),
+              child: CircularProgressIndicator(),
+            ),
+          )
+        else if (values.isEmpty)
+          _FeatureEmptyState(
+            icon: Icons.event_available_rounded,
+            title: _studentCopy(
+              de: 'Keine Abwesenheiten',
+              en: 'No absences',
+              fr: 'Aucune absence',
+              es: 'Sin ausencias',
+            ),
+            message: _studentCopy(
+              de: 'Für diesen Zeitraum sind keine passenden Fehlzeiten vorhanden.',
+              en: 'There are no matching absences for this period.',
+              fr: 'Aucune absence correspondante pour cette période.',
+              es: 'No hay ausencias coincidentes en este período.',
+            ),
+          )
+        else
+          ...values.map(_AbsenceTile.new),
+      ],
     );
   }
 }
@@ -736,6 +740,7 @@ class _AbsenceTile extends StatelessWidget {
             '${formatUntisTime('${absence.startTime}')}–${formatUntisTime('${absence.endTime}')}',
             status.$1,
             if (absence.reason.isNotEmpty) absence.reason,
+            if (absence.sourceLabel.isNotEmpty) absence.sourceLabel,
           ].join(' · '),
         ),
       ),

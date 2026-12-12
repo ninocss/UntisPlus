@@ -1260,5 +1260,9 @@
   "mergedLessonsCount": "{count} lessons in 2 weeks",
   "mergedLessonSource": "Profile",
   "mergedLessonExclude": "Remove from merged timetable",
-  "mergedLessonExcluded": "Course removed. You can select it again under Accounts."
+  "mergedLessonExcluded": "Course removed. You can select it again under Accounts.",
+  "infoAbsences": "Absences",
+  "mergedProfilesUnavailable": "Currently unavailable: {profiles}",
+  "absencesUnavailableFor": "Absences are not provided for: {profiles}",
+  "messageSendAs": "Send as"
 }

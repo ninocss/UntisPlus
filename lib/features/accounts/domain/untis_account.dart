@@ -93,6 +93,17 @@ class UntisAccount {
     return '?';
   }
 
+  /// Label naming this profile as the source of merged data, e.g.
+  /// `max · Gymnasium Alpha`.
+  String get sourceLabel {
+    final school = schoolName.trim();
+    final user = username.trim();
+    if (!isMerged && user.isNotEmpty && school.isNotEmpty) {
+      return '$user · $school';
+    }
+    return label;
+  }
+
   Map<String, dynamic> toJson({bool includeSecrets = false}) => {
     'id': id,
     'username': username,

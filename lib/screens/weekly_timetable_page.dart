@@ -152,6 +152,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   String _lessonIdentityOf(Map<dynamic, dynamic> lesson) =>
       TimetableLessonSnapshot.fromJson(lesson).identity;
 
+  /// Homework and exams of a merged account carry their profile like its
+  /// lessons do; solo items carry none.
+  bool _sameSchoolProfile(Map<dynamic, dynamic> item, Map<dynamic, dynamic> lesson) =>
+      item[mergedLessonSourceAccountField]?.toString() ==
+      lesson[mergedLessonSourceAccountField]?.toString();
+
   /// The page-wide id→name maps belong to the active school. Lessons of a
   /// merged account carry names resolved for their own school instead, and
   /// ids of other schools would map to wrong names.
@@ -1049,6 +1055,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   Future<void> _fetchHomeworkAndNotes() async {
+    // Every source of a merged account brings its own session.
+    final merged = demoModeNotifier.value ? null : activeMergedAccount;
+    if (merged != null) {
+      await _fetchMergedHomeworkAndNotes(merged);
+      return;
+    }
     if (!demoModeNotifier.value &&
         (_currentSessionId.isEmpty || schoolUrl.isEmpty)) {
       return;
@@ -1123,6 +1135,36 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       }
     } catch (e) {
       debugPrint('Error fetching homework and notes: $e');
+    }
+  }
+
+  /// Homework of every source of a merged account, cached copy first.
+  Future<void> _fetchMergedHomeworkAndNotes(UntisAccount merged) async {
+    final requestStart = _currentMonday;
+    final requestEnd = requestStart.add(const Duration(days: 6));
+    bool isCurrent() =>
+        merged.id == activeUntisAccountId && _currentMonday == requestStart;
+    try {
+      final cached = await loadCachedMergedHomework(
+        merged,
+        start: requestStart,
+        end: requestEnd,
+      );
+      if (!isCurrent()) return;
+      if (cached != null) {
+        homeworksNotifier.value = cached['homeworks']!;
+        lessonNotesNotifier.value = cached['lessonNotes']!;
+      }
+      final fresh = await fetchMergedHomework(
+        merged,
+        start: requestStart,
+        end: requestEnd,
+      );
+      if (!isCurrent()) return;
+      homeworksNotifier.value = fresh['homeworks']!;
+      lessonNotesNotifier.value = fresh['lessonNotes']!;
+    } catch (e) {
+      debugPrint('Error fetching merged homework: $e');
     }
   }
 
@@ -3563,9 +3605,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       ) ??
                                       0;
                                   final hasHomework =
-                                      homeworksNotifier.value.any(
-                                        (hw) =>
-                                            hw['dueDate'] == lDateInt &&
+                                      homeworksNotifier.value.any((hw) => _sameSchoolProfile(hw, l) && hw['dueDate'] == lDateInt &&
                                             (hw['subject'] == sk ||
                                                 hw['subject'] == subject),
                                       ) ||
@@ -3576,9 +3616,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                 hw['subject'] == subject),
                                       );
                                   final hasExam =
-                                      apiExamsNotifier.value.any(
-                                        (ex) =>
-                                            (ex['date'] ??
+                                      apiExamsNotifier.value.any((ex) => _sameSchoolProfile(ex, l) && (ex['date'] ??
                                                     ex['examDate'] ??
                                                     0) ==
                                                 lDateInt &&
@@ -4118,9 +4156,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   ) ??
                                                   0;
                                               final hasHomework =
-                                                  homeworksNotifier.value.any(
-                                                    (hw) =>
-                                                        hw['dueDate'] ==
+                                                  homeworksNotifier.value.any((hw) => _sameSchoolProfile(hw, l) && hw['dueDate'] ==
                                                             lDateInt &&
                                                         (hw['subject'] == sk2 ||
                                                             hw['subject'] ==
@@ -4137,9 +4173,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                                     subject),
                                                       );
                                               final hasExam =
-                                                  apiExamsNotifier.value.any(
-                                                    (ex) =>
-                                                        (ex['date'] ??
+                                                  apiExamsNotifier.value.any((ex) => _sameSchoolProfile(ex, l) && (ex['date'] ??
                                                                 ex['examDate'] ??
                                                                 0) ==
                                                             lDateInt &&

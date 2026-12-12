@@ -562,16 +562,9 @@ class MergedTimetableRepository {
     tagged['_room'] = joinNames(rooms, 'name');
     tagged['_classNames'] = joinNames(classes, 'name');
     tagged[mergedLessonSourceAccountField] = account.id;
-    tagged[mergedLessonSourceLabelField] = _sourceLabel(account);
+    tagged[mergedLessonSourceLabelField] = account.sourceLabel;
     tagged[mergedLessonSelectionKeyField] = mergedLessonSelectionKey(lesson);
     return tagged;
-  }
-
-  static String _sourceLabel(UntisAccount account) {
-    final school = account.schoolName.trim();
-    final user = account.username.trim();
-    if (user.isNotEmpty && school.isNotEmpty) return '$user · $school';
-    return account.label;
   }
 }
 

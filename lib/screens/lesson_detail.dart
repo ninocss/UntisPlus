@@ -62,21 +62,25 @@ void _showLessonDetail(
   // lesson id alone is not unique across dates, so match on date as well.
   final lessonId = lesson['id'] ?? lesson['lsid'];
   final dateInt = lesson['date'] as int?;
-  // Homework and notes come from the primary profile; lesson ids of other
-  // merged sources belong to another school and must not match them.
-  final lessonSource = lesson[mergedLessonSourceAccountField]?.toString();
-  final matchesSchoolData =
-      lessonSource == null || lessonSource == activeSchoolAccount?.id;
+  // Lesson ids are only unique within one school. With a merged account,
+  // homework and notes carry their profile like the lesson does; solo items
+  // carry none and belong to the active profile.
+  final schoolId = activeSchoolAccount?.id;
+  String? profileOf(Map<dynamic, dynamic> item) =>
+      item[mergedLessonSourceAccountField]?.toString() ?? schoolId;
+  final lessonProfile = profileOf(lesson);
 
   final homework = homeworksNotifier.value
-      .where((h) => matchesSchoolData && h['lessonId'] == lessonId)
+      .where(
+        (h) => profileOf(h) == lessonProfile && h['lessonId'] == lessonId,
+      )
       .map((h) => h['text']?.toString() ?? '')
       .where((t) => t.isNotEmpty)
       .join('\n');
 
   final registerNotes = lessonNotesNotifier.value
       .where((n) {
-        if (!matchesSchoolData) return false;
+        if (profileOf(n) != lessonProfile) return false;
         final noteLessonId = n['lessonId'];
         final noteDate = n['date'] as int?;
         return noteLessonId == lessonId &&

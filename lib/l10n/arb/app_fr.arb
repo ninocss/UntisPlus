@@ -1260,5 +1260,9 @@
   "mergedLessonsCount": "{count} cours en 2 semaines",
   "mergedLessonSource": "Profil",
   "mergedLessonExclude": "Retirer de l'emploi du temps fusionné",
-  "mergedLessonExcluded": "Cours retiré. Tu peux le resélectionner dans Comptes."
+  "mergedLessonExcluded": "Cours retiré. Tu peux le resélectionner dans Comptes.",
+  "infoAbsences": "Absences",
+  "mergedProfilesUnavailable": "Indisponible pour le moment : {profiles}",
+  "absencesUnavailableFor": "Absences non fournies pour : {profiles}",
+  "messageSendAs": "Envoyer en tant que"
 }

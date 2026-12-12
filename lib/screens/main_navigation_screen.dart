@@ -393,16 +393,19 @@ class _AiAssistantPageState extends State<AiAssistantPage>
         final now = DateTime.now();
         final start = DateTime(now.year, now.month, now.day);
         final end = start.add(const Duration(days: 365));
-        exams = await _webUntisExamRepository.fetch(
-          context: WebUntisRequestContext(
-            schoolUrl: schoolUrl,
-            schoolName: schoolName,
-            sessionId: sessionID,
-          ),
-          personId: personId,
-          start: start,
-          end: end,
-        );
+        final merged = activeMergedAccount;
+        exams = merged != null
+            ? await fetchMergedExams(merged, start: start, end: end)
+            : await _webUntisExamRepository.fetch(
+                context: WebUntisRequestContext(
+                  schoolUrl: schoolUrl,
+                  schoolName: schoolName,
+                  sessionId: sessionID,
+                ),
+                personId: personId,
+                start: start,
+                end: end,
+              );
         exams = [
           ...exams.map((e) => {...e, '_source': 'api'}),
           ...customExams.map((e) => {...e, '_source': 'custom'}),

@@ -1260,5 +1260,9 @@
   "mergedLessonsCount": "{count} clases en 2 semanas",
   "mergedLessonSource": "Perfil",
   "mergedLessonExclude": "Quitar del horario combinado",
-  "mergedLessonExcluded": "Curso quitado. Puedes volver a seleccionarlo en Cuentas."
+  "mergedLessonExcluded": "Curso quitado. Puedes volver a seleccionarlo en Cuentas.",
+  "infoAbsences": "Ausencias",
+  "mergedProfilesUnavailable": "No disponible ahora: {profiles}",
+  "absencesUnavailableFor": "Ausencias no disponibles para: {profiles}",
+  "messageSendAs": "Enviar como"
 }
