@@ -2,11 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:untisplus/l10n.dart';
 import 'package:untisplus/main.dart';
 
-extension UntisAccountSwitcherSheetAccountX on UntisAccount {
-  /// Stable display name fallback for WebUntis profiles.
-  String get displayName => label;
-}
-
 extension UntisAccountSwitcherSheetL10nX on AppL10n {
   /// Localized label for managing accounts button.
   String get accountManage => switch (locale) {
@@ -393,10 +388,15 @@ class _AccountTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final displayName = account.displayName.isNotEmpty
-        ? account.displayName
-        : (account.username.isNotEmpty ? account.username : account.label);
-    final schoolName = account.schoolName.isNotEmpty
+    // `label` prefers the username and uses the chosen name of a merged
+    // account, so every profile gets a stable, non-empty title.
+    final displayName = account.label;
+    final schoolName = account.isMerged
+        ? untisAccountsNotifier.value
+              .sourcesOf(account)
+              .map((source) => source.label)
+              .join(' + ')
+        : account.schoolName.isNotEmpty
         ? account.schoolName
         : account.schoolUrl;
 
@@ -431,7 +431,9 @@ class _AccountTile extends StatelessWidget {
                       : cs.surfaceContainerHighest.withValues(alpha: 0.55),
                 ),
                 child: Icon(
-                  isActive
+                  account.isMerged
+                      ? Icons.merge_rounded
+                      : isActive
                       ? Icons.account_circle_rounded
                       : Icons.account_circle_outlined,
                   color: isActive ? cs.primary : cs.onSurfaceVariant,

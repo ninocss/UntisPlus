@@ -152,6 +152,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   String _lessonIdentityOf(Map<dynamic, dynamic> lesson) =>
       TimetableLessonSnapshot.fromJson(lesson).identity;
 
+  /// The page-wide id→name maps belong to the active school. Lessons of a
+  /// merged account carry names resolved for their own school instead, and
+  /// ids of other schools would map to wrong names.
+  bool _usesPageMasterData(Map<dynamic, dynamic> lesson) =>
+      lesson[mergedLessonSourceAccountField] == null;
+
   void _applyOriginalTeachers(Iterable<TimetableChange> changes) {
     final originals = <String, String>{};
     for (final change in changes) {
@@ -274,16 +280,23 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       if (week is! Map) return null;
 
       final tempWeek = _emptyWeekData();
+      final mergedAccount = _viewingClassId == null
+          ? activeMergedAccount
+          : null;
       for (var i = 0; i < 5; i++) {
         final dayRaw = week['$i'];
         if (dayRaw is! List) continue;
-        tempWeek[i] = dayRaw
+        final lessons = dayRaw
             .whereType<Map>()
             .map(
               (lesson) =>
                   Map<String, dynamic>.from(lesson.cast<String, dynamic>()),
             )
             .toList();
+        // The lesson selection may have changed since the week was cached.
+        tempWeek[i] = mergedAccount == null
+            ? lessons
+            : filterMergedLessons(mergedAccount, lessons);
       }
       tempWeek.forEach((_, list) {
         list.sort((a, b) {
@@ -340,7 +353,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       await OfflineCacheStore.instance.write(storeKey, payload);
       // Remove a migrated legacy JSON cache only after the Hive write succeeds.
       await prefs.remove(key);
+      // School Wrapped belongs to a real profile; a merged week would be
+      // recorded under an id the recap never reads.
       if (!demoModeNotifier.value &&
+          activeMergedAccount == null &&
           requestPersonId == personId &&
           requestPersonType == personType) {
         // The recap statistics are bookkeeping; they must not hold up the
@@ -388,9 +404,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         .cast<Map<dynamic, dynamic>>()
         .toList();
     final teacherParts = <String>[];
+    final usePageMaps = _usesPageMasterData(lesson);
     for (final te in teacherEntries) {
       final teId = te['id'] as int?;
-      final mapped = teId != null ? _teacherMap[teId] : null;
+      final mapped = teId != null && usePageMaps ? _teacherMap[teId] : null;
       final short = (te['name'] ?? te['shortName'] ?? '').toString().trim();
       final directFull =
           (te['fullName'] ??
@@ -703,12 +720,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     lessonShowRoomNotifier.addListener(_onHiddenSubjectsChanged);
     lessonCompactModeNotifier.addListener(_onHiddenSubjectsChanged);
     lessonDimPastNotifier.addListener(_onHiddenSubjectsChanged);
+    _pageAccountId = activeUntisAccountId;
+    _mergedSelectionSignature = _currentMergedSelectionSignature();
+    untisAccountsNotifier.addListener(_onAccountsChanged);
     final hasActiveAccount =
         (activeUntisAccountId != null &&
             untisAccountsNotifier.value.any(
               (account) =>
                   account.id == activeUntisAccountId &&
-                  (account.sessionId.isNotEmpty || account.password.isNotEmpty),
+                  _accountCanSignIn(account, untisAccountsNotifier.value),
             )) ||
         sessionID.isNotEmpty;
     if (hasActiveAccount || demoModeNotifier.value) {
@@ -1035,7 +1055,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     }
     try {
       final requestAccountId = activeUntisAccountId;
-      final account = activeUntisAccount;
+      final account = activeSchoolAccount;
       final requestStart = _currentMonday;
       final requestEnd = _currentMonday.add(const Duration(days: 6));
       final requestSchoolUrl = account?.schoolUrl ?? schoolUrl;
@@ -1536,7 +1556,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
     if (!allowNetwork) return;
 
-    await _fetchMasterData();
+    final mergedAccount = _viewingClassId == null ? activeMergedAccount : null;
+    if (mergedAccount == null) await _fetchMasterData();
     // Likewise fetch the weeks that are still missing in parallel.
     await Future.wait([
       for (final delta in const [-1, 1, 2])
@@ -1546,14 +1567,25 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           if (_adjacentWeekCache.containsKey(key)) return;
           try {
             final friday = adjMonday.add(const Duration(days: 4));
-            final lessons = await _timetableRepository.fetchTimetable(
-              context: _timetableRequestContext,
-              elementId: pid,
-              elementType: pType,
-              startDate: adjMonday,
-              endDate: friday,
-              requestId: 'week_prefetch',
-            );
+            final List<dynamic> lessons;
+            if (mergedAccount != null) {
+              final result = await _fetchMergedWeek(
+                mergedAccount,
+                monday: adjMonday,
+              );
+              // Keep the stored week rather than caching a partial one.
+              if (!result.isComplete && !result.usedFallback) return;
+              lessons = result.lessons;
+            } else {
+              lessons = await _timetableRepository.fetchTimetable(
+                context: _timetableRequestContext,
+                elementId: pid,
+                elementType: pType,
+                startDate: adjMonday,
+                endDate: friday,
+                requestId: 'week_prefetch',
+              );
+            }
             final tempWeek = _parseWeekResult(lessons);
             if (tempWeek != null) {
               _adjacentWeekCache[key] = tempWeek;
@@ -1598,6 +1630,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   void _enrichLesson(Map<String, dynamic> lesson) {
+    final usePageMaps = _usesPageMasterData(lesson);
     final teList = (lesson['te'] as List?) ?? [];
     if (teList.isNotEmpty) {
       final firstTeacher = teList.first as Map?;
@@ -1605,7 +1638,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         final tId = firstTeacher['id'] as int?;
         final rawShort = firstTeacher['name']?.toString().trim() ?? '';
         final rawFull = firstTeacher['longName']?.toString().trim() ?? '';
-        final mappedFull = tId == null ? '' : _teacherMap[tId]?.trim() ?? '';
+        final mappedFull = tId == null || !usePageMaps
+            ? ''
+            : _teacherMap[tId]?.trim() ?? '';
         final previousShort = lesson['_teacherShort']?.toString().trim() ?? '';
         final previousFull = lesson['_teacherFull']?.toString().trim() ?? '';
         final short = rawShort.isNotEmpty
@@ -1636,9 +1671,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                 '')
             .toString()
             .trim();
-        final mappedShort =
-            sId != null ? _subjectShortMap[sId]?.trim() ?? '' : '';
-        final mappedLong = sId != null ? _subjectLong[sId]?.trim() ?? '' : '';
+        final mappedShort = sId != null && usePageMaps
+            ? _subjectShortMap[sId]?.trim() ?? ''
+            : '';
+        final mappedLong = sId != null && usePageMaps
+            ? _subjectLong[sId]?.trim() ?? ''
+            : '';
         final previousShort =
             lesson['_subjectShort']?.toString().trim() ?? '';
         final previousLong = lesson['_subjectLong']?.toString().trim() ?? '';
@@ -1675,7 +1713,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             if (ro is! Map) return '?';
             final rId = ro['id'] as int?;
             final rawName = ro['name']?.toString().trim() ?? '';
-            final mapped = rId != null ? _roomMap[rId]?.trim() : null;
+            final mapped = rId != null && usePageMaps
+                ? _roomMap[rId]?.trim()
+                : null;
             if (mapped != null && mapped.isNotEmpty) return mapped;
             if (rawName.isNotEmpty) return rawName;
             return '?';
@@ -2573,6 +2613,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   @override
   void dispose() {
+    untisAccountsNotifier.removeListener(_onAccountsChanged);
     hiddenSubjectsNotifier.removeListener(_onHiddenSubjectsChanged);
     subjectColorsNotifier.removeListener(_onHiddenSubjectsChanged);
     subjectPresentationsNotifier.removeListener(_onHiddenSubjectsChanged);
@@ -4292,6 +4333,85 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     } catch (_) {}
   }
 
+  // --- Merged accounts ---
+
+  String? _mergedSelectionSignature;
+
+  /// Account this page was built for. An account switch rebuilds the
+  /// navigation, so a page must ignore updates meant for another account.
+  String? _pageAccountId;
+
+  String? _currentMergedSelectionSignature() {
+    final merged = activeMergedAccount;
+    if (merged == null) return null;
+    return [
+      merged.id,
+      for (final source in merged.mergedSources) source.signature,
+    ].join(';');
+  }
+
+  /// Applies a changed lesson selection of the active merged account: removed
+  /// courses disappear immediately, newly selected ones arrive with a silent
+  /// refresh.
+  void _onAccountsChanged() {
+    if (activeUntisAccountId != _pageAccountId) return;
+    final signature = _currentMergedSelectionSignature();
+    if (signature == _mergedSelectionSignature) return;
+    final previous = _mergedSelectionSignature;
+    _mergedSelectionSignature = signature;
+    final merged = activeMergedAccount;
+    if (!mounted ||
+        merged == null ||
+        previous == null ||
+        _viewingClassId != null ||
+        demoModeNotifier.value) {
+      return;
+    }
+    Map<int, List<dynamic>> filtered(Map<int, List<dynamic>> week) => {
+      for (final entry in week.entries)
+        entry.key: filterMergedLessons(
+          merged,
+          entry.value.whereType<Map<dynamic, dynamic>>(),
+        ),
+    };
+    setState(() {
+      _weekData = filtered(_weekData);
+      _adjacentWeekCache.clear();
+    });
+    currentWeekDataNotifier.value = _weekData;
+    unawaited(_updateHomeWidgets(_weekData));
+    unawaited(_fetchFullWeek(silent: true));
+  }
+
+  /// Loads one week of the active merged account. Lessons of sources that
+  /// failed are restored from [cachedWeek] (or the stored week) so a single
+  /// unreachable school does not make its lessons look removed.
+  Future<MergedTimetableResult> _fetchMergedWeek(
+    UntisAccount merged, {
+    required DateTime monday,
+    Map<int, List<dynamic>>? cachedWeek,
+  }) async {
+    final result = await _mergedTimetableRepository.fetch(
+      merged: merged,
+      accounts: untisAccountsNotifier.value,
+      startDate: monday,
+      endDate: monday.add(const Duration(days: 4)),
+    );
+    if (result.isComplete) return result;
+    final cached =
+        cachedWeek ??
+        await _loadWeekFromCache(
+          requestPersonId: personId,
+          requestPersonType: personType,
+          monday: monday,
+        );
+    if (cached == null) return result;
+    return result.withFallback(
+      cached.values.expand((day) => day).whereType<Map<dynamic, dynamic>>(),
+      merged: merged,
+    );
+  }
+
   bool _isSessionExpired() {
     if (_currentSessionId.isEmpty) return true;
     final account = activeUntisAccount;
@@ -4316,6 +4436,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     _holidays = [];
 
     final isDemoMode = demoModeNotifier.value;
+    // Viewing a class always uses the primary school of a merged account.
+    final mergedAccount = (_viewingClassId == null && !isDemoMode)
+        ? activeMergedAccount
+        : null;
+    final isMerged = mergedAccount != null;
 
     int requestPersonId = _viewingClassId ?? personId;
     int requestPersonType = _viewingClassId != null ? 1 : personType;
@@ -4400,11 +4525,16 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       });
     }
 
-    if (_subjectShortMap.isEmpty || _teacherMap.isEmpty || _roomMap.isEmpty) {
+    if (!isMerged &&
+        (_subjectShortMap.isEmpty || _teacherMap.isEmpty || _roomMap.isEmpty)) {
       await _loadMasterDataFromCache();
     }
 
-    if ((_currentSessionId.isEmpty || _isSessionExpired()) && !isDemoMode) {
+    // Merged accounts renew the session of every source on demand inside the
+    // merged repository.
+    if ((_currentSessionId.isEmpty || _isSessionExpired()) &&
+        !isDemoMode &&
+        !isMerged) {
       final ok = await _reAuthenticate();
       if (!ok) {
         if (hasCachedWeek || _weekData.values.any((l) => l.isNotEmpty)) {
@@ -4448,16 +4578,34 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     final friday = requestedMonday.add(const Duration(days: 4));
 
     try {
-      final timetableFuture = _timetableRepository.fetchTimetable(
-        context: _timetableRequestContext,
-        elementId: requestPersonId,
-        elementType: requestPersonType,
-        startDate: requestedMonday,
-        endDate: friday,
-        requestId: 'week_req',
-      );
+      var recordChanges = true;
+      final Future<List<dynamic>> timetableFuture;
+      if (mergedAccount != null) {
+        timetableFuture =
+            _fetchMergedWeek(
+              mergedAccount,
+              monday: requestedMonday,
+              cachedWeek: cachedWeek ?? (hasExistingWeek ? _weekData : null),
+            ).then((result) {
+              // Without complete or cache-backed data, a missing source
+              // would be reported as removed lessons.
+              recordChanges = result.isComplete || result.usedFallback;
+              return result.lessons;
+            });
+      } else {
+        timetableFuture = _timetableRepository.fetchTimetable(
+          context: _timetableRequestContext,
+          elementId: requestPersonId,
+          elementType: requestPersonType,
+          startDate: requestedMonday,
+          endDate: friday,
+          requestId: 'week_req',
+        );
+      }
 
-      await _fetchMasterData();
+      // Names of merged lessons are resolved per school by the repository;
+      // the page-wide id maps would mix up ids of different schools.
+      if (!isMerged) await _fetchMasterData();
       if (!isCurrentRequest()) return;
       unawaited(_fetchHomeworkAndNotes());
 
@@ -4478,6 +4626,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             if (klId != null) classIdsInWeek.add(klId);
 
             final lessonMap = lesson as Map<dynamic, dynamic>;
+            final usePageMaps = _usesPageMasterData(lessonMap);
             final teacherFromTe = _extractTeacherNamesFromLesson(lessonMap);
             final teacherFromTopLevel = _extractTeacherNamesFromTopLevel(
               lessonMap,
@@ -4503,11 +4652,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             resolvedLesson['_subjectLong'] =
                 (lesson['su'] as List?)?.firstOrNull?['longname'] ??
                 (lesson['su'] as List?)?.firstOrNull?['longName'] ??
-                _subjectLong[subId] ??
+                (usePageMaps ? _subjectLong[subId] : null) ??
                 (eventName.isNotEmpty ? eventName : '');
             resolvedLesson['_subjectShort'] =
                 (lesson['su'] as List?)?.firstOrNull?['name'] ??
-                _subjectShortMap[subId] ??
+                (usePageMaps ? _subjectShortMap[subId] : null) ??
                 (eventName.isNotEmpty ? eventName : '');
             resolvedLesson['_teacher'] = teacherResolved;
             resolvedLesson['_teacherFull'] = _extractTeacherNamesFromLesson(
@@ -4527,18 +4676,20 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                 .map((rawRoom) {
                   if (rawRoom is Map) {
                     final id = int.tryParse(rawRoom['id']?.toString() ?? '');
-                    return (rawRoom['name']?.toString() ?? _roomMap[id] ?? '')
+                    return (rawRoom['name']?.toString() ??
+                            (usePageMaps ? _roomMap[id] : null) ??
+                            '')
                         .trim();
                   }
                   final id = int.tryParse(rawRoom.toString());
-                  return _roomMap[id] ?? '';
+                  return (usePageMaps ? _roomMap[id] : null) ?? '';
                 })
                 .where((name) => name.isNotEmpty)
                 .toSet()
                 .toList(growable: false);
             resolvedLesson['_room'] = roomNames.isNotEmpty
                 ? roomNames.join(', ')
-                : (_roomMap[roId] ?? '');
+                : ((usePageMaps ? _roomMap[roId] : null) ?? '');
             resolvedLesson['_classNames'] =
                 (lesson['kl'] as List?)
                     ?.map((k) => k['name']?.toString() ?? '')
@@ -4584,9 +4735,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           })
           .toList();
 
-      if (missingTeacherLessons.isNotEmpty ||
-          missingSubjectLessons.isNotEmpty ||
-          missingRoomLessons.isNotEmpty) {
+      if (!isMerged &&
+          (missingTeacherLessons.isNotEmpty ||
+              missingSubjectLessons.isNotEmpty ||
+              missingRoomLessons.isNotEmpty)) {
         // Resolve the data snapshot before it becomes visible.
         await _resolveMissingLessonDetails(
           tempWeek: tempWeek,
@@ -4619,7 +4771,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       final flattenedLessons = tempWeek.values
           .expand((day) => day)
           .whereType<Map>();
-      if (!isDemoMode && flattenedLessons.isNotEmpty) {
+      if (!isDemoMode && recordChanges && flattenedLessons.isNotEmpty) {
         ChangeRepository()
             .recordSnapshot(
               accountId: requestAccountId,
@@ -4637,14 +4789,17 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             .catchError((_) {});
       }
 
-      unawaited(
-        _saveWeekToCache(
-          requestPersonId: requestPersonId,
-          requestPersonType: requestPersonType,
-          weekData: tempWeek,
-          monday: requestedMonday,
-        ),
-      );
+      // A partial merged week must not replace the complete stored copy.
+      if (recordChanges) {
+        unawaited(
+          _saveWeekToCache(
+            requestPersonId: requestPersonId,
+            requestPersonType: requestPersonType,
+            weekData: tempWeek,
+            monday: requestedMonday,
+          ),
+        );
+      }
 
       Future.delayed(const Duration(milliseconds: 500), () {
         if (isCurrentRequest()) {
@@ -4675,9 +4830,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         } catch (_) {}
       }
 
-      if (e.rpcCode == -8504 ||
-          e.kind == WebUntisFailureKind.authentication ||
-          lower.contains('not authenticated')) {
+      // Merged sources already retried with a renewed session.
+      if (!isMerged &&
+          (e.rpcCode == -8504 ||
+              e.kind == WebUntisFailureKind.authentication ||
+              lower.contains('not authenticated'))) {
         final ok = await _reAuthenticate();
         if (ok) {
           await _fetchFullWeek(silent: silent);

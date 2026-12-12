@@ -508,7 +508,7 @@ class _HomeworkViewState extends State<_HomeworkView> {
             return ExpressiveRefreshIndicator(
               onRefresh: () async {
                 final requestAccountId = activeUntisAccountId;
-                final account = activeUntisAccount;
+                final account = activeSchoolAccount;
                 final res = demoModeNotifier.value
                     ? DemoModeService.buildHomeworkAndNotes(
                         resolveDefaultTimetableMonday(DateTime.now()),

@@ -584,7 +584,11 @@ class _SettingsWidgetsPageState extends State<SettingsWidgetsPage> {
                             ? cs.onPrimaryContainer
                             : null,
                         title: account.label,
-                        subtitle: account.schoolName,
+                        subtitle: account.isMerged
+                            ? l.mergedAccountSubtitle(
+                                account.mergedSources.length,
+                              )
+                            : account.schoolName,
                         trailing: account.id == _accountId
                             ? const Icon(Icons.check_rounded)
                             : null,

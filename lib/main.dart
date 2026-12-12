@@ -57,6 +57,7 @@ import 'features/changes/data/change_repository.dart';
 import 'features/changes/domain/timetable_change.dart';
 import 'features/exams/data/webuntis_exam_repository.dart';
 import 'features/timetable/data/timetable_repository.dart';
+import 'features/timetable/data/merged_timetable_repository.dart';
 import 'features/timetable/data/teacher_search_index_service.dart';
 import 'features/timetable/domain/teacher_schedule.dart';
 import 'features/timetable/data/room_search_service.dart';
@@ -148,6 +149,7 @@ part 'screens/settings/settings_backup_page.dart';
 part 'screens/settings/settings_widgets_page.dart';
 part 'screens/settings/custom_widget_editor_page.dart';
 part 'screens/settings/settings_account_page.dart';
+part 'screens/settings/merged_account_pages.dart';
 part 'screens/settings/settings_about_updates_page.dart';
 part 'screens/school_notification_detail_page.dart';
 part 'screens/school_notifications_page.dart';
@@ -162,6 +164,37 @@ part 'services/local_model_download.dart';
 
 final WebUntisExamRepository _webUntisExamRepository = WebUntisExamRepository();
 final TimetableRepository _timetableRepository = TimetableRepository();
+final WebUntisClient _mergedTimetableClient = WebUntisClient();
+final MergedTimetableRepository _mergedTimetableRepository =
+    MergedTimetableRepository(
+      sessions: WebUntisSessionManager(
+        client: _mergedTimetableClient,
+        // Devices without a working secure store keep credentials in the
+        // account list; renewals of merged sources must still find them.
+        readCredentials: (accountId) async {
+          final stored = await CredentialVault.instance.readAccount(accountId);
+          if (stored.password.isNotEmpty) return stored;
+          final account = untisAccountsNotifier.value.byId(accountId);
+          if (account == null || account.password.isEmpty) return stored;
+          return AccountCredentials(
+            password: account.password,
+            credentialMode: account.credentialMode,
+            sessionId: account.sessionId,
+          );
+        },
+        writeCredentials: (accountId, credentials) async {
+          try {
+            await CredentialVault.instance.writeAccount(
+              accountId: accountId,
+              credentials: credentials,
+            );
+          } catch (_) {
+            // The renewed session still serves this process.
+          }
+        },
+      ),
+      client: _mergedTimetableClient,
+    );
 
 /// WebUntis installations represent an absent teacher differently. Prefer
 /// explicit flags, but also support the status text used by older servers.
@@ -457,7 +490,7 @@ void main() async {
       untisAccountsNotifier.value.any(
         (account) =>
             account.id == activeUntisAccountId &&
-            (account.sessionId.isNotEmpty || account.password.isNotEmpty),
+            _accountCanSignIn(account, untisAccountsNotifier.value),
       );
   final legacyOnboardingCompleted =
       prefs.getBool('onboardingCompleted') ?? false;

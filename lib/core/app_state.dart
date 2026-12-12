@@ -24,6 +24,31 @@ UntisAccount? get activeUntisAccount {
   return null;
 }
 
+/// The WebUntis profile that single-school features (homework, exams, inbox,
+/// absences) talk to. This is the active account itself, or the primary source
+/// profile while a merged account is active.
+UntisAccount? get activeSchoolAccount =>
+    untisAccountsNotifier.value.schoolAccountFor(activeUntisAccount);
+
+/// Whether [accountId] is the profile behind the single-school features.
+bool _isActiveSchoolAccount(String accountId) =>
+    activeSchoolAccount?.id == accountId;
+
+/// The active merged account, or null while a regular profile is active.
+UntisAccount? get activeMergedAccount {
+  final account = activeUntisAccount;
+  return account != null && account.isMerged ? account : null;
+}
+
+/// Whether [account] can load data: it has credentials or, for a merged
+/// account, at least one of its sources has.
+bool _accountCanSignIn(UntisAccount account, Iterable<UntisAccount> accounts) {
+  bool hasCredentials(UntisAccount value) =>
+      value.sessionId.isNotEmpty || value.password.isNotEmpty;
+  if (!account.isMerged) return hasCredentials(account);
+  return accounts.sourcesOf(account).any(hasCredentials);
+}
+
 /// Personal planning data follows the selected account. App appearance and
 /// language deliberately remain shared device preferences.
 String _accountDataKey(String key) {
@@ -80,32 +105,50 @@ Future<void> _writeUntisAccounts(
   );
 }
 
+/// Preference with the id of the profile behind the single-school globals.
+/// Differs from [activeUntisAccountStorageKey] while a merged account is
+/// active, so background workers can read the right credentials.
+const activeSchoolAccountStorageKey = 'activeSchoolAccountId';
+
+/// Makes [account] the active account. For a merged account the
+/// single-school globals point at its primary source, which must be part of
+/// [accounts] (hydrated, so the session id is available).
 Future<bool> _writeActiveAccountFields(
   SharedPreferences prefs,
-  UntisAccount account,
-) async {
-  sessionID = account.sessionId;
-  schoolUrl = account.schoolUrl;
-  schoolName = account.schoolName;
-  personId = account.personId;
-  personType = account.personType;
+  UntisAccount account, {
+  Iterable<UntisAccount> accounts = const [],
+}) async {
+  final school = account.isMerged
+      ? [...accounts, account].schoolAccountFor(account)
+      : account;
+  sessionID = school?.sessionId ?? '';
+  schoolUrl = school?.schoolUrl ?? '';
+  schoolName = school?.schoolName ?? '';
+  personId = school?.personId ?? 0;
+  personType = school?.personType ?? 0;
   activeUntisAccountId = account.id;
   demoModeNotifier.value = false;
-  final storedSecurely = await CredentialVault.instance.writeAndVerifyAccount(
-    accountId: account.id,
-    credentials: AccountCredentials(
-      password: account.password,
-      credentialMode: account.credentialMode,
-      sessionId: account.sessionId,
-    ),
-  );
+  // Merged accounts own no credentials. Verifying the primary source keeps
+  // the "secrets may be stripped from JSON" decision identical to a switch
+  // to that profile.
+  final storedSecurely = school == null
+      ? !_storedAccountJsonHasSecrets(prefs)
+      : await CredentialVault.instance.writeAndVerifyAccount(
+          accountId: school.id,
+          credentials: AccountCredentials(
+            password: school.password,
+            credentialMode: school.credentialMode,
+            sessionId: school.sessionId,
+          ),
+        );
   await Future.wait([
     prefs.setString(activeUntisAccountStorageKey, account.id),
-    prefs.setString('schoolUrl', account.schoolUrl),
-    prefs.setString('schoolName', account.schoolName),
-    prefs.setString('username', account.username),
-    prefs.setInt('personId', account.personId),
-    prefs.setInt('personType', account.personType),
+    prefs.setString(activeSchoolAccountStorageKey, school?.id ?? account.id),
+    prefs.setString('schoolUrl', school?.schoolUrl ?? ''),
+    prefs.setString('schoolName', school?.schoolName ?? ''),
+    prefs.setString('username', school?.username ?? ''),
+    prefs.setInt('personId', school?.personId ?? 0),
+    prefs.setInt('personType', school?.personType ?? 0),
     prefs.setBool('demoMode', false),
   ]);
   if (storedSecurely) {
@@ -183,7 +226,15 @@ Future<void> initializeUntisAccounts(SharedPreferences prefs) async {
       break;
     }
   }
-  await _writeActiveAccountFields(prefs, active);
+  if (active.isMerged && accounts.schoolAccountFor(active) == null) {
+    // All sources of the stored merged account are gone; fall back to a
+    // regular profile instead of starting without a timetable.
+    active = accounts.firstWhere(
+      (account) => !account.isMerged,
+      orElse: () => active,
+    );
+  }
+  await _writeActiveAccountFields(prefs, active, accounts: accounts);
 }
 
 Future<void> saveOrUpdateUntisAccount({
@@ -235,7 +286,11 @@ Future<void> switchUntisAccount(String accountId) async {
   final account = accounts[index].copyWith(lastUsedAt: DateTime.now());
   accounts[index] = account;
   _clearTransientSchoolData();
-  final storedSecurely = await _writeActiveAccountFields(prefs, account);
+  final storedSecurely = await _writeActiveAccountFields(
+    prefs,
+    account,
+    accounts: accounts,
+  );
   await _writeUntisAccounts(prefs, accounts, includeSecrets: !storedSecurely);
   await _syncActiveAccountDataForBackground(prefs);
   await loadAccountPersonalData();
@@ -247,15 +302,50 @@ Future<void> switchUntisAccount(String accountId) async {
 
 Future<bool> removeUntisAccount(String accountId) async {
   final prefs = SettingsStore.instance.preferences;
-  final accounts = _readUntisAccounts(
+  final keepSecretsInJson = _storedAccountJsonHasSecrets(prefs);
+  // Hydrated, so merged accounts keep working sessions in memory.
+  final previous = await _readHydratedUntisAccounts(prefs);
+  // Removing a profile also detaches it from merged accounts; merged
+  // accounts without any remaining source are removed with it.
+  final accounts = previous.withoutAccount(accountId);
+  final removedIds = {
+    for (final account in previous)
+      if (!accounts.any((entry) => entry.id == account.id)) account.id,
+    accountId,
+  };
+  for (final removedId in removedIds) {
+    await CredentialVault.instance.deleteAccount(removedId);
+    await OfflineCacheStore.instance.deletePrefix('$removedId|');
+  }
+  await _writeUntisAccounts(
     prefs,
-  ).where((account) => account.id != accountId).toList();
-  await CredentialVault.instance.deleteAccount(accountId);
-  await OfflineCacheStore.instance.deletePrefix('$accountId|');
-  await _writeUntisAccounts(prefs, accounts);
-  if (activeUntisAccountId != accountId) return accounts.isNotEmpty;
+    accounts,
+    includeSecrets: keepSecretsInJson,
+  );
+  final activeId = activeUntisAccountId;
+  if (activeId != null && !removedIds.contains(activeId)) {
+    final active = accounts.byId(activeId);
+    if (active != null && active.isMerged) {
+      // The primary source may have changed; re-point the school globals.
+      final previousSchoolId = previous.schoolAccountFor(
+        previous.byId(activeId),
+      )?.id;
+      if (accounts.schoolAccountFor(active)?.id != previousSchoolId) {
+        _clearTransientSchoolData();
+      }
+      await _writeActiveAccountFields(prefs, active, accounts: accounts);
+    }
+    return accounts.isNotEmpty;
+  }
   if (accounts.isNotEmpty) {
-    await switchUntisAccount(accounts.first.id);
+    await switchUntisAccount(
+      accounts
+          .firstWhere(
+            (account) => !account.isMerged,
+            orElse: () => accounts.first,
+          )
+          .id,
+    );
     return true;
   }
   activeUntisAccountId = null;
@@ -268,6 +358,7 @@ Future<bool> removeUntisAccount(String accountId) async {
   demoModeNotifier.value = false;
   await Future.wait([
     prefs.remove(activeUntisAccountStorageKey),
+    prefs.remove(activeSchoolAccountStorageKey),
     prefs.remove('sessionId'),
     prefs.remove('schoolUrl'),
     prefs.remove('schoolName'),
@@ -279,6 +370,166 @@ Future<bool> removeUntisAccount(String accountId) async {
     prefs.setBool('demoMode', false),
   ]);
   return false;
+}
+
+String _mergedSelectionSignature(UntisAccount merged) =>
+    merged.mergedSources.map((source) => source.signature).join(';');
+
+/// Forgets the snapshots that change detection compares against. Called when
+/// the lesson selection of a merged account changes: otherwise deselected
+/// courses would be reported as removed lessons and newly selected ones as
+/// added lessons, including push notifications.
+Future<void> _resetMergedChangeBaseline(
+  SharedPreferences prefs,
+  String mergedId,
+) async {
+  for (final dataset in const ['timetableSnapshot', 'backgroundSnapshot']) {
+    try {
+      await OfflineCacheStore.instance.deletePrefix('$mergedId|$dataset|');
+    } catch (_) {}
+  }
+  if (activeUntisAccountId == mergedId) {
+    // The legacy background signature only exists for the active account.
+    for (final key in prefs.getKeys().toList()) {
+      if (key.startsWith('lastLessonSignature_')) await prefs.remove(key);
+    }
+  }
+}
+
+bool _storedAccountJsonHasSecrets(SharedPreferences prefs) {
+  try {
+    final decoded = jsonDecode(prefs.getString(untisAccountsStorageKey) ?? '[]');
+    return decoded is List &&
+        decoded.whereType<Map>().any(
+          (account) =>
+              (account['password']?.toString() ?? '').isNotEmpty ||
+              (account['sessionId']?.toString() ?? '').isNotEmpty,
+        );
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Creates or updates a merged account. Returns the stored account.
+///
+/// When [activate] is true (or the account is already active) it becomes the
+/// active account and the single-school globals are re-pointed at its primary
+/// source.
+Future<UntisAccount> saveMergedAccount({
+  String? id,
+  required String displayName,
+  required List<MergedAccountSource> sources,
+  bool activate = false,
+}) async {
+  final prefs = SettingsStore.instance.preferences;
+  final accounts = (await _readHydratedUntisAccounts(prefs)).toList();
+  final existingIndex = id == null
+      ? -1
+      : accounts.indexWhere((account) => account.id == id && account.isMerged);
+  final existing = existingIndex >= 0 ? accounts[existingIndex] : null;
+  // Only regular, stored profiles can be sources; keep the given order.
+  final validSources = <MergedAccountSource>[
+    for (final source in sources)
+      if (accounts.byId(source.accountId) case final account?)
+        if (!account.isMerged) source,
+  ];
+  if (validSources.isEmpty) {
+    throw ArgumentError.value(sources, 'sources', 'No usable source profile');
+  }
+  final merged = existing != null
+      ? existing.copyWith(
+          displayName: displayName.trim(),
+          mergedSources: validSources,
+          lastUsedAt: activate ? DateTime.now() : null,
+        )
+      : UntisAccount.merged(
+          id: 'merged-${DateTime.now().microsecondsSinceEpoch}',
+          displayName: displayName.trim(),
+          sources: validSources,
+          lastUsedAt: activate
+              ? DateTime.now()
+              : DateTime.now().subtract(const Duration(seconds: 1)),
+        );
+  if (existingIndex >= 0) {
+    accounts[existingIndex] = merged;
+  } else {
+    accounts.add(merged);
+  }
+  final shouldActivate = activate || activeUntisAccountId == merged.id;
+  if (existing != null &&
+      _mergedSelectionSignature(existing) !=
+          _mergedSelectionSignature(merged)) {
+    await _resetMergedChangeBaseline(prefs, merged.id);
+  }
+  // Without an activation there is no fresh secure-store verification, so
+  // keep secrets wherever they currently live (JSON only on devices whose
+  // secure store is unavailable).
+  var storedSecurely = !_storedAccountJsonHasSecrets(prefs);
+  if (shouldActivate) {
+    final previousSchoolId = activeSchoolAccount?.id;
+    final nextSchoolId = accounts.schoolAccountFor(merged)?.id;
+    if (activeUntisAccountId != merged.id ||
+        demoModeNotifier.value ||
+        previousSchoolId != nextSchoolId) {
+      // A different primary source means homework, exams and messages of
+      // another school.
+      _clearTransientSchoolData();
+    }
+    storedSecurely = await _writeActiveAccountFields(
+      prefs,
+      merged,
+      accounts: accounts,
+    );
+  }
+  await _writeUntisAccounts(prefs, accounts, includeSecrets: !storedSecurely);
+  if (shouldActivate) {
+    await _syncActiveAccountDataForBackground(prefs);
+    await loadAccountPersonalData();
+    final changes = await ChangeRepository().loadChanges(merged.id);
+    unreadTimetableChangesNotifier.value = changes
+        .where((change) => !change.isRead)
+        .length;
+  }
+  return merged;
+}
+
+/// Updates the lesson selection of one source of a merged account.
+Future<void> updateMergedSourceSelection({
+  required String mergedAccountId,
+  required MergedAccountSource source,
+}) async {
+  final merged = untisAccountsNotifier.value.byId(mergedAccountId);
+  if (merged == null || !merged.isMerged) return;
+  await saveMergedAccount(
+    id: merged.id,
+    displayName: merged.displayName,
+    sources: [
+      for (final entry in merged.mergedSources)
+        entry.accountId == source.accountId ? source : entry,
+    ],
+  );
+}
+
+/// Removes the course of [lesson] from the active merged account, mirroring
+/// "hide subject" for solo profiles. Returns false when [lesson] does not
+/// belong to the active merged account.
+Future<bool> excludeLessonFromActiveMergedAccount(
+  Map<dynamic, dynamic> lesson,
+) async {
+  final merged = activeMergedAccount;
+  final sourceId = lesson[mergedLessonSourceAccountField]?.toString();
+  if (merged == null || sourceId == null) return false;
+  final source = merged.mergedSourceFor(sourceId);
+  if (source == null) return false;
+  final storedKey = lesson[mergedLessonSelectionKeyField]?.toString() ?? '';
+  final key = storedKey.isNotEmpty
+      ? storedKey
+      : mergedLessonSelectionKey(lesson);
+  await updateMergedSourceSelection(
+    mergedAccountId: merged.id,
+    source: source.withKey(key, included: false),
+  );
+  return true;
 }
 
 String geminiApiKey = "";
@@ -1219,12 +1470,20 @@ Future<bool> _reAuthenticate() {
 
 Future<bool> _performReAuthentication() async {
   final prefs = SettingsStore.instance.preferences;
-  final activeId = activeUntisAccountId;
-  final account = activeId == null
-      ? null
-      : (await _readHydratedUntisAccounts(
-          prefs,
-        )).where((entry) => entry.id == activeId).firstOrNull;
+  // The user may switch accounts while the login is in flight; the result
+  // must then only refresh the stored session, not re-activate this account.
+  final requestedActiveId = activeUntisAccountId;
+  final hydratedAccounts = await _readHydratedUntisAccounts(prefs);
+  final activeAccount = hydratedAccounts.byId(requestedActiveId);
+  // A merged account renews the session of its primary source, which backs
+  // the single-school globals.
+  final activeId = activeAccount != null && activeAccount.isMerged
+      ? hydratedAccounts.schoolAccountFor(activeAccount)?.id
+      : requestedActiveId;
+  if (activeAccount != null && activeAccount.isMerged && activeId == null) {
+    return false;
+  }
+  final account = activeId == null ? null : hydratedAccounts.byId(activeId);
   final user = account?.username ?? prefs.getString('username') ?? '';
   final pass = account?.password ?? '';
   final useLoginKey = account?.credentialMode == 'loginKey';
@@ -1242,11 +1501,10 @@ Future<bool> _performReAuthentication() async {
       useLoginKey: useLoginKey,
     );
     if (authResult.isSuccess) {
-      sessionID = authResult.sessionId;
+      final stillActive = activeUntisAccountId == requestedActiveId;
+      if (stillActive) sessionID = authResult.sessionId;
       final accounts = (await _readHydratedUntisAccounts(prefs)).toList();
-      final index = accounts.indexWhere(
-        (account) => account.id == activeUntisAccountId,
-      );
+      final index = accounts.indexWhere((account) => account.id == activeId);
       if (index >= 0) {
         var corrected = accounts[index];
         // Guardian accounts target a parent element that has no timetable.
@@ -1276,19 +1534,47 @@ Future<bool> _performReAuthentication() async {
             );
           }
         }
+        final mergedIndex = activeAccount != null && activeAccount.isMerged
+            ? accounts.indexWhere((entry) => entry.id == activeAccount.id)
+            : -1;
         accounts[index] = corrected.copyWith(
-          sessionId: sessionID,
-          lastUsedAt: DateTime.now(),
+          sessionId: authResult.sessionId,
+          // Keep a merged account's source where it is in the account list.
+          lastUsedAt: mergedIndex >= 0 ? null : DateTime.now(),
         );
-        final storedSecurely = await _writeActiveAccountFields(
-          prefs,
-          accounts[index],
-        );
-        await _writeUntisAccounts(
-          prefs,
-          accounts,
-          includeSecrets: !storedSecurely,
-        );
+        if (mergedIndex >= 0) {
+          // The merged account's timestamp drives the session expiry check.
+          accounts[mergedIndex] = accounts[mergedIndex].copyWith(
+            lastUsedAt: DateTime.now(),
+          );
+        }
+        if (stillActive) {
+          final storedSecurely = await _writeActiveAccountFields(
+            prefs,
+            mergedIndex >= 0 ? accounts[mergedIndex] : accounts[index],
+            accounts: accounts,
+          );
+          await _writeUntisAccounts(
+            prefs,
+            accounts,
+            includeSecrets: !storedSecurely,
+          );
+        } else {
+          final renewed = accounts[index];
+          await CredentialVault.instance.writeAndVerifyAccount(
+            accountId: renewed.id,
+            credentials: AccountCredentials(
+              password: renewed.password,
+              credentialMode: renewed.credentialMode,
+              sessionId: renewed.sessionId,
+            ),
+          );
+          await _writeUntisAccounts(
+            prefs,
+            accounts,
+            includeSecrets: _storedAccountJsonHasSecrets(prefs),
+          );
+        }
       }
       return true;
     }

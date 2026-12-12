@@ -16,6 +16,8 @@ import '../data/webuntis/webuntis_session_manager.dart';
 import '../features/changes/data/change_repository.dart';
 import '../features/changes/domain/timetable_change.dart';
 import '../features/accounts/data/untis_account_store.dart';
+import '../features/accounts/domain/untis_account.dart';
+import '../features/timetable/data/merged_timetable_repository.dart';
 import '../features/timetable/data/teacher_search_index_service.dart';
 import '../features/timetable/data/timetable_repository.dart';
 import '../features/updates/data/github_release_repository.dart';
@@ -42,6 +44,60 @@ final WebUntisSessionManager _backgroundWebUntisSessions =
     WebUntisSessionManager(client: _backgroundWebUntisClient);
 final GithubReleaseRepository _backgroundGithubReleases =
     GithubReleaseRepository();
+final MergedTimetableRepository _backgroundMergedTimetables =
+    MergedTimetableRepository(
+      sessions: WebUntisSessionManager(
+        client: _backgroundWebUntisClient,
+        readCredentials: _readBackgroundCredentials,
+        writeCredentials: (accountId, credentials) async {
+          try {
+            await CredentialVault.instance.writeAccount(
+              accountId: accountId,
+              credentials: credentials,
+            );
+          } catch (_) {
+            // The renewed session still serves this background run.
+          }
+        },
+      ),
+      client: _backgroundWebUntisClient,
+    );
+
+/// Secure-store credentials, falling back to legacy account JSON on devices
+/// without a working secure store.
+Future<AccountCredentials> _readBackgroundCredentials(String accountId) async {
+  final stored = await CredentialVault.instance.readAccount(accountId);
+  if (stored.password.isNotEmpty) return stored;
+  final prefs = await SharedPreferences.getInstance();
+  final raw = _rawStoredAccount(prefs, accountId);
+  final password = raw?['password']?.toString() ?? '';
+  if (password.isEmpty) return stored;
+  return AccountCredentials(
+    password: password,
+    credentialMode: raw?['credentialMode']?.toString() ?? 'password',
+    sessionId: raw?['sessionId']?.toString() ?? '',
+  );
+}
+
+/// Lessons of the stored timetable weeks of [accountId], used to fill in
+/// merged sources that could not be loaded in this run.
+Future<List<Map<String, dynamic>>> _cachedMergedLessons(String accountId) async {
+  try {
+    final documents = await OfflineCacheStore.instance.readAllWithPrefix(
+      '$accountId|timetableWeek|',
+    );
+    return lessonsFromCachedWeeks(documents.map((document) => document.value));
+  } catch (_) {
+    return const [];
+  }
+}
+
+/// Stored accounts including their credentials from the secure store.
+Future<List<UntisAccount>> _readBackgroundAccounts(SharedPreferences prefs) =>
+    UntisAccountStore(
+      preferences: prefs,
+      credentials: SecureAccountCredentialStore(CredentialVault.instance),
+    ).readHydratedAccounts();
 
 @pragma('vm:entry-point')
 void callbackDispatcher() {
@@ -86,8 +142,14 @@ Future<void> refreshTeacherSearchIndexIfMorning({DateTime? now}) async {
   final personType = prefs.getInt('personType') ?? 5;
   if (schoolUrl.isEmpty || schoolName.isEmpty || username.isEmpty) return;
 
+  // While a merged account is active, the school globals belong to its
+  // primary source, which also owns the credentials.
+  final schoolAccountId = prefs.getString('activeSchoolAccountId') ?? '';
+  final credentialAccountId = schoolAccountId.isNotEmpty
+      ? schoolAccountId
+      : effectiveAccountId;
   final credentials = await CredentialVault.instance.readAccount(
-    effectiveAccountId,
+    credentialAccountId,
   );
   final password = credentials.password.isNotEmpty
       ? credentials.password
@@ -95,7 +157,7 @@ Future<void> refreshTeacherSearchIndexIfMorning({DateTime? now}) async {
   if (password.isEmpty) return;
 
   final account = WebUntisAccountLogin(
-    accountId: effectiveAccountId,
+    accountId: credentialAccountId,
     username: username,
     schoolUrl: schoolUrl,
     schoolName: schoolName,
@@ -677,6 +739,21 @@ Future<void> checkGithubUpdateAndNotify() async {
   }
 }
 
+/// Reads the public JSON of one stored account without touching secrets.
+Map<dynamic, dynamic>? _rawStoredAccount(
+  SharedPreferences prefs,
+  String accountId,
+) {
+  try {
+    final decoded = jsonDecode(prefs.getString(untisAccountsStorageKey) ?? '[]');
+    if (decoded is! List) return null;
+    for (final raw in decoded) {
+      if (raw is Map && raw['id']?.toString() == accountId) return raw;
+    }
+  } catch (_) {}
+  return null;
+}
+
 /// Returns true only after a valid current-day timetable response was applied.
 Future<bool> updateUntisData() async {
   final prefs = await SharedPreferences.getInstance();
@@ -702,7 +779,22 @@ Future<bool> updateUntisData() async {
   final locale = prefs.getString('appLocale') ?? 'de';
   final l = appL10nFor(locale);
 
+  // A merged account has no credentials of its own; it is synced by fetching
+  // every source profile, exactly like a solo account would be.
+  var storedAccounts = const <UntisAccount>[];
+  UntisAccount? mergedAccount;
+  if (!isDemoMode && activeAccountId.isNotEmpty) {
+    final rawActive = _rawStoredAccount(prefs, activeAccountId);
+    if (rawActive?['kind']?.toString() == untisAccountKindMerged) {
+      storedAccounts = await _readBackgroundAccounts(prefs);
+      final active = storedAccounts.byId(activeAccountId);
+      if (active == null || !active.isMerged) return false;
+      mergedAccount = active;
+    }
+  }
+
   if (!isDemoMode &&
+      mergedAccount == null &&
       (schoolUrl.isEmpty ||
           schoolName.isEmpty ||
           user.isEmpty ||
@@ -713,6 +805,9 @@ Future<bool> updateUntisData() async {
   final now = DateTime.now();
   List<dynamic> lessons = [];
   var hasValidTimetableResult = isDemoMode;
+  // False when a merged source failed. Change tracking and the smart alarm
+  // then keep their last confirmed state instead of seeing removed lessons.
+  var isCompleteResult = true;
   if (isDemoMode) {
     // Keep enough future data for the smart alarm to bridge weekends and a
     // fully cancelled day as well.
@@ -724,6 +819,35 @@ Future<bool> updateUntisData() async {
         DemoModeService.buildWeek(monday, locale: locale)[day.weekday - 1] ??
             const [],
       );
+    }
+  } else if (mergedAccount != null) {
+    try {
+      final firstDay = DateTime(now.year, now.month, now.day);
+      var result = await _backgroundMergedTimetables.fetch(
+        merged: mergedAccount,
+        accounts: storedAccounts,
+        startDate: firstDay,
+        endDate: firstDay.add(const Duration(days: 14)),
+      );
+      if (!result.isComplete) {
+        // Fill a failed source from the stored weeks so its lessons do not
+        // show up as free periods in notifications and widgets. Alarm and
+        // change tracking still wait for a complete result (see below).
+        final first = untisDateInt(firstDay);
+        final last = untisDateInt(firstDay.add(const Duration(days: 14)));
+        result = result.withFallback(
+          (await _cachedMergedLessons(mergedAccount.id)).where((lesson) {
+            final date = (lesson['date'] as num?)?.toInt() ?? 0;
+            return date >= first && date <= last;
+          }),
+          merged: mergedAccount,
+        );
+      }
+      lessons = result.lessons;
+      isCompleteResult = result.isComplete;
+      hasValidTimetableResult = true;
+    } catch (_) {
+      return false;
     }
   } else {
     final personId = prefs.getInt('personId') ?? 0;
@@ -815,7 +939,9 @@ Future<bool> updateUntisData() async {
 
   // The alarm must see the raw server plan: hiding a subject is a display
   // preference, not a reason to sleep through a real lesson.
-  await AlarmService.instance.syncSmartAlarmWithTimetable(lessons, now: now);
+  if (isCompleteResult) {
+    await AlarmService.instance.syncSmartAlarmWithTimetable(lessons, now: now);
+  }
 
   // The notification/status UI below intentionally remains limited to today.
   final todayDate = untisDateInt(now);
@@ -990,14 +1116,16 @@ Future<bool> updateUntisData() async {
   final signatureKey = 'lastLessonSignature_$todayKey';
   final previousSignature = prefs.getString(signatureKey) ?? '';
   final hasMeaningfulChange =
-      previousSignature.isNotEmpty && previousSignature != lessonSignature;
+      isCompleteResult &&
+      previousSignature.isNotEmpty &&
+      previousSignature != lessonSignature;
   final changeCounts = _detectChangeCounts(
     previousSignature: previousSignature,
     currentSignature: lessonSignature,
   );
 
   var notifiedBySnapshot = false;
-  if (isImportantChangesEnabled) {
+  if (isImportantChangesEnabled && isCompleteResult) {
     try {
       notifiedBySnapshot = await _notifyNewlyDetectedChanges(
         prefs: prefs,
@@ -1023,7 +1151,9 @@ Future<bool> updateUntisData() async {
       nextLesson: nextLessonName,
     );
   }
-  await prefs.setString(signatureKey, lessonSignature);
+  if (isCompleteResult) {
+    await prefs.setString(signatureKey, lessonSignature);
+  }
 
   if (isProgressivePushEnabled) {
     if (hasActiveLesson) {
@@ -1069,7 +1199,9 @@ Future<bool> updateUntisData() async {
     if (accounts is List) {
       for (final raw in accounts) {
         if (raw is Map && raw['id']?.toString() == widgetAccountId) {
-          accountLabel = raw['username']?.toString().trim().isNotEmpty == true
+          accountLabel = raw['kind']?.toString() == untisAccountKindMerged
+              ? UntisAccount.fromJson(Map<String, dynamic>.from(raw)).label
+              : raw['username']?.toString().trim().isNotEmpty == true
               ? raw['username'].toString()
               : raw['schoolName']?.toString() ?? schoolName;
           break;
@@ -1123,7 +1255,6 @@ Future<void> _refreshInactiveWidgetAccounts(
   required DateTime now,
   required String locale,
 }) async {
-  final l = appL10nFor(locale);
   final activeId = prefs.getString('activeUntisAccountId');
   final raw = prefs.getString('untisAccountsV1') ?? '[]';
   dynamic decoded;
@@ -1135,11 +1266,52 @@ Future<void> _refreshInactiveWidgetAccounts(
   if (decoded is! List) return;
   final today = untisDateInt(now);
   final entries = decoded.whereType<Map>().toList(growable: false);
+  final hasInactiveMerged = entries.any(
+    (entry) =>
+        entry['kind']?.toString() == untisAccountKindMerged &&
+        entry['id']?.toString() != activeId,
+  );
+  final hydrated = hasInactiveMerged
+      ? await _readBackgroundAccounts(prefs)
+      : const <UntisAccount>[];
   for (var offset = 0; offset < entries.length; offset += 2) {
     final batch = entries.skip(offset).take(2);
     await Future.wait<void>(
       batch.map((entry) async {
         final id = entry['id']?.toString() ?? '';
+        if (entry['kind']?.toString() == untisAccountKindMerged) {
+          final merged = hydrated.byId(id);
+          if (id == activeId || merged == null || !merged.isMerged) return;
+          try {
+            final day = DateTime(now.year, now.month, now.day);
+            var result = await _backgroundMergedTimetables.fetch(
+              merged: merged,
+              accounts: hydrated,
+              startDate: day,
+              endDate: day,
+            );
+            if (!result.isComplete) {
+              final today = untisDateInt(day);
+              result = result.withFallback(
+                (await _cachedMergedLessons(
+                  merged.id,
+                )).where((lesson) => lesson['date'] == today),
+                merged: merged,
+              );
+            }
+            await _writeInactiveWidget(
+              prefs,
+              now: now,
+              locale: locale,
+              accountId: id,
+              accountLabel: merged.label,
+              source: result.lessons,
+            );
+          } catch (_) {
+            // Retain the last confirmed widget payload.
+          }
+          return;
+        }
         final url = entry['schoolUrl']?.toString() ?? '';
         final school = entry['schoolName']?.toString() ?? '';
         final user = entry['username']?.toString() ?? '';
@@ -1223,90 +1395,13 @@ Future<void> _refreshInactiveWidgetAccounts(
             };
           }
           if (source == null) return;
-          final hiddenSubjects =
-              (prefs.getStringList(
-                        UntisAccountStore.personalDataKey(id, 'hiddenSubjects'),
-                      ) ??
-                      const <String>[])
-                  .map((subject) => subject.trim().toLowerCase())
-                  .toSet();
-          String subjectKey(Map lesson) {
-            final direct = lesson['_subjectShort']?.toString().trim();
-            if (direct?.isNotEmpty == true) return direct!.toLowerCase();
-            final subjects = lesson['su'];
-            if (subjects is List &&
-                subjects.isNotEmpty &&
-                subjects.first is Map) {
-              return ((subjects.first as Map)['name'] ?? '')
-                  .toString()
-                  .trim()
-                  .toLowerCase();
-            }
-            return '';
-          }
-
-          final lessons =
-              source
-                  .whereType<Map>()
-                  .where(
-                    (lesson) => !hiddenSubjects.contains(subjectKey(lesson)),
-                  )
-                  .toList()
-                ..sort(
-                  (a, b) => ((a['startTime'] as num?)?.toInt() ?? 0).compareTo(
-                    (b['startTime'] as num?)?.toInt() ?? 0,
-                  ),
-                );
-          final nowValue = now.hour * 100 + now.minute;
-          Map? current;
-          Map? next;
-          for (final lesson in lessons) {
-            final start = (lesson['startTime'] as num?)?.toInt() ?? 0;
-            final end = (lesson['endTime'] as num?)?.toInt() ?? 0;
-            if (start <= nowValue && nowValue < end) current = lesson;
-            if (start > nowValue && next == null) next = lesson;
-          }
-          String label(Map? lesson) {
-            if (lesson == null) return '';
-            final subjects = lesson['su'];
-            if (subjects is List &&
-                subjects.isNotEmpty &&
-                subjects.first is Map) {
-              final subject =
-                  (subjects.first as Map)['longName'] ??
-                  (subjects.first as Map)['name'];
-              if (subject?.toString().trim().isNotEmpty == true) {
-                return subject.toString().trim();
-              }
-            }
-            return lesson['_subjectShort']?.toString() ?? l.widgetLesson;
-          }
-
-          final widgetSummaries = await _widgetHomeworkAndExamSummaries(
-            prefs: prefs,
+          await _writeInactiveWidget(
+            prefs,
+            now: now,
             locale: locale,
-            accountId: id,
-            hiddenSubjects: hiddenSubjects,
-          );
-
-          await WidgetService.updateWidgets(
-            currentLesson: current == null ? '' : label(current),
-            nextLesson: '',
-            timeRemaining: '',
-            dailySchedule: lessons
-                .take(3)
-                .map(
-                  (lesson) =>
-                      '${formatUntisTime(lesson['startTime'].toString())} · ${label(lesson)}',
-                )
-                .join('\n'),
-            homeworkSummary: widgetSummaries.homeworkSummary,
-            notificationSummary: l.widgetOpenNotifications,
-            examSummary: widgetSummaries.examSummary,
             accountId: id,
             accountLabel: user,
-            status: DateFormat('HH:mm').format(now),
-            locale: locale,
+            source: source,
           );
         } catch (_) {
           // Retain the last confirmed widget payload for an unavailable account.
@@ -1314,6 +1409,103 @@ Future<void> _refreshInactiveWidgetAccounts(
       }),
     );
   }
+}
+
+/// Writes the compact widget payload of an account that is not active.
+Future<void> _writeInactiveWidget(
+  SharedPreferences prefs, {
+  required DateTime now,
+  required String locale,
+  required String accountId,
+  required String accountLabel,
+  required List<dynamic> source,
+}) async {
+  final l = appL10nFor(locale);
+  final hiddenSubjects =
+      (prefs.getStringList(
+                UntisAccountStore.personalDataKey(accountId, 'hiddenSubjects'),
+              ) ??
+              const <String>[])
+          .map((subject) => subject.trim().toLowerCase())
+          .toSet();
+  String subjectKey(Map lesson) {
+    final direct = lesson['_subjectShort']?.toString().trim();
+    if (direct?.isNotEmpty == true) return direct!.toLowerCase();
+    final subjects = lesson['su'];
+    if (subjects is List &&
+        subjects.isNotEmpty &&
+        subjects.first is Map) {
+      return ((subjects.first as Map)['name'] ?? '')
+          .toString()
+          .trim()
+          .toLowerCase();
+    }
+    return '';
+  }
+
+  final lessons =
+      source
+          .whereType<Map>()
+          .where(
+            (lesson) => !hiddenSubjects.contains(subjectKey(lesson)),
+          )
+          .toList()
+        ..sort(
+          (a, b) => ((a['startTime'] as num?)?.toInt() ?? 0).compareTo(
+            (b['startTime'] as num?)?.toInt() ?? 0,
+          ),
+        );
+  final nowValue = now.hour * 100 + now.minute;
+  Map? current;
+  Map? next;
+  for (final lesson in lessons) {
+    final start = (lesson['startTime'] as num?)?.toInt() ?? 0;
+    final end = (lesson['endTime'] as num?)?.toInt() ?? 0;
+    if (start <= nowValue && nowValue < end) current = lesson;
+    if (start > nowValue && next == null) next = lesson;
+  }
+  String label(Map? lesson) {
+    if (lesson == null) return '';
+    final subjects = lesson['su'];
+    if (subjects is List &&
+        subjects.isNotEmpty &&
+        subjects.first is Map) {
+      final subject =
+          (subjects.first as Map)['longName'] ??
+          (subjects.first as Map)['name'];
+      if (subject?.toString().trim().isNotEmpty == true) {
+        return subject.toString().trim();
+      }
+    }
+    return lesson['_subjectShort']?.toString() ?? l.widgetLesson;
+  }
+
+  final widgetSummaries = await _widgetHomeworkAndExamSummaries(
+    prefs: prefs,
+    locale: locale,
+    accountId: accountId,
+    hiddenSubjects: hiddenSubjects,
+  );
+
+  await WidgetService.updateWidgets(
+    currentLesson: current == null ? '' : label(current),
+    nextLesson: '',
+    timeRemaining: '',
+    dailySchedule: lessons
+        .take(3)
+        .map(
+          (lesson) =>
+              '${formatUntisTime(lesson['startTime'].toString())} · ${label(lesson)}',
+        )
+        .join('\n'),
+    homeworkSummary: widgetSummaries.homeworkSummary,
+    notificationSummary: l.widgetOpenNotifications,
+    examSummary: widgetSummaries.examSummary,
+    accountId: accountId,
+    accountLabel: accountLabel,
+    status: DateFormat('HH:mm').format(now),
+    locale: locale,
+  );
 }
 
 /// Synchronizes the persistent "current lesson" progressive notification from

@@ -342,10 +342,32 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
     );
   }
 
+  String _accountSubtitle(UntisAccount account, AppL10n l) {
+    if (!account.isMerged) return '${account.schoolName} · ${account.schoolUrl}';
+    final sources = untisAccountsNotifier.value.sourcesOf(account);
+    return [
+      l.mergedAccountSubtitle(sources.length),
+      sources.map((source) => source.label).join(', '),
+    ].where((part) => part.isNotEmpty).join('\n');
+  }
+
+  void _openMergedEditor([String? accountId]) {
+    Navigator.of(context).push(
+      _buildBouncyRoute(MergedAccountEditorPage(accountId: accountId)),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
+    final merged = activeMergedAccount;
+    final headerName = merged?.label ?? _username;
+    final headerDetail = merged == null
+        ? _serverUrl
+        : l.mergedAccountSubtitle(
+            untisAccountsNotifier.value.sourcesOf(merged).length,
+          );
 
     return SettingsPageShell(
       title: l.settingsHubAccount,
@@ -366,7 +388,9 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Icon(
-                      Icons.account_circle_rounded,
+                      merged != null
+                          ? Icons.merge_rounded
+                          : Icons.account_circle_rounded,
                       size: 28,
                       color: cs.onPrimaryContainer,
                     ),
@@ -387,17 +411,17 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                         ),
                         const SizedBox(height: 2),
                         Text(
-                          _username.isEmpty ? '—' : _username,
+                          headerName.isEmpty ? '—' : headerName,
                           style: GoogleFonts.outfit(
                             fontWeight: FontWeight.w800,
                             fontSize: 18,
                             color: cs.onSurface,
                           ),
                         ),
-                        if (_serverUrl.isNotEmpty) ...[
+                        if (headerDetail.isNotEmpty) ...[
                           const SizedBox(height: 2),
                           Text(
-                            _serverUrl,
+                            headerDetail,
                             style: GoogleFonts.outfit(
                               color: cs.onSurfaceVariant,
                               fontSize: 12.5,
@@ -410,12 +434,24 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                 ],
               ),
             ),
+            if (merged != null)
+              SettingsTile(
+                key: const ValueKey('editMergedAccount'),
+                icon: Icons.tune_rounded,
+                title: l.mergedAccountEdit,
+                subtitle: l.mergedAccountEditDesc,
+                onTap: () => _openMergedEditor(merged.id),
+              ),
             SettingsTile(
               icon: Icons.person_remove_rounded,
               iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.8),
               iconColor: cs.onErrorContainer,
-              title: l.accountRemoveThis,
-              subtitle: l.accountSignOut,
+              title: merged != null
+                  ? l.mergedAccountDelete
+                  : l.accountRemoveThis,
+              subtitle: merged != null
+                  ? l.mergedAccountDeleteDesc
+                  : l.accountSignOut,
               destructive: true,
               trailing: const Icon(Icons.chevron_right_rounded),
               onTap: _removeActiveAccount,
@@ -432,6 +468,8 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                 SettingsTile(
                   icon: account.id == activeUntisAccountId
                       ? Icons.check_circle_rounded
+                      : account.isMerged
+                      ? Icons.merge_rounded
                       : Icons.account_circle_outlined,
                   iconBackgroundColor: account.id == activeUntisAccountId
                       ? cs.primaryContainer
@@ -440,7 +478,7 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                       ? cs.onPrimaryContainer
                       : cs.onSurfaceVariant,
                   title: account.label,
-                  subtitle: '${account.schoolName} · ${account.schoolUrl}',
+                  subtitle: _accountSubtitle(account, l),
                   trailing: _switchingAccountId == account.id
                       ? const SizedBox(
                           width: 20,
@@ -461,6 +499,15 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                   _buildBouncyRoute(const OnboardingFlow(accountOnly: true)),
                 ),
               ),
+              if (accounts.any((account) => !account.isMerged))
+                SettingsTile(
+                  key: const ValueKey('createMergedAccount'),
+                  icon: Icons.merge_rounded,
+                  title: l.mergedAccountCreate,
+                  subtitle: l.mergedAccountCreateDesc,
+                  trailing: const Icon(Icons.add_rounded),
+                  onTap: _openMergedEditor,
+                ),
             ],
           ),
         ),

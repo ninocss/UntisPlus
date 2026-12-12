@@ -81,7 +81,7 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 14));
     final end = now.add(const Duration(days: 90));
-    final account = activeUntisAccount;
+    final account = activeSchoolAccount;
     final results = await _webUntisExamRepository.fetch(
       context: WebUntisRequestContext(
         schoolUrl: account?.schoolUrl ?? schoolUrl,

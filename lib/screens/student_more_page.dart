@@ -234,7 +234,7 @@ class _AbsencesPageState extends ConsumerState<AbsencesPage> {
       sessionManager: ref.read(webUntisSessionManagerProvider),
       capabilities: ref.read(webUntisCapabilitiesProvider),
     );
-    final activeAccount = activeUntisAccount;
+    final activeAccount = activeSchoolAccount;
     final requestSchoolUrl = activeAccount?.schoolUrl ?? schoolUrl;
     final requestSchoolName = activeAccount?.schoolName ?? schoolName;
     final requestSessionId = activeAccount?.sessionId ?? sessionID;
