@@ -65,8 +65,17 @@ Map<String, dynamic>? findExamForLesson(
   final lessonSubjects = _lessonSubjectNames(lesson);
   final lessonIsExamPeriod = isTimetableExamPeriod(lesson);
 
+  final lessonId = lesson['id']?.toString();
+  final lessonHasSubject =
+      lesson['su'] is List && (lesson['su'] as List).isNotEmpty;
+  final lessonRooms = _lessonRoomNames(lesson);
+
   for (final exam in exams) {
     if (_examDate(exam) != lessonDate) continue;
+    final periodId = exam['_periodId']?.toString();
+    if (periodId != null && periodId == lessonId) {
+      return Map<String, dynamic>.from(exam);
+    }
     final subjectsAgree = lessonSubjects.any(_examSubjectNames(exam).contains);
     final examStart = _examTimeMinutes(exam['startTime'] ?? exam['start']);
     final examEnd = _examTimeMinutes(exam['endTime'] ?? exam['end']);
@@ -77,7 +86,16 @@ Map<String, dynamic>? findExamForLesson(
         lessonStart != null &&
         lessonEnd != null) {
       final overlaps = examStart < lessonEnd && examEnd > lessonStart;
-      matches = overlaps && (lessonIsExamPeriod || subjectsAgree);
+      // The public timetable returns exam periods as lessons without a
+      // subject; a known exam period in the same slot and room is that one.
+      final examRooms = _normalizedSet(exam['rooms'] ?? exam['room']);
+      final samePeriod =
+          periodId != null &&
+          !lessonHasSubject &&
+          (examRooms.isEmpty ||
+              lessonRooms.isEmpty ||
+              examRooms.any(lessonRooms.contains));
+      matches = overlaps && (lessonIsExamPeriod || subjectsAgree || samePeriod);
     } else {
       matches = subjectsAgree;
     }
@@ -233,6 +251,30 @@ int? _examTimeMinutes(Object? value) {
   final minutes = int.parse(match.group(2)!);
   if (hours > 23 || minutes > 59) return null;
   return hours * 60 + minutes;
+}
+
+Set<String> _lessonRoomNames(Map<dynamic, dynamic> lesson) => {
+  ..._normalizedSet((lesson['_room'] ?? '').toString().split(',')),
+  ..._normalizedSet(lesson['ro']),
+};
+
+Set<String> _normalizedSet(Object? value) {
+  final names = <String>{};
+  void add(Object? item) {
+    if (item is Map) {
+      add(item['name']);
+      return;
+    }
+    if (item is Iterable) {
+      item.forEach(add);
+      return;
+    }
+    final text = _normalize(item);
+    if (text.isNotEmpty && text != '?') names.add(text);
+  }
+
+  add(value);
+  return names;
 }
 
 Set<String> _lessonSubjectNames(Map<dynamic, dynamic> lesson) {

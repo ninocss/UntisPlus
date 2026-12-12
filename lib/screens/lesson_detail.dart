@@ -38,7 +38,6 @@ void _showLessonDetail(
   );
   final rawRoom = lesson['_room']?.toString().trim() ?? '';
   final room = (rawRoom.isNotEmpty && rawRoom != '?') ? rawRoom : '---';
-  final teacher = displayTeacherForLesson(lesson);
   final time =
       '${formatUntisTime(lesson['startTime'].toString())} – ${formatUntisTime(lesson['endTime'].toString())}';
   final isSubstitution = isTimetableSubstitution(lesson);
@@ -61,6 +60,12 @@ void _showLessonDetail(
           fallback: appL10nFor(appLocaleNotifier.value).detailExam,
         )
       : subject;
+  // Exam periods often come without a teacher; the exam names who supervises.
+  final lessonTeacher = displayTeacherForLesson(lesson);
+  final examTeachers = exam?['teachers'];
+  final teacher = lessonTeacher.isNotEmpty || examTeachers is! List
+      ? lessonTeacher
+      : examTeachers.map((name) => '$name'.trim()).where((name) => name.isNotEmpty).join(', ');
   final rawSubjectShort = lesson['_subjectShort']?.toString() ?? '';
   final subjectShort =
       hidesPlaceholder &&

@@ -3,12 +3,20 @@ import '../../../core/time_utils.dart';
 import '../../../data/webuntis/untis_endpoint.dart';
 import '../../../data/webuntis/webuntis_client.dart';
 import '../../../data/webuntis/webuntis_session_manager.dart';
+import 'webuntis_timetable_exam_source.dart';
 
 class WebUntisExamRepository {
-  WebUntisExamRepository({WebUntisClient? client})
-    : _client = client ?? WebUntisClient();
+  WebUntisExamRepository({
+    WebUntisClient? client,
+    WebUntisTimetableExamSource? timetableExams,
+  }) : _client = client ?? WebUntisClient(),
+       _timetableExams = timetableExams;
 
   final WebUntisClient _client;
+  WebUntisTimetableExamSource? _timetableExams;
+
+  WebUntisTimetableExamSource get _examPeriods =>
+      _timetableExams ??= WebUntisTimetableExamSource(client: _client);
 
   Future<List<Map<String, dynamic>>> fetch({
     required WebUntisRequestContext context,
@@ -64,14 +72,67 @@ class WebUntisExamRepository {
     // With a session manager an expired session is renewed once for this
     // account. Endpoints a school does not offer are skipped by [request];
     // they must not hide the exams of the endpoint that does work.
-    if (account != null && sessions != null) {
-      return sessions.runAuthenticated(
-        account: account,
-        currentSessionId: context.sessionId,
-        request: request,
-      );
+    Future<List<Map<String, dynamic>>> serverExams() =>
+        account != null && sessions != null
+        ? sessions.runAuthenticated(
+            account: account,
+            currentSessionId: context.sessionId,
+            request: request,
+          )
+        : request(context);
+    if (account == null) return serverExams();
+
+    // Exams scheduled as timetable periods are only visible through the
+    // Untis Mobile API; the web client list often stays empty for students.
+    Object? serverError;
+    var listed = const <Map<String, dynamic>>[];
+    try {
+      listed = await serverExams();
+    } catch (error) {
+      serverError = error;
     }
-    return request(context);
+    var periods = const <Map<String, dynamic>>[];
+    try {
+      periods = await _examPeriods.fetch(
+        context: context.copyWith(
+          sessionId: sessions?.latestSessionId(account.accountId) ??
+              context.sessionId,
+        ),
+        account: account,
+        start: start,
+        end: end,
+      );
+    } catch (_) {
+      // Schools without the mobile API keep the web client list.
+    }
+    if (serverError != null && periods.isEmpty) throw serverError;
+    return mergeExamLists(listed, periods);
+  }
+
+  /// [listed] exams plus every exam of [periods] that [listed] lacks. An
+  /// exam found in both keeps the listed details and gains the period.
+  static List<Map<String, dynamic>> mergeExamLists(
+    List<Map<String, dynamic>> listed,
+    List<Map<String, dynamic>> periods,
+  ) {
+    if (periods.isEmpty) return listed;
+    String slot(Map<String, dynamic> exam) =>
+        '${normalizeUntisDateInt(exam['examDate'] ?? exam['date'])}|'
+        '${exam['startTime']}|${exam['endTime']}';
+    final merged = [for (final exam in listed) Map<String, dynamic>.from(exam)];
+    for (final period in periods) {
+      final index = merged.indexWhere(
+        (exam) =>
+            (exam['id'] != null && '${exam['id']}' == '${period['id']}') ||
+            slot(exam) == slot(period),
+      );
+      if (index < 0) {
+        merged.add(period);
+      } else {
+        merged[index].putIfAbsent('_periodId', () => period['_periodId']);
+      }
+    }
+    return merged;
   }
 
   List<Map<String, dynamic>> _decodeExamList(dynamic decoded) {
