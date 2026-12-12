@@ -36,7 +36,6 @@ void _showLessonDetail(
         ? lesson['_subjectShort']
         : originalSubject,
   );
-  final subjectShort = lesson['_subjectShort']?.toString() ?? '';
   final rawRoom = lesson['_room']?.toString().trim() ?? '';
   final room = (rawRoom.isNotEmpty && rawRoom != '?') ? rawRoom : '---';
   final teacher = displayTeacherForLesson(lesson);
@@ -49,6 +48,26 @@ void _showLessonDetail(
   final exam = matchExams ? timetableExamForLesson(lesson) : null;
   final isExam =
       !isCancelled && (isTimetableExamPeriod(lesson) || exam != null);
+  // Exam periods carry a placeholder subject such as `EXAM_8593`.
+  final hidesPlaceholder =
+      isExam &&
+      (isTimetableExamPlaceholderSubject(lesson['_subjectShort']) ||
+          isTimetableExamPlaceholderSubject(lesson['_subjectLong']) ||
+          originalSubject == '---');
+  final title = hidesPlaceholder
+      ? timetableExamDisplayTitle(
+          lesson,
+          exam,
+          fallback: appL10nFor(appLocaleNotifier.value).detailExam,
+        )
+      : subject;
+  final rawSubjectShort = lesson['_subjectShort']?.toString() ?? '';
+  final subjectShort =
+      hidesPlaceholder &&
+          (isTimetableExamPlaceholderSubject(rawSubjectShort) ||
+              rawSubjectShort == title)
+      ? ''
+      : rawSubjectShort;
   final info = (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
   final lessonNr = lesson['lsnumber']?.toString() ?? '';
   final studentNotes = (lesson['lsText'] ?? lesson['lstext'] ?? '')
@@ -101,7 +120,7 @@ void _showLessonDetail(
     isScrollControlled: true,
     useSafeArea: false,
     builder: (_) => _LessonDetailSheet(
-      subject: subject,
+      subject: title,
       subjectShort: subjectShort,
       room: room,
       teacher: teacher,

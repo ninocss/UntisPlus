@@ -1101,6 +1101,60 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       ? isTimetableExamLesson(lesson)
       : isTimetableExamPeriod(lesson) && !isTimetableCancelled(lesson);
 
+  /// Exam periods carry a placeholder subject such as `EXAM_8593`; name the
+  /// exam instead.
+  String _examAwareSubject(Map<dynamic, dynamic> lesson, String subject) {
+    if (!isTimetableExamPlaceholderSubject(subject) &&
+        subject.isNotEmpty &&
+        subject != '?') {
+      return subject;
+    }
+    if (!isTimetableExamPeriod(lesson)) return subject;
+    return timetableExamDisplayTitle(
+      lesson,
+      _viewingClassId == null ? timetableExamForLesson(lesson) : null,
+      fallback: appL10nFor(appLocaleNotifier.value).detailExam,
+    );
+  }
+
+  /// [lessons] of [day] plus an entry for every server exam that none of
+  /// them stands for. Schools that plan exams in the exam module show them in
+  /// parallel to the regular lessons of that slot, as the Untis app does.
+  List<dynamic> _withExamEntries(List<dynamic> lessons, DateTime day) {
+    final exams = apiExamsNotifier.value;
+    if (_viewingClassId != null || exams.isEmpty) return lessons;
+    final examsByProfile = <String?, List<Map<String, dynamic>>>{};
+    for (final exam in exams) {
+      examsByProfile
+          .putIfAbsent(
+            exam[mergedLessonSourceAccountField]?.toString(),
+            () => <Map<String, dynamic>>[],
+          )
+          .add(exam);
+    }
+    final date = untisDateInt(day);
+    final entries = <Map<String, dynamic>>[
+      for (final MapEntry(key: profile, value: profileExams)
+          in examsByProfile.entries)
+        ...timetableExamEntriesForDay(
+          date: date,
+          // A cancelled lesson does not hold the exam that replaces it.
+          dayLessons: lessons.whereType<Map>().where(
+            (lesson) =>
+                lesson[mergedLessonSourceAccountField]?.toString() ==
+                    profile &&
+                !isTimetableCancelled(lesson),
+          ).map((lesson) => lesson.cast<dynamic, dynamic>()),
+          exams: profileExams,
+        ),
+    ].where(
+      (entry) => !hiddenSubjectsNotifier.value.contains(
+        entry['_subjectShort']?.toString() ?? '',
+      ),
+    );
+    return entries.isEmpty ? lessons : [...lessons, ...entries];
+  }
+
   /// Loads the server exams around the shown week so exam lessons can be
   /// marked. Most schools plan exams in the WebUntis exam module and keep the
   /// timetable period a regular lesson, so the timetable alone cannot tell.
@@ -1297,6 +1351,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   Future<void> _editLessonTemporarily(Map<dynamic, dynamic> lesson) async {
+    // Exam entries come from the exam list, not from the stored week.
+    if (lesson[timetableExamEntryField] is Map) return;
     final l = appL10nFor(appLocaleNotifier.value);
     final lessonKey = _temporaryLessonKey(lesson);
     _temporaryLessonOriginals.putIfAbsent(
@@ -3369,13 +3425,16 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         ? 10.0
         : media.padding.top + kToolbarHeight + _dayTabsHeight + 10;
 
-    final lessons = (wd[dayIndex] ?? [])
-        .where(
-          (l) => !hiddenSubjectsNotifier.value.contains(
-            l['_subjectShort']?.toString() ?? '',
-          ),
-        )
-        .toList();
+    final lessons = _withExamEntries(
+      (wd[dayIndex] ?? [])
+          .where(
+            (l) => !hiddenSubjectsNotifier.value.contains(
+              l['_subjectShort']?.toString() ?? '',
+            ),
+          )
+          .toList(),
+      m.add(Duration(days: dayIndex)),
+    );
 
     int globalMin = 480;
     int globalMax = 1200;
@@ -3789,8 +3848,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       isDark: isDark,
                                       fgColor: fgColor,
                                       bgColor: bgColor,
-                                      subject: _displaySubject(
-                                        sk.isNotEmpty ? sk : subject,
+                                      subject: _examAwareSubject(
+                                        l,
+                                        _displaySubject(
+                                          sk.isNotEmpty ? sk : subject,
+                                        ),
                                       ),
                                       subjectIcon:
                                           _customSubjectIcon(sk) ??
@@ -4040,13 +4102,17 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                             visibleIndex,
                           ) {
                             final dayIndex = shownDays[visibleIndex];
-                            final lessons = (wd[dayIndex] ?? [])
-                                .where(
-                                  (l) => !hiddenSubjectsNotifier.value.contains(
-                                    l['_subjectShort']?.toString() ?? '',
-                                  ),
-                                )
-                                .toList();
+                            final lessons = _withExamEntries(
+                              (wd[dayIndex] ?? [])
+                                  .where(
+                                    (l) => !hiddenSubjectsNotifier.value
+                                        .contains(
+                                          l['_subjectShort']?.toString() ?? '',
+                                        ),
+                                  )
+                                  .toList(),
+                              m.add(Duration(days: dayIndex)),
+                            );
                             final visibleLessons = lessons
                                 .where(
                                   (l) =>
@@ -4334,10 +4400,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   isDark: isDark2,
                                                   fgColor: fgColor,
                                                   bgColor: bgColor,
-                                                  subject: _displaySubject(
-                                                    sk2.isNotEmpty
-                                                        ? sk2
-                                                        : subject,
+                                                  subject: _examAwareSubject(
+                                                    l,
+                                                    _displaySubject(
+                                                      sk2.isNotEmpty
+                                                          ? sk2
+                                                          : subject,
+                                                    ),
                                                   ),
                                                   subjectIcon:
                                                       _customSubjectIcon(sk2) ??

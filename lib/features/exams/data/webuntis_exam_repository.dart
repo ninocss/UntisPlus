@@ -20,7 +20,10 @@ class WebUntisExamRepository {
   }) async {
     final query =
         'startDate=${formatUntisDate(start)}&endDate=${formatUntisDate(end)}';
+    // The WebUntis exam list requires `klasseId`; -1 asks for the exams of
+    // the signed-in user, like the web client does.
     final paths = <String>[
+      '/WebUntis/api/exams?klasseId=-1&withGrades=true',
       '/WebUntis/api/exams',
       '/WebUntis/api/classreg/exams',
       '/WebUntis/api/rest/view/v1/exams',
@@ -34,7 +37,10 @@ class WebUntisExamRepository {
       for (final path in paths) {
         try {
           final decoded = await _client.getJson(
-            uri: Uri.parse('${untisBaseUrl(schoolUrl: requestContext.schoolUrl)}$path?$query'),
+            uri: Uri.parse(
+              '${untisBaseUrl(schoolUrl: requestContext.schoolUrl)}$path'
+              '${path.contains('?') ? '&' : '?'}$query',
+            ),
             headers: {
               'Accept': 'application/json',
               if (requestContext.sessionId.isNotEmpty)
