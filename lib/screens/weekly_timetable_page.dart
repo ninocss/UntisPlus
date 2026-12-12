@@ -1120,9 +1120,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   /// [lessons] of [day] plus an entry for every server exam that none of
   /// them stands for. Schools that plan exams in the exam module show them in
   /// parallel to the regular lessons of that slot, as the Untis app does.
-  List<dynamic> _withExamEntries(List<dynamic> lessons, DateTime day) {
+  List<dynamic> _withExamEntries(List<dynamic> dayLessons, DateTime day) {
     final exams = apiExamsNotifier.value;
-    if (_viewingClassId != null || exams.isEmpty) return lessons;
+    if (_viewingClassId != null || exams.isEmpty) return dayLessons;
+    // An exam spanning several periods marks all of them, not just the one
+    // the exam list names.
+    final lessons = extendTimetableExamsAcrossPeriods(
+      dayLessons.whereType<Map>().toList(growable: false),
+      timetableExamForLesson,
+    );
     final examsByProfile = <String?, List<Map<String, dynamic>>>{};
     for (final exam in exams) {
       examsByProfile
@@ -1352,7 +1358,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   Future<void> _editLessonTemporarily(Map<dynamic, dynamic> lesson) async {
     // Exam entries come from the exam list, not from the stored week.
-    if (lesson[timetableExamEntryField] is Map) return;
+    if (lesson[timetableExamOnlyEntryField] == true) return;
     final l = appL10nFor(appLocaleNotifier.value);
     final lessonKey = _temporaryLessonKey(lesson);
     _temporaryLessonOriginals.putIfAbsent(

@@ -5,6 +5,10 @@ import '../../accounts/domain/merged_account.dart';
 /// [timetableExamEntry].
 const String timetableExamEntryField = '_exam';
 
+/// Marks a timetable entry that only exists to show an exam, see
+/// [timetableExamEntry].
+const String timetableExamOnlyEntryField = '_examEntry';
+
 /// Whether WebUntis itself marks [lesson] as an exam period.
 ///
 /// JSON-RPC `getTimetable` sets `lstype: 'ex'` for exam periods. The REST
@@ -66,8 +70,8 @@ Map<String, dynamic>? findExamForLesson(
   final lessonIsExamPeriod = isTimetableExamPeriod(lesson);
 
   final lessonId = lesson['id']?.toString();
-  final lessonHasSubject =
-      lesson['su'] is List && (lesson['su'] as List).isNotEmpty;
+  final lessonText = _lessonText(lesson);
+  final lessonHasSubject = _lessonHasRealSubject(lesson);
   final lessonRooms = _lessonRoomNames(lesson);
 
   for (final exam in exams) {
@@ -86,12 +90,16 @@ Map<String, dynamic>? findExamForLesson(
         lessonStart != null &&
         lessonEnd != null) {
       final overlaps = examStart < lessonEnd && examEnd > lessonStart;
-      // The public timetable returns exam periods as lessons without a
-      // subject; a known exam period in the same slot and room is that one.
+      // The public timetable returns exam periods as lessons without a real
+      // subject, and the Untis app joins consecutive periods into one exam.
+      // A lesson in the slot and room of a known exam period, with its lesson
+      // text or without a subject of its own, is part of that exam.
       final examRooms = _normalizedSet(exam['rooms'] ?? exam['room']);
+      final examText = _normalize(exam['_lessonText']);
       final samePeriod =
           periodId != null &&
-          !lessonHasSubject &&
+          (!lessonHasSubject ||
+              (lessonText.isNotEmpty && lessonText == examText)) &&
           (examRooms.isEmpty ||
               lessonRooms.isEmpty ||
               examRooms.any(lessonRooms.contains));
@@ -119,12 +127,85 @@ List<Map<String, dynamic>> timetableExamEntriesForDay({
     final start = _examTimeMinutes(exam['startTime'] ?? exam['start']);
     final end = _examTimeMinutes(exam['endTime'] ?? exam['end']);
     if (start == null || end == null || end <= start) continue;
-    final represented = lessons.any(
-      (lesson) => findExamForLesson(lesson, [exam]) != null,
-    );
+    final represented = lessons.any((lesson) {
+      final attached = lesson[timetableExamEntryField];
+      if (attached is Map) return _sameExam(attached, exam);
+      return findExamForLesson(lesson, [exam]) != null;
+    });
     if (!represented) entries.add(timetableExamEntry(exam, date: date));
   }
   return entries;
+}
+
+/// [lessons] of one day, where lessons that continue an exam lesson carry
+/// that exam as well.
+///
+/// One exam often spans several periods. WebUntis returns each of them as a
+/// lesson with the same lesson text and room, while the Untis app knows the
+/// exam under a single period. A lesson continues an exam lesson when it has
+/// the same lesson text, room and source profile and starts at most
+/// [maxBreak] after it (breaks between periods). [examFor] resolves the exam
+/// of a lesson.
+List<Map<dynamic, dynamic>> extendTimetableExamsAcrossPeriods(
+  List<Map<dynamic, dynamic>> lessons,
+  Map<String, dynamic>? Function(Map<dynamic, dynamic> lesson) examFor, {
+  Duration maxBreak = const Duration(minutes: 30),
+}) {
+  if (lessons.length < 2) return lessons;
+  final exams = <Map<String, dynamic>?>[for (final l in lessons) examFor(l)];
+  if (exams.every((exam) => exam == null)) return lessons;
+
+  String? chainKey(Map<dynamic, dynamic> lesson) {
+    final text = _lessonText(lesson);
+    if (text.isEmpty) return null;
+    final rooms = _lessonRoomNames(lesson).toList()..sort();
+    return '${lesson[mergedLessonSourceAccountField] ?? ''}|$text|'
+        '${rooms.join(',')}';
+  }
+
+  final order = List<int>.generate(lessons.length, (index) => index)
+    ..sort((a, b) {
+      final byStart = (untisTimeToMinutes(lessons[a]['startTime']) ?? 0)
+          .compareTo(untisTimeToMinutes(lessons[b]['startTime']) ?? 0);
+      return byStart != 0 ? byStart : a.compareTo(b);
+    });
+  final gap = maxBreak.inMinutes;
+
+  void pass(List<int> sequence, {required bool forward}) {
+    final open = <String, (int edge, Map<String, dynamic> exam)>{};
+    for (final index in sequence) {
+      final lesson = lessons[index];
+      final key = chainKey(lesson);
+      if (key == null) continue;
+      final start = untisTimeToMinutes(lesson['startTime']);
+      final end = untisTimeToMinutes(lesson['endTime']);
+      if (start == null || end == null) continue;
+      final previous = open[key];
+      if (exams[index] == null && previous != null) {
+        final distance = forward ? start - previous.$1 : previous.$1 - end;
+        if (distance >= 0 && distance <= gap) exams[index] = previous.$2;
+      }
+      final exam = exams[index];
+      if (exam != null) {
+        open[key] = (forward ? end : start, exam);
+      } else {
+        open.remove(key);
+      }
+    }
+  }
+
+  pass(order, forward: true);
+  pass(order.reversed.toList(), forward: false);
+
+  return [
+    for (var index = 0; index < lessons.length; index++)
+      if (exams[index] != null &&
+          lessons[index][timetableExamEntryField] is! Map &&
+          examFor(lessons[index]) == null)
+        {...lessons[index], timetableExamEntryField: exams[index]}
+      else
+        lessons[index],
+  ];
 }
 
 /// A timetable lesson that shows [exam] on its own.
@@ -154,6 +235,7 @@ Map<String, dynamic> timetableExamEntry(
     'startTime': (start ~/ 60) * 100 + start % 60,
     'endTime': (end ~/ 60) * 100 + end % 60,
     'lstype': 'ex',
+    timetableExamOnlyEntryField: true,
     'su': const <dynamic>[],
     '_subjectShort': subject.isNotEmpty ? subject : name,
     '_subjectLong': name.isNotEmpty ? name : subject,
@@ -251,6 +333,45 @@ int? _examTimeMinutes(Object? value) {
   final minutes = int.parse(match.group(2)!);
   if (hours > 23 || minutes > 59) return null;
   return hours * 60 + minutes;
+}
+
+String _lessonText(Map<dynamic, dynamic> lesson) =>
+    _normalize(lesson['lstext'] ?? lesson['lsText'] ?? lesson['_eventName']);
+
+/// Whether [lesson] has a subject of its own, not just the lesson text or
+/// an exam placeholder standing in for one.
+bool _lessonHasRealSubject(Map<dynamic, dynamic> lesson) {
+  bool real(Object? name) {
+    final value = _normalize(name);
+    return value.isNotEmpty &&
+        value != '?' &&
+        !isTimetableExamPlaceholderSubject(value);
+  }
+
+  final subjects = lesson['su'];
+  if (subjects is List) {
+    if (subjects.isEmpty) return false;
+    if (subjects.whereType<Map>().any((subject) => real(subject['name']))) {
+      return true;
+    }
+  }
+  // Without names in `su` the page resolves the subject from master data.
+  // Exam periods have none there and fall back to the lesson text.
+  final text = _lessonText(lesson);
+  return [
+    lesson['_subjectShort'],
+    lesson['_subjectLong'],
+  ].any((name) => real(name) && _normalize(name) != text);
+}
+
+bool _sameExam(Map<dynamic, dynamic> a, Map<dynamic, dynamic> b) {
+  final aPeriod = a['_periodId']?.toString();
+  if (aPeriod != null && aPeriod == b['_periodId']?.toString()) return true;
+  final aId = a['id']?.toString();
+  return aId != null &&
+      aId == b['id']?.toString() &&
+      _examDate(a) == _examDate(b) &&
+      a['startTime']?.toString() == b['startTime']?.toString();
 }
 
 Set<String> _lessonRoomNames(Map<dynamic, dynamic> lesson) => {

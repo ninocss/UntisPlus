@@ -118,6 +118,59 @@ void main() {
     );
   });
 
+  test('an exam spanning several periods marks all of them', () {
+    final exam = examsFromTimetable2017(_timetable2017Result()).single;
+    Map<String, dynamic> period(int id, int start, int end) => {
+      'id': id,
+      'date': 20261217,
+      'startTime': start,
+      'endTime': end,
+      // The exam placeholder subject is not resolved by the public API.
+      'su': [
+        {'id': 99},
+      ],
+      'lstext': 'Q2 GK 6 E + M',
+      '_subjectShort': 'Q2 GK 6 E + M',
+      '_room': 'C318',
+    };
+    final lessons = <Map<dynamic, dynamic>>[
+      period(8593, 955, 1040),
+      period(8594, 1040, 1125),
+      period(8595, 1150, 1235),
+      period(8596, 1235, 1325),
+      {
+        'id': 1,
+        'date': 20261217,
+        'startTime': 955,
+        'endTime': 1040,
+        'su': [
+          {'id': 3, 'name': 'M'},
+        ],
+        '_subjectShort': 'M',
+        '_room': 'C301',
+      },
+      // Same text, but long after the exam: another event.
+      period(9000, 1500, 1545),
+    ];
+    final marked = extendTimetableExamsAcrossPeriods(
+      lessons,
+      (lesson) => findExamForLesson(lesson, [exam]),
+    );
+    final examIds = [
+      for (final lesson in marked)
+        if (findExamForLesson(lesson, [exam]) != null) lesson['id'],
+    ];
+    expect(examIds, [8593, 8594, 8595, 8596]);
+    expect(
+      timetableExamEntriesForDay(
+        date: 20261217,
+        dayLessons: marked,
+        exams: [exam],
+      ),
+      isEmpty,
+    );
+  });
+
   test('exam repository adds exam periods via the app secret', () async {
     final methods = <String>[];
     final client = MockClient((request) async {

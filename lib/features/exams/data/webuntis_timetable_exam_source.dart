@@ -226,6 +226,7 @@ List<Map<String, dynamic>> examsFromTimetable2017(
           .toString()
           .trim(),
       'name': name.isNotEmpty ? name : lessonText,
+      '_lessonText': lessonText,
       'text': description.isNotEmpty ? description : info,
       'examDate': start.$1,
       'date': start.$1,
