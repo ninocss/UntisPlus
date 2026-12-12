@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import 'lesson_exam_marker.dart';
+
 /// The 7 distinct asymmetric corner radius variants from the Figma preview.
 enum ExpressiveShapeVariant {
   shape0, // ma: 34, 34, 12, 34
@@ -226,6 +228,8 @@ class ExpressiveLessonCard extends StatefulWidget {
   final bool isSubstitution;
   final bool hasHomework;
   final bool hasExam;
+  /// Text of the exam label, shown on exam lessons where it fits.
+  final String examLabel;
   final bool isTeacherMissing;
   final ExpressiveShapeVariant shapeVariant;
   final ExpressiveTone? tone;
@@ -249,6 +253,7 @@ class ExpressiveLessonCard extends StatefulWidget {
     this.isSubstitution = false,
     this.hasHomework = false,
     this.hasExam = false,
+    this.examLabel = '',
     this.isTeacherMissing = false,
     this.shapeVariant = ExpressiveShapeVariant.shape0,
     this.tone,
@@ -338,6 +343,7 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
         ? Color.alphaBlend(cardInkColor.withValues(alpha: 0.12), cardBackgroundColor)
         : cardBackgroundColor;
 
+    final showExam = widget.hasExam && !widget.isCancelled;
     final height = widget.availableHeight;
     final isHeightCompact = height != null && height < 58;
     final isHeightMinimal = height != null && height < 42;
@@ -491,7 +497,9 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
                             ? Icons.assignment_turned_in_rounded
                             : Icons.assignment_rounded,
                         size: isHeightCompact ? 10.0 : 11.5,
-                        color: cardInkColor.withValues(alpha: 0.5),
+                        color: showExam
+                            ? lessonExamColor(isDark: isDark)
+                            : cardInkColor.withValues(alpha: 0.5),
                       ),
                     ],
                     if (widget.isTeacherMissing) ...[
@@ -575,6 +583,25 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
                     padding: effectivePadding,
                     child: content,
                   ),
+                  if (showExam)
+                    Positioned.fill(
+                      child: LessonExamOutline(
+                        borderRadius: effectiveRadius,
+                        isDark: isDark,
+                      ),
+                    ),
+                  if (showExam &&
+                      widget.examLabel.isNotEmpty &&
+                      !isWidthNarrow &&
+                      (height == null || height >= 76))
+                    Positioned(
+                      right: 10,
+                      top: 8,
+                      child: LessonExamTag(
+                        label: widget.examLabel,
+                        isDark: isDark,
+                      ),
+                    ),
                 ],
               ),
             ),

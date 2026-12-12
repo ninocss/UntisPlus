@@ -72,38 +72,30 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
     _customExams = List<Map<String, dynamic>>.from(customExamsNotifier.value);
   }
 
+  /// Never throws: a failed refresh keeps the exams shown so far.
   Future<void> _fetchApiExams() async {
+    try {
+      await _loadApiExams();
+    } catch (error) {
+      debugPrint('Error fetching exams: $error');
+    }
+  }
+
+  Future<void> _loadApiExams() async {
     if (demoModeNotifier.value) {
       _apiExams = DemoModeService.demoExams(locale: appLocaleNotifier.value);
       return;
     }
-    if (sessionID.isEmpty) return;
     final now = DateTime.now();
     final start = now.subtract(const Duration(days: 14));
     final end = now.add(const Duration(days: 90));
-    final account = activeUntisAccount;
-    final results = await _webUntisExamRepository.fetch(
-      context: WebUntisRequestContext(
-        schoolUrl: account?.schoolUrl ?? schoolUrl,
-        schoolName: account?.schoolName ?? schoolName,
-        sessionId: sessionID,
-      ),
-      personId: account?.personId ?? personId,
-      start: start,
-      end: end,
-      account: account == null
-          ? null
-          : WebUntisAccountLogin(
-              accountId: account.id,
-              username: account.username,
-              schoolUrl: account.schoolUrl,
-              schoolName: account.schoolName,
-              personId: account.personId,
-              personType: account.personType,
-            ),
-    );
+    // Every source profile of a merged account brings its own session and
+    // exams.
+    final results = await fetchActiveAccountExams(start: start, end: end);
+    if (results == null) return;
     _apiExams = results;
     apiExamsNotifier.value = results;
+    if (activeMergedAccount != null) return;
     if (activeUntisAccountId != null && results.isNotEmpty) {
       final wrapped = SchoolWrappedRepository();
       for (final year in await wrapped.years(activeUntisAccountId!)) {
@@ -488,6 +480,7 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
   ) {
     final l = appL10nFor(appLocaleNotifier.value);
     final isCustom = exam['_source'] == 'custom';
+    final sourceLabel = exam[mergedLessonSourceLabelField]?.toString() ?? '';
     final subject = _examSubject(exam);
     final type = _examType(exam);
     final dateStr = _formatExamDate(exam['date'] ?? exam['examDate'] ?? '');
@@ -646,6 +639,12 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
                                   cs,
                                   Icons.person_outline_rounded,
                                   teachers,
+                                ),
+                              if (sourceLabel.isNotEmpty)
+                                _infoBadge(
+                                  cs,
+                                  Icons.merge_rounded,
+                                  sourceLabel,
                                 ),
                             ],
                           ),

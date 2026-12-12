@@ -35,9 +35,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
 
   String _resolveInitials(UntisAccount? account) {
     if (account == null) return '';
-    final name = account.displayName.trim().isNotEmpty
-        ? account.displayName.trim()
-        : account.username.trim();
+    final name = account.label.trim();
     if (name.isEmpty || name == '?') return '';
     final parts = name
         .split(RegExp(r'[\s._-]+'))
@@ -55,6 +53,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
         return 'Konten';
       }
     }
+    if (account.isMerged) return account.label;
     final school = account.schoolName.trim();
     final user = account.username.trim();
     if (school.isNotEmpty && user.isNotEmpty) {

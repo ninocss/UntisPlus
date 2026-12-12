@@ -18,6 +18,7 @@ void _showLessonDetail(
   BuildContext context,
   dynamic lesson, {
   String originalTeacher = '',
+  bool matchExams = true,
 }) {
   if (lesson is! Map) return;
   unawaited(AppHaptics.confirmation());
@@ -43,6 +44,11 @@ void _showLessonDetail(
       '${formatUntisTime(lesson['startTime'].toString())} – ${formatUntisTime(lesson['endTime'].toString())}';
   final isSubstitution = isTimetableSubstitution(lesson);
   final isCancelled = isTimetableCancelled(lesson);
+  // Exams planned in the exam module keep a regular timetable period, so look
+  // the lesson up among the known exams as well.
+  final exam = matchExams ? timetableExamForLesson(lesson) : null;
+  final isExam =
+      !isCancelled && (isTimetableExamPeriod(lesson) || exam != null);
   final info = (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
   final lessonNr = lesson['lsnumber']?.toString() ?? '';
   final studentNotes = (lesson['lsText'] ?? lesson['lstext'] ?? '')
@@ -52,20 +58,35 @@ void _showLessonDetail(
   final eventName = lesson['_eventName']?.toString() ?? '';
   final classNames = lesson['_classNames']?.toString() ?? '';
   final activityType = lesson['_activityType']?.toString() ?? '';
+  // Lessons of a merged account name the profile they come from.
+  final sourceLabel = lesson[mergedLessonSourceLabelField]?.toString() ?? '';
+  final canExcludeFromMerged =
+      activeMergedAccount != null &&
+      (lesson[mergedLessonSourceAccountField]?.toString() ?? '').isNotEmpty;
 
   // Attach homework and class-register notes for this specific lesson. The
   // lesson id alone is not unique across dates, so match on date as well.
   final lessonId = lesson['id'] ?? lesson['lsid'];
   final dateInt = lesson['date'] as int?;
+  // Lesson ids are only unique within one school. With a merged account,
+  // homework and notes carry their profile like the lesson does; solo items
+  // carry none and belong to the active profile.
+  final schoolId = activeSchoolAccount?.id;
+  String? profileOf(Map<dynamic, dynamic> item) =>
+      item[mergedLessonSourceAccountField]?.toString() ?? schoolId;
+  final lessonProfile = profileOf(lesson);
 
   final homework = homeworksNotifier.value
-      .where((h) => h['lessonId'] == lessonId)
+      .where(
+        (h) => profileOf(h) == lessonProfile && h['lessonId'] == lessonId,
+      )
       .map((h) => h['text']?.toString() ?? '')
       .where((t) => t.isNotEmpty)
       .join('\n');
 
   final registerNotes = lessonNotesNotifier.value
       .where((n) {
+        if (profileOf(n) != lessonProfile) return false;
         final noteLessonId = n['lessonId'];
         final noteDate = n['date'] as int?;
         return noteLessonId == lessonId &&
@@ -88,6 +109,9 @@ void _showLessonDetail(
       time: time,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
+      isExam: isExam,
+      examType: exam == null ? '' : timetableExamTypeLabel(exam),
+      examDetails: exam == null ? '' : timetableExamDetails(exam),
       info: info,
       lessonNr: lessonNr,
       eventName: eventName,
@@ -96,6 +120,27 @@ void _showLessonDetail(
       studentNotes: studentNotes,
       registerNotes: registerNotes,
       homework: homework,
+      sourceLabel: sourceLabel,
+      onExcludeFromMerged: canExcludeFromMerged
+          ? () async {
+              final messenger = ScaffoldMessenger.maybeOf(context);
+              final message = appL10nFor(
+                appLocaleNotifier.value,
+              ).mergedLessonExcluded;
+              Navigator.of(context).pop();
+              final excluded = await excludeLessonFromActiveMergedAccount(
+                lesson,
+              );
+              if (excluded) {
+                messenger?.showSnackBar(
+                  SnackBar(
+                    content: Text(message),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              }
+            }
+          : null,
       onHideSubject: () {
         Navigator.of(context).pop();
         final keyToHide =
@@ -115,8 +160,11 @@ class _LessonDetailSheet extends StatelessWidget {
   final String originalTeacher;
   final String eventName, classNames, activityType;
   final String studentNotes, registerNotes, homework;
-  final bool isCancelled, isSubstitution;
+  final String sourceLabel;
+  final String examType, examDetails;
+  final bool isCancelled, isSubstitution, isExam;
   final VoidCallback? onHideSubject;
+  final VoidCallback? onExcludeFromMerged;
 
   const _LessonDetailSheet({
     required this.subject,
@@ -126,6 +174,9 @@ class _LessonDetailSheet extends StatelessWidget {
     required this.time,
     required this.isCancelled,
     required this.isSubstitution,
+    this.isExam = false,
+    this.examType = '',
+    this.examDetails = '',
     required this.info,
     required this.lessonNr,
     this.originalTeacher = '',
@@ -135,7 +186,9 @@ class _LessonDetailSheet extends StatelessWidget {
     this.studentNotes = '',
     this.registerNotes = '',
     this.homework = '',
+    this.sourceLabel = '',
     this.onHideSubject,
+    this.onExcludeFromMerged,
   });
 
   Widget _topActionButton(
@@ -225,6 +278,9 @@ class _LessonDetailSheet extends StatelessWidget {
     final cancelledColor = Color(
       cancelledLessonColorNotifier.value,
     ).harmonizeWith(cs.primary);
+    final examColor = lessonExamColor(
+      isDark: Theme.of(context).brightness == Brightness.dark,
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -266,6 +322,43 @@ class _LessonDetailSheet extends StatelessWidget {
                         ),
                       ),
                     ],
+                  ),
+                )
+              else if (isExam)
+                Flexible(
+                  child: Container(
+                    key: const ValueKey('lesson-detail-exam-chip'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: examColor.withValues(alpha: 0.16),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.assignment_turned_in_rounded,
+                          size: 16,
+                          color: examColor,
+                        ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            examType.isNotEmpty ? examType : l.detailExam,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: GoogleFonts.outfit(
+                              color: examColor,
+                              fontWeight: FontWeight.w800,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 )
               else if (isSubstitution)
@@ -329,6 +422,18 @@ class _LessonDetailSheet extends StatelessWidget {
                   ),
                 ),
               const Spacer(),
+              if (onExcludeFromMerged != null) ...[
+                Tooltip(
+                  message: l.mergedLessonExclude,
+                  child: _topActionButton(
+                    context,
+                    Icons.link_off_rounded,
+                    cs.onSurface.withValues(alpha: 0.6),
+                    onTap: onExcludeFromMerged,
+                  ),
+                ),
+                const SizedBox(width: 8),
+              ],
               _topActionButton(
                 context,
                 Icons.visibility_off_outlined,
@@ -373,6 +478,14 @@ class _LessonDetailSheet extends StatelessWidget {
           const SizedBox(height: 16),
 
           _row(context, Icons.access_time_rounded, l.detailTime, time),
+          if (isExam && examDetails.isNotEmpty)
+            _row(
+              context,
+              Icons.assignment_turned_in_rounded,
+              l.detailExam,
+              examDetails,
+              iconColor: examColor,
+            ),
           _row(context, Icons.person_rounded, l.detailTeacher, teacher),
           if (originalTeacher.isNotEmpty && originalTeacher != teacher)
             Padding(
@@ -426,6 +539,8 @@ class _LessonDetailSheet extends StatelessWidget {
           _row(context, Icons.room_rounded, l.detailRoom, room),
           if (classNames.isNotEmpty)
             _row(context, Icons.group_rounded, l.detailClass, classNames),
+          if (sourceLabel.isNotEmpty)
+            _row(context, Icons.merge_rounded, l.mergedLessonSource, sourceLabel),
           if (activityType.isNotEmpty && activityType != 'Unterricht')
             _row(context, Icons.category_rounded, 'Art', activityType),
           if (lessonNr.isNotEmpty && lessonNr != '0')

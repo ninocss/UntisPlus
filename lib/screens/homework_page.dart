@@ -472,6 +472,10 @@ class _HomeworkViewState extends State<_HomeworkView> {
                 'dueDate': hw['dueDate'] ?? hw['date'] ?? 0,
                 'isDone': (hw['isDone'] == true) || (hw['_done'] == true),
                 '_source': 'untis',
+                // Profile of a merged account the homework belongs to.
+                mergedLessonSourceAccountField:
+                    hw[mergedLessonSourceAccountField],
+                mergedLessonSourceLabelField: hw[mergedLessonSourceLabelField],
                 '_raw': hw,
               });
             }
@@ -508,11 +512,21 @@ class _HomeworkViewState extends State<_HomeworkView> {
             return ExpressiveRefreshIndicator(
               onRefresh: () async {
                 final requestAccountId = activeUntisAccountId;
-                final account = activeUntisAccount;
+                final account = activeSchoolAccount;
+                final merged = demoModeNotifier.value
+                    ? null
+                    : activeMergedAccount;
+                final now = DateTime.now();
                 final res = demoModeNotifier.value
                     ? DemoModeService.buildHomeworkAndNotes(
-                        resolveDefaultTimetableMonday(DateTime.now()),
+                        resolveDefaultTimetableMonday(now),
                         locale: appLocaleNotifier.value,
+                      )
+                    : merged != null
+                    ? await fetchMergedHomework(
+                        merged,
+                        start: now.subtract(const Duration(days: 30)),
+                        end: now.add(const Duration(days: 30)),
                       )
                     : await HomeworkService.fetchHomeworkAndNotes(
                         schoolUrl: schoolUrl,
@@ -639,6 +653,7 @@ class _HomeworkViewState extends State<_HomeworkView> {
   ) {
     final isDone = hw['isDone'] == true;
     final isCustom = hw['_source'] == 'custom';
+    final sourceLabel = hw[mergedLessonSourceLabelField]?.toString() ?? '';
     final subject = hw['subject']?.toString() ?? 'Unbekannt';
     final text = hw['text']?.toString() ?? '';
     final dueDateRaw = hw['dueDate']?.toString() ?? '';
@@ -668,16 +683,20 @@ class _HomeworkViewState extends State<_HomeworkView> {
 
       final numericId = int.tryParse(hwId.toString());
       if (numericId == null) return;
+      // Homework of a merged account keeps its done state with its profile,
+      // where the next fetch of that profile reads it.
+      final sourceId = hw[mergedLessonSourceAccountField]?.toString();
       await HomeworkService.toggleDone(
         numericId,
         value,
-        accountId: activeUntisAccountId,
+        accountId: sourceId ?? activeUntisAccountId,
       );
       final currentApi = homeworksNotifier.value
           .map((entry) => Map<String, dynamic>.from(entry))
           .toList();
       for (final item in currentApi) {
-        if (item['id']?.toString() == numericId.toString()) {
+        if (item['id']?.toString() == numericId.toString() &&
+            item[mergedLessonSourceAccountField]?.toString() == sourceId) {
           item['_done'] = value;
         }
       }
@@ -814,6 +833,12 @@ class _HomeworkViewState extends State<_HomeworkView> {
                                       l.examsOwn,
                                       cs.tertiaryContainer,
                                       cs.tertiary,
+                                    ),
+                                  if (sourceLabel.isNotEmpty)
+                                    _chip(
+                                      sourceLabel,
+                                      cs.secondaryContainer,
+                                      cs.onSecondaryContainer,
                                     ),
                                 ],
                               ),

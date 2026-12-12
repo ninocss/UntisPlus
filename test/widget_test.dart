@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:untisplus/core/settings_store.dart';
+import 'package:untisplus/core/timetable_date_utils.dart';
 import 'package:untisplus/data/webuntis/untis_endpoint.dart';
 import 'package:untisplus/l10n.dart';
 import 'package:untisplus/main.dart';
@@ -974,6 +975,85 @@ void main() {
     expect(find.byType(CarouselView), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'material carousel week view aligns the header and commits swipes',
+    (tester) async {
+      demoModeNotifier.value = true;
+      addTearDown(() {
+        demoModeNotifier.value = false;
+        timetableSwitchAnimationNotifier.value = 0;
+      });
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(430, 932);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt('timetableViewModeV2', 2);
+      timetableSwitchAnimationNotifier.value = 1;
+      await tester.pumpWidget(
+        const UntisPlusApp(
+          startScreen: WeeklyTimetablePage(key: ValueKey('m3-week-swipe')),
+        ),
+      );
+      final carousel = find.byKey(
+        const ValueKey('material-week-timetable-carousel'),
+      );
+      await pumpUntilFound(tester, carousel);
+      await tester.pump(const Duration(milliseconds: 800));
+
+      // Every day tab sits above its grid column: the header skips the page
+      // padding (8) and the time column (40 + 4) like the grid does.
+      const gridLeft = 8.0 + 40 + 4;
+      const gridWidth = 430.0 - gridLeft - 8;
+      for (var day = 0; day < 5; day++) {
+        final tab = find.byKey(ValueKey('timetable-day-tab-$day'));
+        expect(
+          tester.getCenter(tab).dx,
+          moreOrLessEquals(gridLeft + gridWidth / 5 * (day + 0.5), epsilon: 1),
+          reason: 'day $day',
+        );
+      }
+
+      // A resting page fills the viewport, so the columns use the same width
+      // as the header.
+      final scrollable = find
+          .descendant(of: carousel, matching: find.byType(Scrollable))
+          .first;
+      ScrollPosition position() =>
+          tester.state<ScrollableState>(scrollable).position;
+      expect(position().pixels, moreOrLessEquals(430, epsilon: 1));
+
+      final thisMonday = resolveDefaultTimetableMonday(DateTime.now());
+      final nextMonday = thisMonday.add(const Duration(days: 7));
+      await tester.fling(carousel, const Offset(-300, 0), 2000);
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('timetable-day-tab-0')),
+          matching: find.text('${nextMonday.day}.'),
+        ),
+        findsOneWidget,
+      );
+      // The carousel recentres on the committed week instead of keeping the
+      // old scroll offset, which would show the week after it.
+      final recentred = find
+          .descendant(
+            of: find.byKey(const ValueKey('material-week-timetable-carousel')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      expect(
+        tester.state<ScrollableState>(recentred).position.pixels,
+        moreOrLessEquals(430, epsilon: 1),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('timetable settings owns the lesson and card design entry', (
     tester,
