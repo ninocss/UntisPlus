@@ -681,9 +681,16 @@ Future<CombinedAbsences> refreshSchoolAbsences(
         account: schoolProfileLogin(profile),
         start: schoolYearStart,
         end: today,
+        // Only student profiles have absences of their own.
+        studentId: profile.personType == 5 || profile.personType == 0
+            ? profile.personId
+            : null,
       ),
     ),
   );
+  for (var index = 0; index < profiles.length; index++) {
+    await _recordAbsencesAvailability(profiles[index], states[index]);
+  }
   final combined = combineAbsences([
     for (var index = 0; index < profiles.length; index++)
       (profiles[index], states[index]),
@@ -726,42 +733,74 @@ CombinedAbsences demoSchoolAbsences() => CombinedAbsences(
   ),
 );
 
-/// False once every profile is known not to provide absences, so the
+/// How long a "school does not provide absences" result is trusted before
+/// the profile is asked again.
+const _absencesUnavailableRecheck = Duration(days: 3);
+
+// Version 2: results of builds that only asked the JSON-RPC method (which
+// most schools refuse for students) are ignored.
+String _absencesAvailabilityKey(String profileId) =>
+    OfflineCacheStore.instance.scopedKey(
+      accountId: profileId,
+      dataset: 'absencesAvailability',
+      entityKey: 'v2',
+    );
+
+Future<void> _recordAbsencesAvailability(
+  UntisAccount profile,
+  SyncState<List<Absence>> state,
+) async {
+  final bool available;
+  if (state.source == SyncSource.network && state.failure == null) {
+    available = true;
+  } else if (state.failure?.kind == WebUntisFailureKind.unsupported) {
+    available = false;
+  } else {
+    return; // Temporary failures prove nothing.
+  }
+  try {
+    await OfflineCacheStore.instance.write(
+      _absencesAvailabilityKey(profile.id),
+      {'available': available},
+    );
+  } catch (_) {}
+}
+
+/// true / false when known, null when the profile has to be asked (never
+/// asked, or "unavailable" is older than [_absencesUnavailableRecheck]).
+Future<bool?> _absencesAvailabilityOf(UntisAccount profile) async {
+  try {
+    final document = await OfflineCacheStore.instance.read(
+      _absencesAvailabilityKey(profile.id),
+    );
+    final available = document?.value['available'];
+    if (available == true) return true;
+    if (available == false &&
+        DateTime.now().difference(document!.savedAt) <
+            _absencesUnavailableRecheck) {
+      return false;
+    }
+  } catch (_) {}
+  return null;
+}
+
+/// False only while every profile is known not to provide absences, so the
 /// absences section can be hidden for schools without that module.
 Future<bool> schoolAbsencesMayBeAvailable(List<UntisAccount> profiles) async {
   if (profiles.isEmpty) return false;
-  final capabilities = WebUntisCapabilitiesRepository();
   for (final profile in profiles) {
-    try {
-      final state = (await capabilities.load(
-        accountId: profile.id,
-        schoolUrl: profile.schoolUrl,
-      )).stateOf(WebUntisModule.absences);
-      if (state != WebUntisCapabilityState.unsupported &&
-          state != WebUntisCapabilityState.forbidden) {
-        return true;
-      }
-    } catch (_) {
-      return true;
-    }
+    if (await _absencesAvailabilityOf(profile) != false) return true;
   }
   return false;
 }
 
-/// Whether any profile has not yet shown if it provides absences; such
-/// profiles are probed once in the background.
+/// Whether any profile has to be asked whether it provides absences; such
+/// profiles are probed in the background.
 Future<bool> schoolAbsencesCapabilityUnknown(
   List<UntisAccount> profiles,
 ) async {
-  final capabilities = WebUntisCapabilitiesRepository();
   for (final profile in profiles) {
-    try {
-      final state = (await capabilities.load(
-        accountId: profile.id,
-        schoolUrl: profile.schoolUrl,
-      )).stateOf(WebUntisModule.absences);
-      if (state == WebUntisCapabilityState.unknown) return true;
-    } catch (_) {}
+    if (await _absencesAvailabilityOf(profile) == null) return true;
   }
   return false;
 }

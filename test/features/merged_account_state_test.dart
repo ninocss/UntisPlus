@@ -8,7 +8,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:untisplus/core/settings_store.dart';
+import 'package:untisplus/core/sync_state.dart';
 import 'package:untisplus/data/cache/offline_cache_store.dart';
+import 'package:untisplus/data/webuntis/webuntis_capabilities.dart';
 import 'package:untisplus/features/timetable/data/merged_timetable_repository.dart';
 import 'package:untisplus/main.dart';
 
@@ -214,6 +216,31 @@ void main() {
     expect(await store.read(backgroundKey), isNull);
     // The history of already detected changes stays.
     expect(await store.read(changesKey), isNotNull);
+  });
+
+  test('absences stay available unless every profile refused them '
+      'recently', () async {
+    final store = OfflineCacheStore.instance;
+    // A result written by an earlier build that only asked the JSON-RPC
+    // method must not hide absences any more.
+    await WebUntisCapabilitiesRepository().recordFailure(
+      accountId: 'alpha',
+      schoolUrl: alpha.schoolUrl,
+      module: WebUntisModule.absences,
+      failure: const WebUntisFailure(WebUntisFailureKind.unsupported, 'no'),
+    );
+    expect(await schoolAbsencesMayBeAvailable([alpha]), isTrue);
+    expect(await schoolAbsencesCapabilityUnknown([alpha]), isTrue);
+
+    await store.write('alpha|absencesAvailability|v2', {'available': false});
+    expect(await schoolAbsencesMayBeAvailable([alpha]), isFalse);
+    expect(await schoolAbsencesCapabilityUnknown([alpha]), isFalse);
+    // Another profile that may provide absences keeps the section.
+    expect(await schoolAbsencesMayBeAvailable([alpha, beta]), isTrue);
+
+    await store.write('beta|absencesAvailability|v2', {'available': true});
+    expect(await schoolAbsencesCapabilityUnknown([alpha, beta]), isFalse);
+    expect(await schoolAbsencesMayBeAvailable([]), isFalse);
   });
 
   testWidgets('lesson picker toggles single courses and new-lesson default', (

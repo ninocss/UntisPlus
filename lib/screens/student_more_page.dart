@@ -595,7 +595,22 @@ class _AbsenceSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final days = absences.map((absence) => absence.date).toSet().length;
+    // Multi-day absences count every day they cover.
+    final coveredDays = <int>{};
+    for (final absence in absences) {
+      final first = parseUntisDateInt(absence.date);
+      final last = parseUntisDateInt(absence.endDate);
+      if (first == null || last == null || !last.isAfter(first)) {
+        coveredDays.add(absence.date);
+        continue;
+      }
+      var day = first;
+      for (var i = 0; i < 366 && !day.isAfter(last); i++) {
+        coveredDays.add(untisDateInt(day));
+        day = DateTime(day.year, day.month, day.day + 1);
+      }
+    }
+    final days = coveredDays.length;
     final excused = absences
         .where((absence) => absence.status == AbsenceStatus.excused)
         .length;
@@ -682,8 +697,12 @@ class _AbsenceTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final parsedDate = parseUntisDateInt(absence.date);
+    final parsedEnd = parseUntisDateInt(absence.endDate);
     final formattedDate = parsedDate == null
         ? absence.date.toString()
+        : parsedEnd != null && parsedEnd.isAfter(parsedDate)
+        ? '${DateFormat('dd.MM.').format(parsedDate)} – '
+              '${DateFormat('dd.MM.yyyy').format(parsedEnd)}'
         : DateFormat('dd.MM.yyyy').format(parsedDate);
     final status = switch (absence.status) {
       AbsenceStatus.excused => (

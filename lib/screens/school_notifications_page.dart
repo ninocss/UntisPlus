@@ -373,9 +373,15 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
     }
   }
 
-  /// Hides the absences section once no profile provides absences. Profiles
-  /// that have never been asked are probed once in the background.
-  Future<void> _refreshAbsencesAvailability({bool probeUnknown = true}) async {
+  /// Shows the absences section unless every profile is known not to provide
+  /// absences. The section is only ever hidden when the page opens
+  /// ([allowHide]); results that arrive later never pull it away while the
+  /// user is looking. Profiles that have to be asked are probed in the
+  /// background.
+  Future<void> _refreshAbsencesAvailability({
+    bool probeUnknown = true,
+    bool allowHide = false,
+  }) async {
     if (demoModeNotifier.value) {
       if (mounted && !_absencesAvailable) {
         setState(() => _absencesAvailable = true);
@@ -385,7 +391,7 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
     final profiles = activeSchoolDataProfiles;
     final available = await schoolAbsencesMayBeAvailable(profiles);
     if (!mounted) return;
-    if (available != _absencesAvailable) {
+    if (available != _absencesAvailable && (available || allowHide)) {
       setState(() {
         _absencesAvailable = available;
         if (!available && _showAbsences) _section = SchoolInfoSection.news;
@@ -424,7 +430,9 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage> {
     super.initState();
     // Reads only the local capability cache, so a school known to lack
     // absences never shows the segment.
-    unawaited(_refreshAbsencesAvailability(probeUnknown: false));
+    unawaited(
+      _refreshAbsencesAvailability(probeUnknown: false, allowHide: true),
+    );
     if (widget.isActive) {
       unawaited(_reload(showSpinner: true));
     }
