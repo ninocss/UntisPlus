@@ -563,6 +563,8 @@ void main() async {
       (prefs.getInt('timetableSwitchAnimation') ?? 0).clamp(0, 2);
   cancelledLessonColorNotifier.value =
       prefs.getInt('cancelledLessonColor') ?? 0xFFFF1744;
+  changedLessonColorNotifier.value =
+      prefs.getInt('changedLessonColor') ?? defaultChangedLessonColor;
   monochromeLessonsNotifier.value = prefs.getBool('monochromeLessons') ?? false;
   monochromeLessonColorNotifier.value =
       prefs.getInt('monochromeLessonColor') ?? 0xFF757575;

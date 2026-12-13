@@ -369,9 +369,14 @@ class _LessonDetailSheet extends StatelessWidget {
     final cancelledColor = Color(
       cancelledLessonColorNotifier.value,
     ).harmonizeWith(cs.primary);
-    final examColor = lessonExamColor(
-      isDark: Theme.of(context).brightness == Brightness.dark,
-    );
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final examColor = lessonExamColor(isDark: isDark);
+    // Changed lessons use the changed-lesson color of their cards; darkened
+    // in light mode so the label stays readable.
+    final changedColor = Color(changedLessonColorNotifier.value);
+    final changedInk = isDark
+        ? changedColor
+        : Color.lerp(changedColor, Colors.black, 0.4)!;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         24,
@@ -458,8 +463,9 @@ class _LessonDetailSheet extends StatelessWidget {
                     horizontal: 14,
                     vertical: 6,
                   ),
+                  key: const ValueKey('lesson-detail-changed-chip'),
                   decoration: BoxDecoration(
-                    color: cs.tertiaryContainer,
+                    color: changedColor.withValues(alpha: 0.18),
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Row(
@@ -468,13 +474,13 @@ class _LessonDetailSheet extends StatelessWidget {
                       Icon(
                         Icons.swap_horiz_rounded,
                         size: 16,
-                        color: cs.onTertiaryContainer,
+                        color: changedInk,
                       ),
                       const SizedBox(width: 6),
                       Text(
                         l.timetableSubstitution,
                         style: GoogleFonts.outfit(
-                          color: cs.onTertiaryContainer,
+                          color: changedInk,
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
                         ),

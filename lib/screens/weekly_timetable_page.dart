@@ -517,6 +517,14 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     return _originalTeachers[_lessonIdentityOf(lesson)] ?? '';
   }
 
+  /// WebUntis changed the lesson, so its card takes the changed color like
+  /// a cancelled lesson takes the cancelled one.
+  bool _isChangedLesson(Map<dynamic, dynamic> lesson) =>
+      !isTimetableCancelled(lesson) &&
+      (isTimetableSubstitution(lesson) ||
+          _originalTeacherOf(lesson).isNotEmpty ||
+          lessonOriginalRoom(lesson).isNotEmpty);
+
   /// Teacher the detail sheet strikes through, in its own name mode.
   String _detailOriginalTeacherOf(Map<dynamic, dynamic> lesson) {
     final reported = lessonOriginalTeacher(
@@ -784,6 +792,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     subjectPresentationsNotifier.addListener(_onHiddenSubjectsChanged);
     monochromeLessonsNotifier.addListener(_onHiddenSubjectsChanged);
     monochromeLessonColorNotifier.addListener(_onHiddenSubjectsChanged);
+    cancelledLessonColorNotifier.addListener(_onHiddenSubjectsChanged);
+    changedLessonColorNotifier.addListener(_onHiddenSubjectsChanged);
     showCancelledNotifier.addListener(_onHiddenSubjectsChanged);
     timetableSwitchAnimationNotifier.addListener(
       _onTimetableSwitchAnimationChanged,
@@ -2917,6 +2927,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     subjectPresentationsNotifier.removeListener(_onHiddenSubjectsChanged);
     monochromeLessonsNotifier.removeListener(_onHiddenSubjectsChanged);
     monochromeLessonColorNotifier.removeListener(_onHiddenSubjectsChanged);
+    cancelledLessonColorNotifier.removeListener(_onHiddenSubjectsChanged);
+    changedLessonColorNotifier.removeListener(_onHiddenSubjectsChanged);
     showCancelledNotifier.removeListener(_onHiddenSubjectsChanged);
     timetableSwitchAnimationNotifier.removeListener(
       _onTimetableSwitchAnimationChanged,
@@ -3313,6 +3325,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     required BuildContext context,
     required bool isCancelled,
     bool isSubstitution = false,
+    bool isChanged = false,
     required bool isDark,
     required Color fgColor,
     required Color bgColor,
@@ -3342,6 +3355,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       originalRoom: originalRoom,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
+      isChanged: isChanged,
       isDark: isDark,
       fgColor: fgColor,
       bgColor: bgColor,
@@ -3827,8 +3841,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   final cv = isCancelled || useMonochrome
                                       ? null
                                       : subjectColorsNotifier.value[sk];
+                                  final isChanged = _isChangedLesson(l);
                                   final fgColor = isCancelled
                                       ? cancelledColor
+                                      : isChanged
+                                      ? Color(changedLessonColorNotifier.value)
                                       : useMonochrome
                                       ? Color(
                                           monochromeLessonColorNotifier.value,
@@ -3898,6 +3915,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       context: context,
                                       isCancelled: isCancelled,
                                       isSubstitution: isSubstitution,
+                                      isChanged: isChanged,
                                       isDark: isDark,
                                       fgColor: fgColor,
                                       bgColor: bgColor,
@@ -4369,8 +4387,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   ? null
                                                   : subjectColorsNotifier
                                                         .value[sk2];
+                                              final isChanged =
+                                                  _isChangedLesson(l);
                                               final fgColor = isCancelled
                                                   ? cancelledColor2
+                                                  : isChanged
+                                                  ? Color(
+                                                      changedLessonColorNotifier
+                                                          .value,
+                                                    )
                                                   : useMonochrome2
                                                   ? Color(
                                                       monochromeLessonColorNotifier
@@ -4445,6 +4470,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   isCancelled: isCancelled,
                                                   isSubstitution:
                                                       isSubstitution,
+                                                  isChanged: isChanged,
                                                   isDark: isDark2,
                                                   fgColor: fgColor,
                                                   bgColor: bgColor,
@@ -6506,6 +6532,11 @@ class _DayTabGlowIndicator extends StatelessWidget {
 class TimetableLessonCard extends StatelessWidget {
   final bool isCancelled;
   final bool isSubstitution;
+
+  /// WebUntis changed the lesson; the card gets a strong outline and its
+  /// changed teacher and room are highlighted. [fgColor] should be the
+  /// changed-lesson color then.
+  final bool isChanged;
   final bool isDark;
   final Color fgColor;
   final Color bgColor;
@@ -6538,6 +6569,7 @@ class TimetableLessonCard extends StatelessWidget {
     super.key,
     required this.isCancelled,
     this.isSubstitution = false,
+    this.isChanged = false,
     required this.isDark,
     required this.fgColor,
     required this.bgColor,
@@ -6581,6 +6613,7 @@ class TimetableLessonCard extends StatelessWidget {
         isCancelled: isCancelled,
         isNow: isNow,
         isSubstitution: isSubstitution,
+        isChanged: isChanged,
         hasHomework: hasHomework,
         hasExam: hasExam,
         examLabel: appL10nFor(appLocaleNotifier.value).detailExam,
@@ -6614,6 +6647,7 @@ class TimetableLessonCard extends StatelessWidget {
       foregroundColor: fgColor,
       backgroundColor: bgColor,
       isTeacherMissing: isTeacherMissing,
+      isChanged: isChanged,
       usePattern: useStripes,
       borderRadius: borderRadius,
       accentWidth: effectiveAccentWidthProp,
@@ -6837,6 +6871,24 @@ class TimetableLessonCard extends StatelessWidget {
     final showRoomPart = showRoom && (room.isNotEmpty || isRoomChanged);
     final showTeacherPart =
         showTeacher && (teacher.isNotEmpty || isSubstituted);
+    Widget roomPart() => _changedValueText(
+      context,
+      key: const ValueKey('lesson-room-text'),
+      current: room,
+      original: isRoomChanged ? originalRoom : '',
+      fontSize: effectiveRoomFontSize,
+      fontWeight: FontWeight.w700,
+      color: effectiveSecondaryTextColor,
+    );
+    Widget teacherPart() => _changedValueText(
+      context,
+      key: const ValueKey('lesson-teacher-text'),
+      current: teacher,
+      original: isSubstituted ? originalTeacher : '',
+      fontSize: effectiveTeacherFontSize,
+      fontWeight: FontWeight.w600,
+      color: effectiveSecondaryTextColor,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -6911,51 +6963,37 @@ class TimetableLessonCard extends StatelessWidget {
         ),
         if (!heightMinimal && (showRoomPart || showTeacherPart)) ...[
           const SizedBox(height: 2),
-          Row(
-            key: const ValueKey('lesson-clean-meta-row'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showRoomPart) ...[
-                Flexible(
-                  child: _changedValueText(
-                    context,
-                    key: const ValueKey('lesson-room-text'),
-                    current: room,
-                    original: isRoomChanged ? originalRoom : '',
-                    fontSize: effectiveRoomFontSize,
-                    fontWeight: FontWeight.w700,
-                    color: effectiveSecondaryTextColor,
-                    changedColor: effectiveTextColor,
+          // Highlighted changes get a line each where the card is tall
+          // enough; squeezed into one line they would be unreadable.
+          if ((isSubstituted || isRoomChanged) &&
+              !heightCompact &&
+              showRoomPart &&
+              showTeacherPart)
+            Column(
+              key: const ValueKey('lesson-clean-meta-row'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [roomPart(), const SizedBox(height: 2), teacherPart()],
+            )
+          else
+            Row(
+              key: const ValueKey('lesson-clean-meta-row'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showRoomPart) Flexible(child: roomPart()),
+                if (showRoomPart && showTeacherPart)
+                  Text(
+                    ' • ',
+                    style: untisThemeTextStyle(
+                      context,
+                      fontSize: effectiveRoomFontSize * 0.9,
+                      fontWeight: FontWeight.w400,
+                      color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
+                    ),
                   ),
-                ),
+                if (showTeacherPart) Flexible(child: teacherPart()),
               ],
-              if (showRoomPart && showTeacherPart) ...[
-                Text(
-                  ' • ',
-                  style: untisThemeTextStyle(
-                    context,
-                    fontSize: effectiveRoomFontSize * 0.9,
-                    fontWeight: FontWeight.w400,
-                    color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
-              if (showTeacherPart) ...[
-                Flexible(
-                  child: _changedValueText(
-                    context,
-                    key: const ValueKey('lesson-teacher-text'),
-                    current: teacher,
-                    original: isSubstituted ? originalTeacher : '',
-                    fontSize: effectiveTeacherFontSize,
-                    fontWeight: FontWeight.w600,
-                    color: effectiveSecondaryTextColor,
-                    changedColor: effectiveTextColor,
-                  ),
-                ),
-              ],
-            ],
-          ),
+            ),
         ],
       ],
     );
@@ -7074,7 +7112,6 @@ class TimetableLessonCard extends StatelessWidget {
             fontSize: effectiveTeacherFontSize,
             fontWeight: FontWeight.w600,
             color: effectiveSecondaryTextColor,
-            changedColor: effectiveTextColor,
           ),
         if (!heightCompact &&
             showRoom &&
@@ -7088,15 +7125,15 @@ class TimetableLessonCard extends StatelessWidget {
             fontSize: effectiveRoomFontSize,
             fontWeight: FontWeight.w600,
             color: effectiveSecondaryTextColor,
-            changedColor: effectiveTextColor,
           ),
       ],
     );
   }
 
   /// [current] followed by the struck-through [original] it replaced, like
-  /// the Untis app shows teacher and room changes. Without [current] the
-  /// element was removed and only the struck-through original remains.
+  /// the Untis app shows teacher and room changes: the changed value sits on
+  /// a highlight in [fgColor]. Without [current] the element was removed and
+  /// only the struck-through original remains, highlighted itself.
   Widget _changedValueText(
     BuildContext context, {
     Key? key,
@@ -7105,42 +7142,89 @@ class TimetableLessonCard extends StatelessWidget {
     required double fontSize,
     required FontWeight fontWeight,
     required Color color,
-    required Color changedColor,
   }) {
-    final changed = original.isNotEmpty;
-    return Text.rich(
-      TextSpan(
+    if (original.isEmpty) {
+      return Text(
+        current,
+        key: key,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: untisThemeTextStyle(
+          context,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          color: color,
+        ),
+      );
+    }
+    final highlight = fgColor.withValues(alpha: isDark ? 0.85 : 0.9);
+    // Black or white, whichever contrasts more with the highlight.
+    final onHighlight =
+        Color.alphaBlend(highlight, bgColor).computeLuminance() > 0.18
+        ? Colors.black87
+        : Colors.white;
+    final struckStyle = untisThemeTextStyle(
+      context,
+      fontSize: fontSize * 0.9,
+      fontWeight: FontWeight.w600,
+      color: current.isEmpty ? onHighlight : color.withValues(alpha: 0.7),
+      decoration: TextDecoration.lineThrough,
+      decorationColor: current.isEmpty
+          ? onHighlight
+          : color.withValues(alpha: 0.85),
+      decorationThickness: 2,
+    );
+    Widget pill(String text, TextStyle style) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      decoration: BoxDecoration(
+        color: highlight,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+    if (current.isEmpty) {
+      return Row(
+        key: key,
+        mainAxisSize: MainAxisSize.min,
+        children: [Flexible(child: pill(original, struckStyle))],
+      );
+    }
+    // The new value keeps its width; the struck original gets what is left.
+    return LayoutBuilder(
+      key: key,
+      builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (current.isNotEmpty)
-            TextSpan(
-              text: current,
-              style: untisThemeTextStyle(
-                context,
-                fontSize: fontSize,
-                fontWeight: changed ? FontWeight.w800 : fontWeight,
-                color: changed ? changedColor : color,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: pill(
+              current,
+              untisThemeTextStyle(
+          context,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          color: onHighlight,
+        ),
+            ),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(
+                original,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: struckStyle,
               ),
             ),
-          if (changed) ...[
-            if (current.isNotEmpty) const TextSpan(text: ' '),
-            TextSpan(
-              text: original,
-              style: untisThemeTextStyle(
-                context,
-                fontSize: fontSize * 0.9,
-                fontWeight: FontWeight.w500,
-                color: color.withValues(alpha: 0.6),
-                decoration: TextDecoration.lineThrough,
-                decorationColor: fgColor.withValues(alpha: 0.7),
-                decorationThickness: 1.6,
-              ),
-            ),
-          ],
+          ),
         ],
       ),
-      key: key,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
   }
 }

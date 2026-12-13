@@ -220,7 +220,7 @@ class SettingsLessonDesignPage extends StatefulWidget {
 
 class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
   int _previewState =
-      0; // 0 = Regular, 1 = Active (isNow with glow), 2 = Cancelled
+      0; // 0 = Regular, 1 = Active (isNow with glow), 2 = Cancelled, 3 = Changed
 
   String _styleLabel(AppL10n l, int style) {
     switch (style) {
@@ -365,7 +365,12 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
     });
   }
 
-  void _showCancelledColorPicker(BuildContext context, Color current) {
+  void _showLessonColorPicker(
+    BuildContext context,
+    Color current, {
+    required String title,
+    required ValueChanged<int> onApply,
+  }) {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
 
@@ -407,7 +412,7 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  l.settingsCancelledColor,
+                  title,
                   style: GoogleFonts.outfit(
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
@@ -481,7 +486,7 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                     const SizedBox(width: 8),
                     FilledButton(
                       onPressed: () {
-                        _settingsSetCancelledLessonColor(preview.toARGB32());
+                        onApply(preview.toARGB32());
                         Navigator.pop(ctx);
                       },
                       child: Text(
@@ -507,9 +512,12 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
   ) {
     final isCancelled = _previewState == 2;
     final isNow = _previewState == 1;
+    final isChanged = _previewState == 3;
 
     final primaryFg = isCancelled
         ? Color(cancelledLessonColorNotifier.value)
+        : isChanged
+        ? Color(changedLessonColorNotifier.value)
         : (monochromeLessonsNotifier.value
               ? Color(monochromeLessonColorNotifier.value)
               : const Color(0xFF00B8D4));
@@ -576,6 +584,17 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                       ),
                       icon: const Icon(Icons.event_busy_rounded, size: 16),
                     ),
+                    ButtonSegment(
+                      value: 3,
+                      label: Text(
+                        l.settingsLessonPreviewChanged,
+                        style: GoogleFonts.outfit(
+                          fontWeight: FontWeight.w600,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                      icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                    ),
                   ],
                   selected: {_previewState},
                   onSelectionChanged: (set) {
@@ -607,12 +626,14 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                       lessonExpressiveDesignNotifier,
                       lessonCancelledPatternNotifier,
                       cancelledLessonColorNotifier,
+                      changedLessonColorNotifier,
                       monochromeLessonsNotifier,
                     ]),
                     builder: (context, _) {
                       return _buildTimetablePreviewCard(
                         context: context,
                         isCancelled: isCancelled,
+                        isChanged: isChanged,
                         isDark: isDark,
                         fgColor: primaryFg,
                         bgColor: primaryBg,
@@ -635,6 +656,7 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
   Widget _buildTimetablePreviewCard({
     required BuildContext context,
     required bool isCancelled,
+    bool isChanged = false,
     required bool isDark,
     required Color fgColor,
     required Color bgColor,
@@ -654,6 +676,10 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
 
     return TimetableLessonCard(
       isCancelled: isCancelled,
+      isChanged: isChanged,
+      isSubstitution: isChanged,
+      originalTeacher: isChanged ? 'Hr. Müller' : '',
+      originalRoom: isChanged ? 'R 101' : '',
       isDark: isDark,
       fgColor: fgColor,
       bgColor: bgColor,
@@ -1190,8 +1216,40 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
                       ),
                       title: l.settingsCancelledColor,
                       subtitle: l.settingsCancelledColorDesc,
-                      onTap: () =>
-                          _showCancelledColorPicker(context, cancelledColor),
+                      onTap: () => _showLessonColorPicker(
+                        context,
+                        cancelledColor,
+                        title: l.settingsCancelledColor,
+                        onApply: _settingsSetCancelledLessonColor,
+                      ),
+                    );
+                  },
+                ),
+                ValueListenableBuilder<int>(
+                  valueListenable: changedLessonColorNotifier,
+                  builder: (context, colorValue, _) {
+                    final changedColor = Color(colorValue);
+                    return SettingsTile(
+                      leading: Container(
+                        width: 38,
+                        height: 38,
+                        decoration: BoxDecoration(
+                          color: changedColor,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: cs.outlineVariant.withValues(alpha: 0.5),
+                            width: 1.5,
+                          ),
+                        ),
+                      ),
+                      title: l.settingsChangedColor,
+                      subtitle: l.settingsChangedColorDesc,
+                      onTap: () => _showLessonColorPicker(
+                        context,
+                        changedColor,
+                        title: l.settingsChangedColor,
+                        onApply: _settingsSetChangedLessonColor,
+                      ),
                     );
                   },
                 ),

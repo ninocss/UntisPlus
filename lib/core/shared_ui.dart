@@ -438,11 +438,15 @@ abstract final class LessonCardVisualsResolver {
     required Color foregroundColor,
     required Color backgroundColor,
     bool isTeacherMissing = false,
+    bool isChanged = false,
     bool usePattern = true,
     double? borderRadius,
     double accentWidth = 3.5,
   }) {
     final cs = Theme.of(context).colorScheme;
+    // A changed lesson stands out like a cancelled one, through a tinted
+    // card with a strong outline in [foregroundColor].
+    final highlightChange = isChanged && !isCancelled;
     final themeOwnsStyle = tokens.id != AppThemeId.defaultTheme;
     final radius = themeOwnsStyle
         ? tokens.surfaceRadius
@@ -572,6 +576,17 @@ abstract final class LessonCardVisualsResolver {
         break;
     }
 
+    if (highlightChange && cardStyle != 4) {
+      fillColor = Color.alphaBlend(
+        foregroundColor.withValues(alpha: isDark ? 0.22 : 0.14),
+        fillColor,
+      );
+      border = Border.all(
+        color: foregroundColor.withValues(alpha: isDark ? 0.95 : 0.85),
+        width: 2.0,
+      );
+    }
+
     if (tokens.id == AppThemeId.manga) {
       fillColor = cs.surfaceContainerLow;
       gradient = null;
@@ -587,7 +602,7 @@ abstract final class LessonCardVisualsResolver {
       ];
     } else if (tokens.id == AppThemeId.cyber) {
       border = Border.all(
-        color: isCancelled ? foregroundColor : cs.primary,
+        color: isCancelled || highlightChange ? foregroundColor : cs.primary,
         width: tokens.borderWidth,
       );
     }

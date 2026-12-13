@@ -1257,6 +1257,12 @@ final ValueNotifier<int> timetableSwitchAnimationNotifier = ValueNotifier(0);
 final ValueNotifier<int> cancelledLessonColorNotifier = ValueNotifier(
   0xFFFF1744,
 );
+
+/// Color of lessons WebUntis changed, e.g. by a substitute or another room.
+const int defaultChangedLessonColor = 0xFF4CC29B;
+final ValueNotifier<int> changedLessonColorNotifier = ValueNotifier(
+  defaultChangedLessonColor,
+);
 final ValueNotifier<bool> monochromeLessonsNotifier = ValueNotifier(false);
 final ValueNotifier<int> monochromeLessonColorNotifier = ValueNotifier(
   0xFF757575,

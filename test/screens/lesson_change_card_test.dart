@@ -2,20 +2,33 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:untisplus/main.dart';
 
-/// The spans of the `Text.rich` with [key], current value first.
-List<TextSpan> _spans(WidgetTester tester, Key key) {
-  final text = tester.widget<Text>(find.byKey(key));
-  final root = text.textSpan! as TextSpan;
-  return [
-    for (final span in root.children!.whereType<TextSpan>())
-      if ((span.text ?? '').trim().isNotEmpty) span,
-  ];
+/// The texts shown under [key], current value first.
+List<Text> _texts(WidgetTester tester, Key key) {
+  final keyed = find.byKey(key);
+  final widget = tester.widget(keyed);
+  if (widget is Text) return [widget];
+  return tester
+      .widgetList<Text>(find.descendant(of: keyed, matching: find.byType(Text)))
+      .toList();
 }
 
-bool _struck(TextSpan span) =>
-    span.style?.decoration == TextDecoration.lineThrough;
+bool _struck(Text text) => text.style?.decoration == TextDecoration.lineThrough;
+
+/// [text] sits on a highlight like changed values in the Untis app.
+bool _highlighted(WidgetTester tester, String text) => tester
+    .widgetList<Container>(
+      find.ancestor(of: find.text(text), matching: find.byType(Container)),
+    )
+    .any((container) {
+      final decoration = container.decoration;
+      return decoration is BoxDecoration &&
+          decoration.color != null &&
+          decoration.borderRadius != null &&
+          decoration.color!.a > 0.8;
+    });
 
 Widget _card({
+  bool isChanged = true,
   String teacher = 'SCH',
   String originalTeacher = '',
   String room = 'R204',
@@ -28,8 +41,9 @@ Widget _card({
         height: 90,
         child: TimetableLessonCard(
           isCancelled: false,
+          isChanged: isChanged,
           isDark: false,
-          fgColor: Colors.blue,
+          fgColor: Colors.teal,
           bgColor: Colors.white,
           subject: 'M',
           teacher: teacher,
@@ -65,15 +79,19 @@ void main() {
           _card(originalTeacher: 'MUE', originalRoom: 'R101'),
         );
 
-        final teacher = _spans(tester, const ValueKey('lesson-teacher-text'));
-        expect(teacher.map((span) => span.text), ['SCH', 'MUE']);
+        final teacher = _texts(tester, const ValueKey('lesson-teacher-text'));
+        expect(teacher.map((span) => span.data), ['SCH', 'MUE']);
         expect(_struck(teacher.first), isFalse);
         expect(_struck(teacher.last), isTrue);
 
-        final room = _spans(tester, const ValueKey('lesson-room-text'));
-        expect(room.map((span) => span.text), ['R204', 'R101']);
+        final room = _texts(tester, const ValueKey('lesson-room-text'));
+        expect(room.map((span) => span.data), ['R204', 'R101']);
         expect(_struck(room.first), isFalse);
         expect(_struck(room.last), isTrue);
+
+        expect(_highlighted(tester, 'SCH'), isTrue);
+        expect(_highlighted(tester, 'R204'), isTrue);
+        expect(_highlighted(tester, 'MUE'), isFalse);
       });
 
       testWidgets('shows a removed teacher struck through on its own', (
@@ -81,19 +99,42 @@ void main() {
       ) async {
         await tester.pumpWidget(_card(teacher: '', originalTeacher: 'MUE'));
 
-        final teacher = _spans(tester, const ValueKey('lesson-teacher-text'));
-        expect(teacher.map((span) => span.text), ['MUE']);
+        final teacher = _texts(tester, const ValueKey('lesson-teacher-text'));
+        expect(teacher.map((span) => span.data), ['MUE']);
         expect(_struck(teacher.single), isTrue);
+        expect(_highlighted(tester, 'MUE'), isTrue);
+      });
+
+      testWidgets('outlines a changed lesson', (tester) async {
+        await tester.pumpWidget(_card(originalRoom: 'R101'));
+        final changedBorder = tester
+            .widgetList<Container>(find.byType(Container))
+            .map((container) => container.decoration)
+            .whereType<BoxDecoration>()
+            .map((decoration) => decoration.border)
+            .whereType<Border>()
+            .any((border) => border.top.width == 2.0);
+        expect(changedBorder, isTrue);
+
+        await tester.pumpWidget(_card(isChanged: false));
+        final plainBorder = tester
+            .widgetList<Container>(find.byType(Container))
+            .map((container) => container.decoration)
+            .whereType<BoxDecoration>()
+            .map((decoration) => decoration.border)
+            .whereType<Border>()
+            .any((border) => border.top.width == 2.0);
+        expect(plainBorder, isFalse);
       });
 
       testWidgets('leaves unchanged values plain', (tester) async {
-        await tester.pumpWidget(_card());
+        await tester.pumpWidget(_card(isChanged: false));
 
-        final teacher = _spans(tester, const ValueKey('lesson-teacher-text'));
-        expect(teacher.map((span) => span.text), ['SCH']);
+        final teacher = _texts(tester, const ValueKey('lesson-teacher-text'));
+        expect(teacher.map((span) => span.data), ['SCH']);
         expect(_struck(teacher.single), isFalse);
-        final room = _spans(tester, const ValueKey('lesson-room-text'));
-        expect(room.map((span) => span.text), ['R204']);
+        final room = _texts(tester, const ValueKey('lesson-room-text'));
+        expect(room.map((span) => span.data), ['R204']);
       });
     });
   }
@@ -108,17 +149,17 @@ void main() {
         _card(originalTeacher: 'MUE', originalRoom: 'R101'),
       );
 
-      final teacher = _spans(
+      final teacher = _texts(
         tester,
         const ValueKey('expressive-lesson-teacher-text'),
       );
-      expect(teacher.map((span) => span.text), ['SCH', 'MUE']);
+      expect(teacher.map((span) => span.data), ['SCH', 'MUE']);
       expect(_struck(teacher.last), isTrue);
-      final room = _spans(
+      final room = _texts(
         tester,
         const ValueKey('expressive-lesson-room-text'),
       );
-      expect(room.map((span) => span.text), ['R204', 'R101']);
+      expect(room.map((span) => span.data), ['R204', 'R101']);
       expect(_struck(room.last), isTrue);
     });
 
@@ -145,11 +186,11 @@ void main() {
         ),
       );
 
-      final teacher = _spans(
+      final teacher = _texts(
         tester,
         const ValueKey('expressive-lesson-teacher-text'),
       );
-      expect(teacher.map((span) => span.text), ['MUE']);
+      expect(teacher.map((span) => span.data), ['MUE']);
       expect(_struck(teacher.single), isTrue);
     });
   });

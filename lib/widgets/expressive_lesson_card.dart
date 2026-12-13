@@ -226,6 +226,9 @@ class ExpressiveLessonCard extends StatefulWidget {
   final bool isCancelled;
   final bool isNow;
   final bool isSubstitution;
+
+  /// WebUntis changed the lesson; it gets a strong outline in [fgColor].
+  final bool isChanged;
   final bool hasHomework;
   final bool hasExam;
   /// Text of the exam label, shown on exam lessons where it fits.
@@ -257,6 +260,7 @@ class ExpressiveLessonCard extends StatefulWidget {
     required this.isCancelled,
     this.isNow = false,
     this.isSubstitution = false,
+    this.isChanged = false,
     this.hasHomework = false,
     this.hasExam = false,
     this.examLabel = '',
@@ -411,16 +415,21 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
           ),
           if (widget.room.isNotEmpty || roomChanged) ...[
             const SizedBox(width: 4),
-            _changedValueText(
-              current: widget.room,
-              original: roomChanged ? widget.originalRoom : '',
-              style: TextStyle(
-                color: cardInkColor.withValues(alpha: 0.72),
-                fontWeight: FontWeight.w500,
-                fontSize: 9,
-                decoration: widget.isCancelled ? TextDecoration.lineThrough : null,
+            // The highlighted change needs a bounded width to shrink in.
+            Flexible(
+              fit: FlexFit.loose,
+              flex: roomChanged ? 1 : 0,
+              child: _changedValueText(
+                current: widget.room,
+                original: roomChanged ? widget.originalRoom : '',
+                style: TextStyle(
+                  color: cardInkColor.withValues(alpha: 0.72),
+                  fontWeight: FontWeight.w500,
+                  fontSize: 9,
+                  decoration: widget.isCancelled ? TextDecoration.lineThrough : null,
+                ),
+                inkColor: cardInkColor,
               ),
-              inkColor: cardInkColor,
             ),
           ],
         ],
@@ -578,8 +587,10 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
               border: Border.all(
                 color: widget.isCancelled
                     ? const Color(0xFF633B48).withValues(alpha: 0.3)
+                    : widget.isChanged
+                    ? primaryColor.withValues(alpha: isDark ? 0.95 : 0.85)
                     : primaryColor.withValues(alpha: isDark ? 0.32 : 0.18),
-                width: 1.0,
+                width: widget.isChanged && !widget.isCancelled ? 2.0 : 1.0,
               ),
               boxShadow: widget.isNow
                   ? [
@@ -649,8 +660,9 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
     );
   }
 
-  /// [current] followed by the struck-through [original] it replaced; without
-  /// [current] the element was removed and only the original remains.
+  /// [current] followed by the struck-through [original] it replaced, the
+  /// changed value on a highlight like in the Untis app; without [current]
+  /// the element was removed and only the highlighted original remains.
   Widget _changedValueText({
     Key? key,
     required String current,
@@ -658,36 +670,78 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard> {
     required TextStyle style,
     required Color inkColor,
   }) {
-    final changed = original.isNotEmpty;
-    return Text.rich(
-      TextSpan(
+    if (original.isEmpty) {
+      return Text(
+        current,
+        key: key,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      );
+    }
+    final highlight = (widget.fgColor ?? inkColor).withValues(
+      alpha: widget.isDark ? 0.85 : 0.9,
+    );
+    // Black or white, whichever contrasts more with the highlight.
+    final onHighlight = highlight.computeLuminance() > 0.18
+        ? Colors.black87
+        : Colors.white;
+    final struckStyle = style.copyWith(
+      color: current.isEmpty
+          ? onHighlight
+          : (style.color ?? inkColor).withValues(alpha: 0.7),
+      fontWeight: FontWeight.w600,
+      fontSize: (style.fontSize ?? 10) * 0.9,
+      decoration: TextDecoration.lineThrough,
+      decorationColor: current.isEmpty ? onHighlight : inkColor,
+      decorationThickness: 2,
+    );
+    Widget pill(String text, TextStyle textStyle) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      decoration: BoxDecoration(
+        color: highlight,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: textStyle,
+      ),
+    );
+    if (current.isEmpty) {
+      return Row(
+        key: key,
+        mainAxisSize: MainAxisSize.min,
+        children: [Flexible(child: pill(original, struckStyle))],
+      );
+    }
+    // The new value keeps its width; the struck original gets what is left.
+    return LayoutBuilder(
+      key: key,
+      builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          if (current.isNotEmpty)
-            TextSpan(
-              text: current,
-              style: changed
-                  ? style.copyWith(color: inkColor, fontWeight: FontWeight.w800)
-                  : style,
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: pill(
+              current,
+              style.copyWith(color: onHighlight, fontWeight: FontWeight.w800),
             ),
-          if (changed) ...[
-            if (current.isNotEmpty) TextSpan(text: ' ', style: style),
-            TextSpan(
-              text: original,
-              style: style.copyWith(
-                color: (style.color ?? inkColor).withValues(alpha: 0.55),
-                fontWeight: FontWeight.w500,
-                fontSize: (style.fontSize ?? 10) * 0.9,
-                decoration: TextDecoration.lineThrough,
-                decorationColor: inkColor.withValues(alpha: 0.7),
-                decorationThickness: 1.6,
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(
+                original,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: struckStyle,
               ),
             ),
-          ],
+          ),
         ],
       ),
-      key: key,
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
     );
   }
 
