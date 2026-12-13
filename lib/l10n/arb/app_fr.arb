@@ -188,6 +188,7 @@
   "detailTime": "Heure",
   "detailTeacher": "Enseignant",
   "detailOriginalTeacher": "Enseignant d’origine",
+  "detailOriginalRoom": "Salle d’origine",
   "detailRoom": "Salle",
   "detailClass": "Classe",
   "detailLesson": "Cours",

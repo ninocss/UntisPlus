@@ -18,6 +18,7 @@ void _showLessonDetail(
   BuildContext context,
   dynamic lesson, {
   String originalTeacher = '',
+  String originalRoom = '',
   bool matchExams = true,
 }) {
   if (lesson is! Map) return;
@@ -38,10 +39,17 @@ void _showLessonDetail(
   );
   final rawRoom = lesson['_room']?.toString().trim() ?? '';
   final room = (rawRoom.isNotEmpty && rawRoom != '?') ? rawRoom : '---';
+  final roomChanged = originalRoom.isNotEmpty && originalRoom != rawRoom;
   final time =
       '${formatUntisTime(lesson['startTime'].toString())} – ${formatUntisTime(lesson['endTime'].toString())}';
-  final isSubstitution = isTimetableSubstitution(lesson);
   final isCancelled = isTimetableCancelled(lesson);
+  // A teacher or room WebUntis replaced or removed is no regular lesson
+  // either, even without the `irregular` code.
+  final isSubstitution =
+      isTimetableSubstitution(lesson) ||
+      (!isCancelled &&
+          (roomChanged ||
+              lessonOriginalTeacher(lesson, full: false).isNotEmpty));
   // Exams planned in the exam module keep a regular timetable period, so look
   // the lesson up among the known exams as well.
   final exam = matchExams ? timetableExamForLesson(lesson) : null;
@@ -130,6 +138,7 @@ void _showLessonDetail(
       room: room,
       teacher: teacher,
       originalTeacher: originalTeacher,
+      originalRoom: roomChanged ? originalRoom : '',
       time: time,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
@@ -181,7 +190,8 @@ void _showLessonDetail(
 
 class _LessonDetailSheet extends StatelessWidget {
   final String subject, subjectShort, room, teacher, time, info, lessonNr;
-  final String originalTeacher;
+  /// Teacher and room WebUntis replaced or removed, shown struck through.
+  final String originalTeacher, originalRoom;
   final String eventName, classNames, activityType;
   final String studentNotes, registerNotes, homework;
   final String sourceLabel;
@@ -204,6 +214,7 @@ class _LessonDetailSheet extends StatelessWidget {
     required this.info,
     required this.lessonNr,
     this.originalTeacher = '',
+    this.originalRoom = '',
     this.eventName = '',
     this.classNames = '',
     this.activityType = '',
@@ -282,6 +293,62 @@ class _LessonDetailSheet extends StatelessWidget {
                   style: GoogleFonts.outfit(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// A teacher or room WebUntis replaced or removed, struck through.
+  Widget _originalRow(
+    BuildContext context, {
+    Key? key,
+    required String label,
+    required IconData icon,
+    required String value,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.tertiary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, size: 20, color: cs.tertiary),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: GoogleFonts.outfit(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: GoogleFonts.outfit(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                    decoration: TextDecoration.lineThrough,
+                    decorationColor: cs.tertiary.withValues(alpha: 0.7),
+                    decorationThickness: 2,
                   ),
                 ),
               ],
@@ -512,55 +579,25 @@ class _LessonDetailSheet extends StatelessWidget {
             ),
           _row(context, Icons.person_rounded, l.detailTeacher, teacher),
           if (originalTeacher.isNotEmpty && originalTeacher != teacher)
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(10),
-                    decoration: BoxDecoration(
-                      color: cs.tertiary.withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(
-                      Icons.swap_horiz_rounded,
-                      size: 20,
-                      color: cs.tertiary,
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          l.detailOriginalTeacher,
-                          style: GoogleFonts.outfit(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurface.withValues(alpha: 0.5),
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          originalTeacher,
-                          style: GoogleFonts.outfit(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                            decoration: TextDecoration.lineThrough,
-                            decorationColor: cs.tertiary.withValues(alpha: 0.7),
-                            decorationThickness: 2,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+            _originalRow(
+              context,
+              key: const ValueKey('lesson-detail-original-teacher'),
+              // Without a current teacher, the struck name is the teacher.
+              label: teacher.isEmpty ? l.detailTeacher : l.detailOriginalTeacher,
+              icon: teacher.isEmpty
+                  ? Icons.person_off_rounded
+                  : Icons.swap_horiz_rounded,
+              value: originalTeacher,
             ),
           _row(context, Icons.room_rounded, l.detailRoom, room),
+          if (originalRoom.isNotEmpty)
+            _originalRow(
+              context,
+              key: const ValueKey('lesson-detail-original-room'),
+              label: room == '---' ? l.detailRoom : l.detailOriginalRoom,
+              icon: Icons.swap_horiz_rounded,
+              value: originalRoom,
+            ),
           if (classNames.isNotEmpty)
             _row(context, Icons.group_rounded, l.detailClass, classNames),
           if (sourceLabel.isNotEmpty)

@@ -183,6 +183,7 @@
   "detailTime": "Time",
   "detailTeacher": "Teacher",
   "detailOriginalTeacher": "Original teacher",
+  "detailOriginalRoom": "Original room",
   "detailRoom": "Room",
   "detailClass": "Class",
   "detailLesson": "Lesson",

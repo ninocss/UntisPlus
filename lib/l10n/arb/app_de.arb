@@ -193,6 +193,7 @@
   "detailTime": "Zeit",
   "detailTeacher": "Lehrkraft",
   "detailOriginalTeacher": "Ursprüngliche Lehrkraft",
+  "detailOriginalRoom": "Ursprünglicher Raum",
   "detailRoom": "Raum",
   "detailClass": "Klasse",
   "detailLesson": "Stunde",

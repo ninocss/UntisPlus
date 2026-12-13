@@ -83,6 +83,7 @@ import 'package:provider/provider.dart' show ChangeNotifierProvider;
 import 'features/absences/data/absence_repository.dart';
 import 'features/absences/domain/absence.dart';
 import 'features/timetable/domain/timetable_lesson_status.dart';
+import 'features/timetable/domain/timetable_element_changes.dart';
 import 'features/timetable/domain/timetable_exam.dart';
 import 'features/ai/domain/ai_models.dart';
 import 'features/ai/application/ai_request_coordinator.dart';
@@ -223,6 +224,8 @@ bool _hasMissingTeacher(dynamic lesson) {
     return true;
   }
   final teachers = lesson['te'];
+  // The only teachers were taken out without a replacement.
+  if (hasOnlyRemovedTimetableElements(teachers)) return true;
   if (teachers is List &&
       teachers.any((teacher) {
         if (teacher is! Map) return false;

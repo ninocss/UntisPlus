@@ -444,14 +444,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     Map<dynamic, dynamic> lesson, {
     bool full = false,
   }) {
-    final teacherEntries = ((lesson['te'] as List?) ?? const <dynamic>[])
-        .whereType<Map>()
-        .cast<Map<dynamic, dynamic>>()
-        .toList();
+    // Removed teachers are shown struck through, never as current ones.
+    final teacherEntries = currentTimetableElements(lesson['te']);
     final teacherParts = <String>[];
     final usePageMaps = _usesPageMasterData(lesson);
     for (final te in teacherEntries) {
-      final teId = te['id'] as int?;
+      final teId = asIntOrNull(te['id']);
       final mapped = teId != null && usePageMaps ? _teacherMap[teId] : null;
       final short = (te['name'] ?? te['shortName'] ?? '').toString().trim();
       final directFull =
@@ -484,6 +482,49 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     }
     final fromEntries = _extractTeacherNamesFromLesson(lesson, full: true);
     return fromEntries.isNotEmpty ? fromEntries : display;
+  }
+
+  /// Fills the struck-through teachers and rooms of a lesson from its
+  /// `orgid` entries. Merged lessons get them from their own school's names.
+  void _writeElementChanges(Map<dynamic, dynamic> lesson) {
+    if (!_usesPageMasterData(lesson)) return;
+    writeTimetableElementChanges(
+      lesson,
+      teacherShortLookup: (id) => _teacherMap[id],
+      roomLookup: (id) => _roomMap[id],
+    );
+  }
+
+  bool _hasUnnamedOriginalElements(Map<dynamic, dynamic> lesson) =>
+      _usesPageMasterData(lesson) &&
+      (hasUnnamedOriginalTimetableElement(
+            lesson['te'],
+            lookup: (id) => _teacherMap[id],
+          ) ||
+          hasUnnamedOriginalTimetableElement(
+            lesson['ro'],
+            lookup: (id) => _roomMap[id],
+          ));
+
+  /// Teacher a lesson card strikes through: the one WebUntis reports as
+  /// replaced or removed, else the one this app saw before a change.
+  String _originalTeacherOf(Map<dynamic, dynamic> lesson) {
+    final reported = lessonOriginalTeacher(
+      lesson,
+      full: lessonFullTeacherNamesNotifier.value,
+    );
+    if (reported.isNotEmpty) return reported;
+    return _originalTeachers[_lessonIdentityOf(lesson)] ?? '';
+  }
+
+  /// Teacher the detail sheet strikes through, in its own name mode.
+  String _detailOriginalTeacherOf(Map<dynamic, dynamic> lesson) {
+    final reported = lessonOriginalTeacher(
+      lesson,
+      full: showFullTeacherNamesNotifier.value,
+    );
+    if (reported.isNotEmpty) return reported;
+    return _originalTeachers[_lessonIdentityOf(lesson)] ?? '';
   }
 
   String _extractTeacherNamesFromTopLevel(Map<dynamic, dynamic> lesson) {
@@ -1330,7 +1371,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     _showLessonDetail(
       context,
       lesson,
-      originalTeacher: _originalTeachers[_lessonIdentityOf(lesson)] ?? '',
+      originalTeacher: _detailOriginalTeacherOf(lesson),
+      originalRoom: lessonOriginalRoom(lesson),
       matchExams: _viewingClassId == null,
     );
   }
@@ -1858,34 +1900,39 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   void _enrichLesson(Map<String, dynamic> lesson) {
     final usePageMaps = _usesPageMasterData(lesson);
-    final teList = (lesson['te'] as List?) ?? [];
+    _writeElementChanges(lesson);
+    if (hasOnlyRemovedTimetableElements(lesson['te'])) {
+      // The teacher was taken out without a replacement.
+      lesson['_teacherShort'] = '';
+      lesson['_teacherFull'] = '';
+      lesson['_teacher'] = '';
+    }
+    final teList = currentTimetableElements(lesson['te']);
     if (teList.isNotEmpty) {
-      final firstTeacher = teList.first as Map?;
-      if (firstTeacher != null) {
-        final tId = firstTeacher['id'] as int?;
-        final rawShort = firstTeacher['name']?.toString().trim() ?? '';
-        final rawFull = firstTeacher['longName']?.toString().trim() ?? '';
-        final mappedFull = tId == null || !usePageMaps
-            ? ''
-            : _teacherMap[tId]?.trim() ?? '';
-        final previousShort = lesson['_teacherShort']?.toString().trim() ?? '';
-        final previousFull = lesson['_teacherFull']?.toString().trim() ?? '';
-        final short = rawShort.isNotEmpty
-            ? rawShort
-            : previousShort.isNotEmpty
-            ? previousShort
-            : '?';
-        final full = mappedFull.isNotEmpty
-            ? mappedFull
-            : rawFull.isNotEmpty
-            ? rawFull
-            : previousFull.isNotEmpty
-            ? previousFull
-            : short;
-        lesson['_teacherShort'] = short;
-        lesson['_teacherFull'] = full;
-        lesson['_teacher'] = showFullTeacherNamesNotifier.value ? full : short;
-      }
+      final firstTeacher = teList.first;
+      final tId = asIntOrNull(firstTeacher['id']);
+      final rawShort = firstTeacher['name']?.toString().trim() ?? '';
+      final rawFull = firstTeacher['longName']?.toString().trim() ?? '';
+      final mappedFull = tId == null || !usePageMaps
+          ? ''
+          : _teacherMap[tId]?.trim() ?? '';
+      final previousShort = lesson['_teacherShort']?.toString().trim() ?? '';
+      final previousFull = lesson['_teacherFull']?.toString().trim() ?? '';
+      final short = rawShort.isNotEmpty
+          ? rawShort
+          : previousShort.isNotEmpty
+          ? previousShort
+          : '?';
+      final full = mappedFull.isNotEmpty
+          ? mappedFull
+          : rawFull.isNotEmpty
+          ? rawFull
+          : previousFull.isNotEmpty
+          ? previousFull
+          : short;
+      lesson['_teacherShort'] = short;
+      lesson['_teacherFull'] = full;
+      lesson['_teacher'] = showFullTeacherNamesNotifier.value ? full : short;
     }
     final suList = (lesson['su'] as List?) ?? [];
     if (suList.isNotEmpty) {
@@ -1928,17 +1975,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         lesson['_subjectLong'] = long;
       }
     }
-    final rawRo = lesson['ro'];
-    final roList = rawRo is List
-        ? rawRo
-        : rawRo is Map
-        ? [rawRo]
-        : <dynamic>[];
+    if (hasOnlyRemovedTimetableElements(lesson['ro'])) {
+      // The room was taken out without a replacement.
+      lesson['_room'] = '';
+    }
+    final roList = currentTimetableElements(lesson['ro']);
     if (roList.isNotEmpty) {
       final names = roList
           .map((ro) {
-            if (ro is! Map) return '?';
-            final rId = ro['id'] as int?;
+            final rId = asIntOrNull(ro['id']);
             final rawName = ro['name']?.toString().trim() ?? '';
             final mapped = rId != null && usePageMaps
                 ? _roomMap[rId]?.trim()
@@ -3116,13 +3161,19 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     final sameSubjectLong =
         _norm(a['_subjectLong']) == _norm(b['_subjectLong']);
     final sameTeacher = _norm(a['_teacher']) == _norm(b['_teacher']);
-    final sameRoom = _norm(a['_room']) == _norm(b['_room']);
+    final sameRoom =
+        _norm(a['_room']) == _norm(b['_room']) &&
+        _norm(a[lessonOriginalRoomField]) == _norm(b[lessonOriginalRoomField]);
+    final sameTeacherChange =
+        _norm(a[lessonOriginalTeacherField]) ==
+        _norm(b[lessonOriginalTeacherField]);
     final sameCode = _norm(a['code']) == _norm(b['code']);
     final sameDate = _norm(a['date']) == _norm(b['date']);
 
     if (!(sameSubjectShort &&
         sameSubjectLong &&
         sameTeacher &&
+        sameTeacherChange &&
         sameRoom &&
         sameCode &&
         sameDate)) {
@@ -3274,6 +3325,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     bool hasHomework = false,
     bool hasExam = false,
     String originalTeacher = '',
+    String originalRoom = '',
     double? borderRadius,
     EdgeInsets? padding,
     double accentWidth = 3.5,
@@ -3287,6 +3339,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     VoidCallback? onLongPress,
   }) {
     return TimetableLessonCard(
+      originalRoom: originalRoom,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
       isDark: isDark,
@@ -3835,16 +3888,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       );
                                   final hasExam = _isExamLesson(l);
 
-                                  final originalTeacher =
-                                      _originalTeachers[_lessonIdentityOf(l)] ??
-                                      '';
+                                  final originalTeacher = _originalTeacherOf(l);
+                                  final originalRoom = lessonOriginalRoom(l);
                                   final lessonTile = GestureDetector(
-                                    onTap: () => _showLessonDetail(
-                                      context,
-                                      l,
-                                      originalTeacher: originalTeacher,
-                                      matchExams: _viewingClassId == null,
-                                    ),
+                                    onTap: () => _onLessonTap(context, l),
                                     onLongPress: () =>
                                         _editLessonTemporarily(l),
                                     child: _buildTimetableLessonCard(
@@ -3870,14 +3917,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       hasHomework: hasHomework,
                                       hasExam: hasExam,
                                       originalTeacher: originalTeacher,
+                                      originalRoom: originalRoom,
                                       availableWidth: cardWidth,
                                       availableHeight: height,
-                                      onTap: () => _showLessonDetail(
-                                        context,
-                                        l,
-                                        originalTeacher: originalTeacher,
-                                        matchExams: _viewingClassId == null,
-                                      ),
+                                      onTap: () => _onLessonTap(context, l),
                                       onLongPress: () =>
                                           _editLessonTemporarily(l),
                                       padding: const EdgeInsets.fromLTRB(
@@ -4389,10 +4432,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   _isExamLesson(l);
 
                                               final originalTeacher =
-                                                  _originalTeachers[_lessonIdentityOf(
-                                                    l,
-                                                  )] ??
-                                                  '';
+                                                  _originalTeacherOf(l);
+                                              final originalRoom =
+                                                  lessonOriginalRoom(l);
                                               final lessonTile = GestureDetector(
                                                 onTap: () =>
                                                     _onLessonTap(context, l),
@@ -4429,6 +4471,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   hasExam: hasExam,
                                                   originalTeacher:
                                                       originalTeacher,
+                                                  originalRoom: originalRoom,
                                                   onTap: () =>
                                                       _onLessonTap(context, l),
                                                   onLongPress: () =>
@@ -4866,7 +4909,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             final teacherFromTopLevel = _extractTeacherNamesFromTopLevel(
               lessonMap,
             );
-            final teacherResolved = teacherFromTe.isNotEmpty
+            // A lesson whose teachers were all removed has no teacher left;
+            // the top-level fields would name the removed one.
+            final teachersRemoved = hasOnlyRemovedTimetableElements(
+              lesson['te'],
+            );
+            final teacherResolved = teacherFromTe.isNotEmpty || teachersRemoved
                 ? teacherFromTe
                 : teacherFromTopLevel;
 
@@ -4901,29 +4949,23 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             // WebUntis returns `ro` as either a list, a single map or just an
             // ID depending on the timetable endpoint. Normalize every form so
             // a week fetched after the carousel snap cannot lose room #2.
-            final rawRooms = lesson['ro'];
-            final roomEntries = rawRooms is Iterable
-                ? rawRooms
-                : rawRooms == null
-                ? const <dynamic>[]
-                : <dynamic>[rawRooms];
+            // Removed rooms are struck through instead.
+            final roomEntries = currentTimetableElements(lesson['ro']);
             final roomNames = roomEntries
                 .map((rawRoom) {
-                  if (rawRoom is Map) {
-                    final id = int.tryParse(rawRoom['id']?.toString() ?? '');
-                    return (rawRoom['name']?.toString() ??
-                            (usePageMaps ? _roomMap[id] : null) ??
-                            '')
-                        .trim();
-                  }
-                  final id = int.tryParse(rawRoom.toString());
-                  return (usePageMaps ? _roomMap[id] : null) ?? '';
+                  final id = asIntOrNull(rawRoom['id']);
+                  return (rawRoom['name']?.toString() ??
+                          (usePageMaps ? _roomMap[id] : null) ??
+                          '')
+                      .trim();
                 })
                 .where((name) => name.isNotEmpty)
                 .toSet()
                 .toList(growable: false);
             resolvedLesson['_room'] = roomNames.isNotEmpty
                 ? roomNames.join(', ')
+                : hasOnlyRemovedTimetableElements(lesson['ro'])
+                ? ''
                 : ((usePageMaps ? _roomMap[roId] : null) ?? '');
             resolvedLesson['_classNames'] =
                 (lesson['kl'] as List?)
@@ -4937,6 +4979,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             resolvedLesson['_lessonInfo'] =
                 (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
             resolvedLesson['_teacherMissing'] = _hasMissingTeacher(lesson);
+            _writeElementChanges(resolvedLesson);
 
             tempWeek[dayIndex]!.add(resolvedLesson);
           }
@@ -4951,9 +4994,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         });
       });
 
+      // Lessons whose teacher or room was removed have none to look up.
       final missingTeacherLessons = tempWeek.values
           .expand((day) => day)
           .where((l) => ((l['_teacher'] ?? '').toString().trim().isEmpty))
+          .where((l) => !hasOnlyRemovedTimetableElements(l['te']))
           .toList();
       final missingSubjectLessons = tempWeek.values
           .expand((day) => day)
@@ -4968,18 +5013,26 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             final r = (l['_room'] ?? '').toString().trim();
             return r.isEmpty || r == '?';
           })
+          .where((l) => !hasOnlyRemovedTimetableElements(l['ro']))
+          .toList();
+      final unnamedOriginalLessons = tempWeek.values
+          .expand((day) => day)
+          .whereType<Map>()
+          .where(_hasUnnamedOriginalElements)
           .toList();
 
       if (!isMerged &&
           (missingTeacherLessons.isNotEmpty ||
               missingSubjectLessons.isNotEmpty ||
-              missingRoomLessons.isNotEmpty)) {
+              missingRoomLessons.isNotEmpty ||
+              unnamedOriginalLessons.isNotEmpty)) {
         // Resolve the data snapshot before it becomes visible.
         await _resolveMissingLessonDetails(
           tempWeek: tempWeek,
           missingTeacherLessons: missingTeacherLessons,
           missingSubjectLessons: missingSubjectLessons,
           missingRoomLessons: missingRoomLessons,
+          unnamedOriginalLessons: unnamedOriginalLessons,
           requestGeneration: requestGeneration,
           requestedMonday: requestedMonday,
           requestAccountId: requestAccountId,
@@ -5190,6 +5243,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     required List<dynamic> missingTeacherLessons,
     required List<dynamic> missingSubjectLessons,
     required List<dynamic> missingRoomLessons,
+    List<Map<dynamic, dynamic>> unnamedOriginalLessons = const [],
     required int requestGeneration,
     required DateTime requestedMonday,
     required String requestAccountId,
@@ -5282,6 +5336,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             if (pe is! Map) continue;
             final t = pe['type'] as int?;
             final id = pe['id'] as int?;
+            // An absent teacher no longer gives the lesson.
+            if (t == 2 && pe['state']?.toString().toUpperCase() == 'ABSENT') {
+              continue;
+            }
             if (t == 3 && id != null) subjectId ??= id;
             if (t == 4 && id != null) roomId ??= id;
             if (t == 2 && id != null) {
@@ -5389,6 +5447,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     if (!isCurrent()) return;
 
     var updatedAny = false;
+
+    // The public elements may name teachers and rooms that were replaced.
+    for (final l in unnamedOriginalLessons) {
+      _writeElementChanges(l);
+      if (!_hasUnnamedOriginalElements(l)) updatedAny = true;
+    }
 
     // Apply resolved teachers
     for (final l in missingTeacherLessons) {
@@ -6453,7 +6517,11 @@ class TimetableLessonCard extends StatelessWidget {
   final bool isTeacherMissing;
   final bool hasHomework;
   final bool hasExam;
+  /// Teacher WebUntis replaced or removed; struck through next to [teacher].
   final String originalTeacher;
+
+  /// Room WebUntis replaced or removed; struck through next to [room].
+  final String originalRoom;
   final double? borderRadius;
   final EdgeInsets? padding;
   final double accentWidth;
@@ -6482,6 +6550,7 @@ class TimetableLessonCard extends StatelessWidget {
     this.hasHomework = false,
     this.hasExam = false,
     this.originalTeacher = '',
+    this.originalRoom = '',
     this.borderRadius,
     this.padding,
     this.accentWidth = 3.5,
@@ -6516,6 +6585,8 @@ class TimetableLessonCard extends StatelessWidget {
         hasExam: hasExam,
         examLabel: appL10nFor(appLocaleNotifier.value).detailExam,
         isTeacherMissing: isTeacherMissing,
+        originalTeacher: originalTeacher,
+        originalRoom: originalRoom,
         shapeVariant: variant,
         tone: tone,
         fgColor: fgColor,
@@ -6557,6 +6628,8 @@ class TimetableLessonCard extends StatelessWidget {
     final showRoom = lessonShowRoomNotifier.value;
     final isSubstituted =
         showTeacher && originalTeacher.isNotEmpty && originalTeacher != teacher;
+    final isRoomChanged =
+        showRoom && originalRoom.isNotEmpty && originalRoom != room;
     final compact = lessonCompactModeNotifier.value;
 
     final heightCompact = availableHeight != null && availableHeight! < 58;
@@ -6681,6 +6754,7 @@ class TimetableLessonCard extends StatelessWidget {
                   showTeacher: showTeacher,
                   showRoom: showRoom,
                   isSubstituted: isSubstituted,
+                  isRoomChanged: isRoomChanged,
                 )
               : _buildClassicContent(
                   context: context,
@@ -6698,6 +6772,7 @@ class TimetableLessonCard extends StatelessWidget {
                   showTeacher: showTeacher,
                   showRoom: showRoom,
                   isSubstituted: isSubstituted,
+                  isRoomChanged: isRoomChanged,
                 ),
         ),
         // Exams get an amber outline and, where it fits, a label, so they
@@ -6757,7 +6832,11 @@ class TimetableLessonCard extends StatelessWidget {
     required bool showTeacher,
     required bool showRoom,
     required bool isSubstituted,
+    required bool isRoomChanged,
   }) {
+    final showRoomPart = showRoom && (room.isNotEmpty || isRoomChanged);
+    final showTeacherPart =
+        showTeacher && (teacher.isNotEmpty || isSubstituted);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -6830,33 +6909,27 @@ class TimetableLessonCard extends StatelessWidget {
             ],
           ],
         ),
-        if (!heightMinimal &&
-            ((showRoom && room.isNotEmpty) ||
-                (showTeacher && teacher.isNotEmpty))) ...[
+        if (!heightMinimal && (showRoomPart || showTeacherPart)) ...[
           const SizedBox(height: 2),
           Row(
             key: const ValueKey('lesson-clean-meta-row'),
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (showRoom && room.isNotEmpty) ...[
+              if (showRoomPart) ...[
                 Flexible(
-                  child: Text(
-                    room,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: untisThemeTextStyle(
-                      context,
-                      fontSize: effectiveRoomFontSize,
-                      fontWeight: FontWeight.w700,
-                      color: effectiveSecondaryTextColor,
-                    ),
+                  child: _changedValueText(
+                    context,
+                    key: const ValueKey('lesson-room-text'),
+                    current: room,
+                    original: isRoomChanged ? originalRoom : '',
+                    fontSize: effectiveRoomFontSize,
+                    fontWeight: FontWeight.w700,
+                    color: effectiveSecondaryTextColor,
+                    changedColor: effectiveTextColor,
                   ),
                 ),
               ],
-              if (showRoom &&
-                  room.isNotEmpty &&
-                  showTeacher &&
-                  teacher.isNotEmpty) ...[
+              if (showRoomPart && showTeacherPart) ...[
                 Text(
                   ' • ',
                   style: untisThemeTextStyle(
@@ -6867,43 +6940,21 @@ class TimetableLessonCard extends StatelessWidget {
                   ),
                 ),
               ],
-              if (showTeacher && teacher.isNotEmpty) ...[
+              if (showTeacherPart) ...[
                 Flexible(
-                  child: Text(
-                    teacher,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: untisThemeTextStyle(
-                      context,
-                      fontSize: effectiveTeacherFontSize,
-                      fontWeight: isSubstituted
-                          ? FontWeight.w800
-                          : FontWeight.w600,
-                      color: isSubstituted
-                          ? effectiveTextColor
-                          : effectiveSecondaryTextColor,
-                    ),
+                  child: _changedValueText(
+                    context,
+                    key: const ValueKey('lesson-teacher-text'),
+                    current: teacher,
+                    original: isSubstituted ? originalTeacher : '',
+                    fontSize: effectiveTeacherFontSize,
+                    fontWeight: FontWeight.w600,
+                    color: effectiveSecondaryTextColor,
+                    changedColor: effectiveTextColor,
                   ),
                 ),
               ],
             ],
-          ),
-        ],
-        if (isSubstituted &&
-            (availableHeight == null || availableHeight! >= 54)) ...[
-          Text(
-            originalTeacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveTeacherFontSize * 0.88,
-              fontWeight: FontWeight.w500,
-              color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
-              decoration: TextDecoration.lineThrough,
-              decorationColor: fgColor.withValues(alpha: 0.55),
-              decorationThickness: 1.4,
-            ),
           ),
         ],
       ],
@@ -6926,6 +6977,7 @@ class TimetableLessonCard extends StatelessWidget {
     required bool showTeacher,
     required bool showRoom,
     required bool isSubstituted,
+    required bool isRoomChanged,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -7012,53 +7064,83 @@ class TimetableLessonCard extends StatelessWidget {
         ),
         if (!heightMinimal &&
             showTeacher &&
-            teacher.isNotEmpty &&
+            (teacher.isNotEmpty || isSubstituted) &&
             (availableHeight == null || availableHeight! >= 42))
-          Text(
-            teacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveTeacherFontSize,
-              fontWeight: isSubstituted ? FontWeight.w800 : FontWeight.w600,
-              color: isSubstituted
-                  ? effectiveTextColor
-                  : effectiveSecondaryTextColor,
-            ),
-          ),
-        if (isSubstituted &&
-            (availableHeight == null || availableHeight! >= 54))
-          Text(
-            originalTeacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveTeacherFontSize * 0.9,
-              fontWeight: FontWeight.w500,
-              color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
-              decoration: TextDecoration.lineThrough,
-              decorationColor: fgColor.withValues(alpha: 0.55),
-              decorationThickness: 1.4,
-            ),
+          _changedValueText(
+            context,
+            key: const ValueKey('lesson-teacher-text'),
+            current: teacher,
+            original: isSubstituted ? originalTeacher : '',
+            fontSize: effectiveTeacherFontSize,
+            fontWeight: FontWeight.w600,
+            color: effectiveSecondaryTextColor,
+            changedColor: effectiveTextColor,
           ),
         if (!heightCompact &&
             showRoom &&
-            room.isNotEmpty &&
+            (room.isNotEmpty || isRoomChanged) &&
             (availableHeight == null || availableHeight! >= 58))
-          Text(
-            room,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveRoomFontSize,
-              fontWeight: FontWeight.w600,
-              color: effectiveSecondaryTextColor,
-            ),
+          _changedValueText(
+            context,
+            key: const ValueKey('lesson-room-text'),
+            current: room,
+            original: isRoomChanged ? originalRoom : '',
+            fontSize: effectiveRoomFontSize,
+            fontWeight: FontWeight.w600,
+            color: effectiveSecondaryTextColor,
+            changedColor: effectiveTextColor,
           ),
       ],
+    );
+  }
+
+  /// [current] followed by the struck-through [original] it replaced, like
+  /// the Untis app shows teacher and room changes. Without [current] the
+  /// element was removed and only the struck-through original remains.
+  Widget _changedValueText(
+    BuildContext context, {
+    Key? key,
+    required String current,
+    required String original,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required Color color,
+    required Color changedColor,
+  }) {
+    final changed = original.isNotEmpty;
+    return Text.rich(
+      TextSpan(
+        children: [
+          if (current.isNotEmpty)
+            TextSpan(
+              text: current,
+              style: untisThemeTextStyle(
+                context,
+                fontSize: fontSize,
+                fontWeight: changed ? FontWeight.w800 : fontWeight,
+                color: changed ? changedColor : color,
+              ),
+            ),
+          if (changed) ...[
+            if (current.isNotEmpty) const TextSpan(text: ' '),
+            TextSpan(
+              text: original,
+              style: untisThemeTextStyle(
+                context,
+                fontSize: fontSize * 0.9,
+                fontWeight: FontWeight.w500,
+                color: color.withValues(alpha: 0.6),
+                decoration: TextDecoration.lineThrough,
+                decorationColor: fgColor.withValues(alpha: 0.7),
+                decorationThickness: 1.6,
+              ),
+            ),
+          ],
+        ],
+      ),
+      key: key,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }
