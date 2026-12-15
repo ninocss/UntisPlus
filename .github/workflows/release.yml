@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_tag:
-        description: "Release-Tag, z. B. v5.8.0 (wird auf dem ausgewählten Branch erstellt)"
+        description: "Release-Tag"
         required: true
         type: string
       release_type:
@@ -286,7 +286,7 @@ jobs:
       contents: write
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
-      GEMINI_MODEL: gemini-4-hydrogen
+      GEMINI_MODEL: gemini-3.6-flash
       IS_PRERELEASE: ${{ inputs.release_type == 'prerelease' || contains(inputs.release_tag || github.ref_name, '-') }}
       IS_DRAFT: ${{ inputs.draft || false }}
     steps:
@@ -317,7 +317,7 @@ jobs:
           path: release-assets
           merge-multiple: true
 
-      - name: Generate release notes with Gemini Hydrogen
+      - name: Generate release notes
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         shell: bash
@@ -353,7 +353,7 @@ jobs:
           if not commits:
               commits = "- No commit titles were found."
           prompt = (
-              "Erstelle auf Deutsch prägnante GitHub-Release-Notes für Untis+ "
+              "Erstelle auf Englisch prägnante GitHub-Release-Notes für Untis+ "
               f"Version {tag}. Fasse die Änderungen für Anwender verständlich in "
               "Markdown zusammen. Gruppiere nach Funktionen, Verbesserungen und "
               "Fehlerbehebungen, sofern passend. Erfinde keine Änderungen und "
