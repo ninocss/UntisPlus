@@ -53,5 +53,43 @@ void main() {
     expect(find.text(l.gradesAverage), findsOneWidget);
     expect(find.text('2.00'), findsWidgets);
     expect(find.text('Mathe'), findsOneWidget);
+    expect(find.byType(ExpressiveSubjectCard), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('expressive-subject-badge-Mathe')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Grades tab centers empty state vertically', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    await SettingsStore.initialize(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    customGradesNotifier.value = [];
+
+    final l = appL10nFor('de');
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: ExamsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(l.navGrades));
+    await tester.pumpAndSettle();
+
+    final iconFinder = find.descendant(
+      of: find.byType(GradesTrackerPage),
+      matching: find.byIcon(Icons.auto_graph_outlined),
+    );
+    expect(iconFinder, findsOneWidget);
+    final iconCenterY = tester.getCenter(iconFinder).dy;
+    expect(iconCenterY, greaterThan(260));
+    expect(iconCenterY, lessThan(520));
   });
 }

@@ -29,75 +29,94 @@ class _AiChatHistoryPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l = appL10nFor(appLocaleNotifier.value);
+    final tokens = untisThemeTokensOf(context);
+    final isDefault = tokens.id == AppThemeId.defaultTheme;
+    final isExpressive = _usesExpressiveComponents(context);
+    const drawerRadius = BorderRadius.horizontal(right: Radius.circular(28));
+
+    Widget footerAction({
+      required IconData icon,
+      required String label,
+      required VoidCallback onTap,
+      Color? color,
+    }) {
+      final fg = color ?? cs.onSurface;
+      final iconFg = color ?? cs.onSurfaceVariant;
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 1),
+        child: ListTile(
+          shape: const StadiumBorder(),
+          leading: Icon(icon, color: iconFg, size: 22),
+          title: Text(
+            label,
+            style: untisThemeTextStyle(
+              context,
+              fontSize: 14.5,
+              fontWeight: FontWeight.w600,
+              color: fg,
+            ),
+          ),
+          onTap: onTap,
+        ),
+      );
+    }
 
     return Drawer(
       elevation: 0,
       backgroundColor: Colors.transparent,
+      shape: const RoundedRectangleBorder(borderRadius: drawerRadius),
       child: ThemedSurface(
         blur: true,
         respectSurfaceBlurPreference: false,
-        borderRadius: BorderRadius.zero,
-        color: cs.surface.withValues(alpha: 0.9),
+        respectSurfaceCornerPreference: false,
+        borderRadius: drawerRadius,
+        border: isExpressive
+            ? Border.all(color: Colors.transparent, width: 0)
+            : null,
+        color: isDefault
+            ? cs.surfaceContainerLow.withValues(alpha: 0.96)
+            : cs.surface.withValues(alpha: 0.9),
         child: SafeArea(
           child: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(18, 18, 10, 12),
+                padding: const EdgeInsets.fromLTRB(22, 20, 12, 14),
                 child: Row(
                   children: [
-                    Container(
-                      width: 46,
-                      height: 46,
-                      decoration: BoxDecoration(
-                        color: cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(_aiRadius(16)),
-                      ),
-                      child: Icon(
-                        Icons.auto_awesome_rounded,
-                        color: cs.onPrimaryContainer,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.aiTitle,
-                            style: untisThemeTextStyle(
-                              context,
-                              display: true,
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                          Text(
-                            l.aiAskAnything,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: untisThemeTextStyle(
-                              context,
-                              fontSize: 12.5,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
+                      child: Text(
+                        l.aiTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: untisThemeTextStyle(
+                          context,
+                          display: true,
+                          fontSize: 24,
+                          fontWeight: FontWeight.w800,
+                          color: cs.onSurface,
+                        ),
                       ),
                     ),
                     IconButton(
                       tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close_rounded),
+                      icon: Icon(Icons.close_rounded, color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
+              Divider(
+                height: 1,
+                indent: 18,
+                endIndent: 18,
+                color: cs.outlineVariant.withValues(alpha: 0.45),
+              ),
+              const SizedBox(height: 14),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 14),
                 child: SizedBox(
                   width: double.infinity,
-                  height: 50,
+                  height: 48,
                   child: FilledButton.tonalIcon(
                     onPressed: onNewChat,
                     icon: const Icon(Icons.add_comment_rounded),
@@ -105,43 +124,46 @@ class _AiChatHistoryPanel extends StatelessWidget {
                       l.aiNewChat,
                       style: untisThemeTextStyle(
                         context,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     style: FilledButton.styleFrom(
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(_aiRadius(20)),
-                      ),
+                      backgroundColor: isDefault
+                          ? untisCardSurfaceColor(cs)
+                          : null,
+                      foregroundColor: isDefault ? cs.primary : null,
+                      shape: isDefault
+                          ? const StadiumBorder()
+                          : RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(_aiRadius(20)),
+                            ),
                     ),
                   ),
                 ),
               ),
-              const SizedBox(height: 12),
-              Divider(
-                height: 1,
-                indent: 14,
-                endIndent: 14,
-                color: cs.outlineVariant.withValues(alpha: 0.42),
-              ),
+              const SizedBox(height: 10),
               Expanded(
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(12, 14, 12, 10),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 10),
                   children: [
                     Padding(
-                      padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                      padding: const EdgeInsets.fromLTRB(10, 4, 10, 8),
                       child: Text(
                         l.aiTabChat,
                         style: untisThemeTextStyle(
                           context,
                           fontSize: 12,
-                          fontWeight: FontWeight.w800,
+                          fontWeight: FontWeight.w700,
                           color: cs.onSurfaceVariant,
                         ),
                       ),
                     ),
                     if (sessions.isEmpty)
                       Padding(
-                        padding: const EdgeInsets.all(10),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
                         child: Text(
                           l.aiAskAnything,
                           style: untisThemeTextStyle(
@@ -165,34 +187,35 @@ class _AiChatHistoryPanel extends StatelessWidget {
               ),
               Divider(
                 height: 1,
-                color: cs.outlineVariant.withValues(alpha: 0.42),
+                indent: 18,
+                endIndent: 18,
+                color: cs.outlineVariant.withValues(alpha: 0.36),
               ),
+              const SizedBox(height: 6),
               if (showResultActions) ...[
-                ListTile(
-                  leading: const Icon(Icons.refresh_rounded),
-                  title: Text(l.aiSearchAgain),
+                footerAction(
+                  icon: Icons.refresh_rounded,
+                  label: l.aiSearchAgain,
                   onTap: onSearchAgain,
                 ),
-                ListTile(
-                  leading: Icon(Icons.delete_sweep_outlined, color: cs.error),
-                  title: Text(
-                    l.aiClearResult,
-                    style: TextStyle(color: cs.error),
-                  ),
+                footerAction(
+                  icon: Icons.delete_sweep_outlined,
+                  label: l.aiClearResult,
+                  color: cs.error,
                   onTap: onClear,
                 ),
               ],
-              ListTile(
-                leading: const Icon(Icons.edit_note_rounded),
-                title: Text(l.settingsAiPrompt),
+              footerAction(
+                icon: Icons.edit_note_rounded,
+                label: l.settingsAiPrompt,
                 onTap: onOpenPromptSettings,
               ),
-              ListTile(
-                leading: const Icon(Icons.settings_outlined),
-                title: Text(l.aiSettingsMenu),
+              footerAction(
+                icon: Icons.settings_outlined,
+                label: l.aiSettingsMenu,
                 onTap: onOpenAiSettings,
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
             ],
           ),
         ),
@@ -221,38 +244,36 @@ class _AiHistoryItem extends StatelessWidget {
       context,
       normal: const Duration(milliseconds: 260),
     );
+    const pillRadius = BorderRadius.all(Radius.circular(999));
+
     return Padding(
-      padding: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.only(bottom: 4),
       child: AnimatedContainer(
         duration: duration,
         curve: _aiMotionCurve(context),
         decoration: BoxDecoration(
-          color: selected
-              ? cs.primaryContainer.withValues(alpha: 0.82)
-              : cs.surfaceContainerHigh.withValues(alpha: 0.38),
-          borderRadius: BorderRadius.circular(_aiRadius(18)),
-          border: Border.all(
-            color: (selected ? cs.primary : cs.outlineVariant)
-                .withValues(alpha: selected ? 0.26 : 0.14),
-          ),
+          color: selected ? cs.primaryContainer : Colors.transparent,
+          borderRadius: pillRadius,
         ),
         child: Material(
           color: Colors.transparent,
           child: InkWell(
             onTap: onTap,
-            borderRadius: BorderRadius.circular(_aiRadius(18)),
+            borderRadius: pillRadius,
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 7, 4, 7),
+              padding: const EdgeInsets.fromLTRB(16, 6, 4, 6),
               child: Row(
                 children: [
                   Icon(
                     selected
                         ? Icons.chat_bubble_rounded
                         : Icons.chat_bubble_outline_rounded,
-                    size: 18,
-                    color: selected ? cs.primary : cs.onSurfaceVariant,
+                    size: 19,
+                    color: selected
+                        ? cs.onPrimaryContainer
+                        : cs.onSurfaceVariant,
                   ),
-                  const SizedBox(width: 10),
+                  const SizedBox(width: 12),
                   Expanded(
                     child: Text(
                       session.title,
@@ -260,11 +281,9 @@ class _AiHistoryItem extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: untisThemeTextStyle(
                         context,
-                        fontSize: 14,
-                        fontWeight: selected ? FontWeight.w800 : FontWeight.w600,
-                        color: selected
-                            ? cs.onPrimaryContainer
-                            : cs.onSurface,
+                        fontSize: 14.5,
+                        fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                        color: selected ? cs.onPrimaryContainer : cs.onSurface,
                       ),
                     ),
                   ),
@@ -279,7 +298,9 @@ class _AiHistoryItem extends StatelessWidget {
                     icon: Icon(
                       Icons.delete_outline_rounded,
                       size: 18,
-                      color: cs.onSurfaceVariant,
+                      color: selected
+                          ? cs.onPrimaryContainer.withValues(alpha: 0.78)
+                          : cs.onSurfaceVariant,
                     ),
                   ),
                 ],

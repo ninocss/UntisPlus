@@ -31,12 +31,21 @@ void _showLessonDetail(
                   lesson['_subjectShort'] != '?')
               ? lesson['_subjectShort'].toString().trim()
               : '---');
-  final subject = _displaySubject(
-    (lesson['_subjectShort']?.toString().trim().isNotEmpty == true &&
-            lesson['_subjectShort'] != '?')
-        ? lesson['_subjectShort']
+  final subjectKey = lesson['_subjectShort']?.toString() ?? '';
+  final customPresentation = _subjectPresentation(
+    subjectKey.trim().isNotEmpty && subjectKey.trim() != '?'
+        ? subjectKey
         : originalSubject,
   );
+  final rawSubjectShort = lesson['_subjectShort']?.toString().trim() ?? '';
+  final plainSubjectShort = rawSubjectShort == '?' ? '' : rawSubjectShort;
+  final hasCustomName =
+      customPresentation != null && customPresentation.name.trim().isNotEmpty;
+  final subject = hasCustomName
+      ? customPresentation.name.trim()
+      : (originalSubject != '---'
+            ? originalSubject
+            : _displaySubject(plainSubjectShort));
   final rawRoom = lesson['_room']?.toString().trim() ?? '';
   final room = (rawRoom.isNotEmpty && rawRoom != '?') ? rawRoom : '---';
   final roomChanged = originalRoom.isNotEmpty && originalRoom != rawRoom;
@@ -74,19 +83,17 @@ void _showLessonDetail(
   final teacher = lessonTeacher.isNotEmpty || examTeachers is! List
       ? lessonTeacher
       : examTeachers.map((name) => '$name'.trim()).where((name) => name.isNotEmpty).join(', ');
-  final rawSubjectShort = lesson['_subjectShort']?.toString() ?? '';
   final subjectShort =
       hidesPlaceholder &&
-          (isTimetableExamPlaceholderSubject(rawSubjectShort) ||
-              rawSubjectShort == title)
+          (isTimetableExamPlaceholderSubject(plainSubjectShort) ||
+              plainSubjectShort == title)
       ? ''
-      : rawSubjectShort;
+      : plainSubjectShort;
   final info = (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
   final lessonNr = lesson['lsnumber']?.toString() ?? '';
   final studentNotes = (lesson['lsText'] ?? lesson['lstext'] ?? '')
       .toString()
       .trim();
-  final subjectKey = lesson['_subjectShort']?.toString() ?? '';
   final eventName = lesson['_eventName']?.toString() ?? '';
   final classNames = lesson['_classNames']?.toString() ?? '';
   final activityType = lesson['_activityType']?.toString() ?? '';
@@ -132,7 +139,7 @@ void _showLessonDetail(
     context: context,
     isScrollControlled: true,
     useSafeArea: false,
-    builder: (_) => _LessonDetailSheet(
+    builder: (_) => LessonDetailSheet(
       subject: title,
       subjectShort: subjectShort,
       room: room,
@@ -188,7 +195,7 @@ void _showLessonDetail(
   );
 }
 
-class _LessonDetailSheet extends StatelessWidget {
+class LessonDetailSheet extends StatelessWidget {
   final String subject, subjectShort, room, teacher, time, info, lessonNr;
   /// Teacher and room WebUntis replaced or removed, shown struck through.
   final String originalTeacher, originalRoom;
@@ -200,7 +207,8 @@ class _LessonDetailSheet extends StatelessWidget {
   final VoidCallback? onHideSubject;
   final VoidCallback? onExcludeFromMerged;
 
-  const _LessonDetailSheet({
+  const LessonDetailSheet({
+    super.key,
     required this.subject,
     required this.subjectShort,
     required this.room,
@@ -377,308 +385,320 @@ class _LessonDetailSheet extends StatelessWidget {
     final changedInk = isDark
         ? changedColor
         : Color.lerp(changedColor, Colors.black, 0.4)!;
-    return Padding(
-      padding: EdgeInsets.fromLTRB(
-        24,
-        16,
-        24,
-        MediaQuery.of(context).viewInsets.bottom + 32,
+    return ConstrainedBox(
+      constraints: BoxConstraints(
+        maxHeight: MediaQuery.sizeOf(context).height * 0.88,
       ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (isCancelled)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cancelledColor.withValues(alpha: 0.15),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.cancel_outlined,
-                        size: 16,
-                        color: cancelledColor,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        l.detailCancelled,
-                        style: GoogleFonts.outfit(
-                          color: cancelledColor,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else if (isExam)
-                Flexible(
-                  child: Container(
-                    key: const ValueKey('lesson-detail-exam-chip'),
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          24,
+          16,
+          24,
+          MediaQuery.of(context).viewInsets.bottom + 32,
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                if (isCancelled)
+                  Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: examColor.withValues(alpha: 0.16),
+                      color: cancelledColor.withValues(alpha: 0.15),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Icon(
-                          Icons.assignment_turned_in_rounded,
+                          Icons.cancel_outlined,
                           size: 16,
-                          color: examColor,
+                          color: cancelledColor,
                         ),
                         const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            examType.isNotEmpty ? examType : l.detailExam,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: GoogleFonts.outfit(
-                              color: examColor,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 13,
+                        Text(
+                          l.detailCancelled,
+                          style: GoogleFonts.outfit(
+                            color: cancelledColor,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else if (isExam)
+                  Flexible(
+                    child: Container(
+                      key: const ValueKey('lesson-detail-exam-chip'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: examColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.assignment_turned_in_rounded,
+                            size: 16,
+                            color: examColor,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              examType.isNotEmpty ? examType : l.detailExam,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: GoogleFonts.outfit(
+                                color: examColor,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
                             ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (isSubstitution)
+                  Container(
+                    key: const ValueKey('lesson-detail-changed-chip'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: changedColor.withValues(alpha: 0.18),
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.swap_horiz_rounded,
+                          size: 16,
+                          color: changedInk,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          l.timetableSubstitution,
+                          style: GoogleFonts.outfit(
+                            color: changedInk,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ),
+                  )
+                else
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: cs.tertiaryContainer,
+                      borderRadius: BorderRadius.circular(20),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.check_circle_outline,
+                          size: 16,
+                          color: cs.tertiary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          l.detailRegular,
+                          style: GoogleFonts.outfit(
+                            color: cs.tertiary,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 13,
                           ),
                         ),
                       ],
                     ),
                   ),
-                )
-              else if (isSubstitution)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  key: const ValueKey('lesson-detail-changed-chip'),
-                  decoration: BoxDecoration(
-                    color: changedColor.withValues(alpha: 0.18),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 16,
-                        color: changedInk,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        l.timetableSubstitution,
-                        style: GoogleFonts.outfit(
-                          color: changedInk,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: cs.tertiaryContainer,
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.check_circle_outline,
-                        size: 16,
-                        color: cs.tertiary,
-                      ),
-                      const SizedBox(width: 6),
-                      Text(
-                        l.detailRegular,
-                        style: GoogleFonts.outfit(
-                          color: cs.tertiary,
-                          fontWeight: FontWeight.w800,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              const Spacer(),
-              if (onExcludeFromMerged != null) ...[
-                Tooltip(
-                  message: l.mergedLessonExclude,
-                  child: _topActionButton(
-                    context,
-                    Icons.link_off_rounded,
-                    cs.onSurface.withValues(alpha: 0.6),
-                    onTap: onExcludeFromMerged,
-                  ),
-                ),
-                const SizedBox(width: 8),
-              ],
-              _topActionButton(
-                context,
-                Icons.visibility_off_outlined,
-                cs.onSurface.withValues(alpha: 0.6),
-                onTap: onHideSubject,
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 16),
-
-          Row(
-            children: [
-              if (subjectIcon != null) ...[
-                Icon(subjectIcon, size: 29, color: cs.primary),
-                const SizedBox(width: 10),
-              ],
-              Expanded(
-                child: Text(
-                  subject,
-                  style: GoogleFonts.outfit(
-                    fontSize: 32,
-                    fontWeight: FontWeight.w900,
-                    letterSpacing: -1,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          if (subjectShort.isNotEmpty)
-            Text(
-              subjectShort,
-              style: GoogleFonts.outfit(
-                fontSize: 15,
-                fontWeight: FontWeight.w600,
-                color: cs.primary.withValues(alpha: 0.7),
-              ),
-            ),
-
-          const SizedBox(height: 24),
-          Divider(color: cs.outlineVariant.withValues(alpha: 0.5), height: 1),
-          const SizedBox(height: 16),
-
-          _row(context, Icons.access_time_rounded, l.detailTime, time),
-          if (isExam && examDetails.isNotEmpty)
-            _row(
-              context,
-              Icons.assignment_turned_in_rounded,
-              l.detailExam,
-              examDetails,
-              iconColor: examColor,
-            ),
-          _row(context, Icons.person_rounded, l.detailTeacher, teacher),
-          if (originalTeacher.isNotEmpty && originalTeacher != teacher)
-            _originalRow(
-              context,
-              key: const ValueKey('lesson-detail-original-teacher'),
-              // Without a current teacher, the struck name is the teacher.
-              label: teacher.isEmpty ? l.detailTeacher : l.detailOriginalTeacher,
-              icon: teacher.isEmpty
-                  ? Icons.person_off_rounded
-                  : Icons.swap_horiz_rounded,
-              value: originalTeacher,
-            ),
-          _row(context, Icons.room_rounded, l.detailRoom, room),
-          if (originalRoom.isNotEmpty)
-            _originalRow(
-              context,
-              key: const ValueKey('lesson-detail-original-room'),
-              label: room == '---' ? l.detailRoom : l.detailOriginalRoom,
-              icon: Icons.swap_horiz_rounded,
-              value: originalRoom,
-            ),
-          if (classNames.isNotEmpty)
-            _row(context, Icons.group_rounded, l.detailClass, classNames),
-          if (sourceLabel.isNotEmpty)
-            _row(context, Icons.merge_rounded, l.mergedLessonSource, sourceLabel),
-          if (activityType.isNotEmpty && activityType != 'Unterricht')
-            _row(context, Icons.category_rounded, 'Art', activityType),
-          if (lessonNr.isNotEmpty && lessonNr != '0')
-            _row(context, Icons.tag_rounded, l.detailLesson, lessonNr),
-          if (studentNotes.isNotEmpty)
-            InkWell(
-              onTap: () {
-                Navigator.of(context).push(
-                  _buildBouncyRoute(
-                    StudentNotesPage(
-                      notes: studentNotes,
-                      registerNotes: registerNotes,
+                const Spacer(),
+                if (onExcludeFromMerged != null) ...[
+                  Tooltip(
+                    message: l.mergedLessonExclude,
+                    child: _topActionButton(
+                      context,
+                      Icons.link_off_rounded,
+                      cs.onSurface.withValues(alpha: 0.6),
+                      onTap: onExcludeFromMerged,
                     ),
                   ),
-                );
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: _row(
-                context,
-                Icons.notes_rounded,
-                l.detailNotesForStudents,
-                studentNotes,
-              ),
-            ),
-          if (registerNotes.isNotEmpty)
-            InkWell(
-              onTap: () {
-                Navigator.of(context).push(
-                  _buildBouncyRoute(
-                    StudentNotesPage(
-                      notes: studentNotes,
-                      registerNotes: registerNotes,
-                    ),
-                  ),
-                );
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: _row(
-                context,
-                Icons.book_rounded,
-                l.detailLessonNotes,
-                registerNotes,
-                iconColor: cs.primary,
-              ),
-            ),
-          if (homework.isNotEmpty)
-            InkWell(
-              onTap: () {
-                Navigator.of(
+                  const SizedBox(width: 8),
+                ],
+                _topActionButton(
                   context,
-                ).push(_buildBouncyRoute(const HomeworkPage()));
-              },
-              borderRadius: BorderRadius.circular(16),
-              child: _row(
-                context,
-                Icons.assignment_rounded,
-                l.detailHomework,
-                homework,
-              ),
-            ),
-          if (info.isNotEmpty)
-            _row(
-              context,
-              Icons.info_outline_rounded,
-              l.detailInfo,
-              info,
-              iconColor: cs.tertiary,
+                  Icons.visibility_off_outlined,
+                  cs.onSurface.withValues(alpha: 0.6),
+                  onTap: onHideSubject,
+                ),
+              ],
             ),
 
-          const SizedBox(height: 48),
-        ],
+            const SizedBox(height: 16),
+
+            Row(
+              children: [
+                if (subjectIcon != null) ...[
+                  Icon(subjectIcon, size: 29, color: cs.primary),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Text(
+                    subject,
+                    style: GoogleFonts.outfit(
+                      fontSize: 32,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (subjectShort.isNotEmpty)
+              Text(
+                subjectShort,
+                style: GoogleFonts.outfit(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w600,
+                  color: cs.primary.withValues(alpha: 0.7),
+                ),
+              ),
+
+            const SizedBox(height: 24),
+            Divider(color: cs.outlineVariant.withValues(alpha: 0.5), height: 1),
+            const SizedBox(height: 16),
+
+            _row(context, Icons.access_time_rounded, l.detailTime, time),
+            if (isExam && examDetails.isNotEmpty)
+              _row(
+                context,
+                Icons.assignment_turned_in_rounded,
+                l.detailExam,
+                examDetails,
+                iconColor: examColor,
+              ),
+            _row(context, Icons.person_rounded, l.detailTeacher, teacher),
+            if (originalTeacher.isNotEmpty && originalTeacher != teacher)
+              _originalRow(
+                context,
+                key: const ValueKey('lesson-detail-original-teacher'),
+                // Without a current teacher, the struck name is the teacher.
+                label: teacher.isEmpty
+                    ? l.detailTeacher
+                    : l.detailOriginalTeacher,
+                icon: teacher.isEmpty
+                    ? Icons.person_off_rounded
+                    : Icons.swap_horiz_rounded,
+                value: originalTeacher,
+              ),
+            _row(context, Icons.room_rounded, l.detailRoom, room),
+            if (originalRoom.isNotEmpty)
+              _originalRow(
+                context,
+                key: const ValueKey('lesson-detail-original-room'),
+                label: room == '---' ? l.detailRoom : l.detailOriginalRoom,
+                icon: Icons.swap_horiz_rounded,
+                value: originalRoom,
+              ),
+            if (classNames.isNotEmpty)
+              _row(context, Icons.group_rounded, l.detailClass, classNames),
+            if (sourceLabel.isNotEmpty)
+              _row(
+                context,
+                Icons.merge_rounded,
+                l.mergedLessonSource,
+                sourceLabel,
+              ),
+            if (activityType.isNotEmpty && activityType != 'Unterricht')
+              _row(context, Icons.category_rounded, 'Art', activityType),
+            if (lessonNr.isNotEmpty && lessonNr != '0')
+              _row(context, Icons.tag_rounded, l.detailLesson, lessonNr),
+            if (studentNotes.isNotEmpty)
+              InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    _buildBouncyRoute(
+                      StudentNotesPage(
+                        notes: studentNotes,
+                        registerNotes: registerNotes,
+                      ),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: _row(
+                  context,
+                  Icons.notes_rounded,
+                  l.detailNotesForStudents,
+                  studentNotes,
+                ),
+              ),
+            if (registerNotes.isNotEmpty)
+              InkWell(
+                onTap: () {
+                  Navigator.of(context).push(
+                    _buildBouncyRoute(
+                      StudentNotesPage(
+                        notes: studentNotes,
+                        registerNotes: registerNotes,
+                      ),
+                    ),
+                  );
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: _row(
+                  context,
+                  Icons.book_rounded,
+                  l.detailLessonNotes,
+                  registerNotes,
+                  iconColor: cs.primary,
+                ),
+              ),
+            if (homework.isNotEmpty)
+              InkWell(
+                onTap: () {
+                  Navigator.of(
+                    context,
+                  ).push(_buildBouncyRoute(const HomeworkPage()));
+                },
+                borderRadius: BorderRadius.circular(16),
+                child: _row(
+                  context,
+                  Icons.assignment_rounded,
+                  l.detailHomework,
+                  homework,
+                ),
+              ),
+            if (info.isNotEmpty)
+              _row(
+                context,
+                Icons.info_outline_rounded,
+                l.detailInfo,
+                info,
+                iconColor: cs.tertiary,
+              ),
+
+            const SizedBox(height: 48),
+          ],
+        ),
       ),
     );
   }
@@ -697,128 +717,79 @@ class StudentNotesPage extends StatelessWidget {
     this.registerNotes = '',
   });
 
-  Widget _noteSectionHeader(
-    BuildContext context, {
-    required IconData icon,
-    required String title,
-    required Color iconColor,
-  }) {
-    final cs = Theme.of(context).colorScheme;
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: iconColor.withValues(alpha: 0.15),
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Icon(icon, size: 22, color: iconColor),
-        ),
-        const SizedBox(width: 18),
-        Expanded(
-          child: Text(
-            title,
-            style: GoogleFonts.outfit(
-              fontSize: 20,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.5,
-              color: cs.onSurface,
-            ),
-          ),
-        ),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final l = appL10nFor(appLocaleNotifier.value);
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          l.detailNotesForStudents,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-        ),
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            child: _AnimatedBackground(child: const SizedBox.expand()),
-          ),
-          Positioned.fill(
-            child: SingleChildScrollView(
-              padding: EdgeInsets.fromLTRB(
-                20,
-                MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
-                20,
-                120,
-              ),
-              child: _withOptionalBackdropBlur(
-                sigma: 24,
-                child: const SizedBox.shrink(),
-                childBuilder: (enabled) => Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(28),
-                  decoration: BoxDecoration(
-                    color: cs.surfaceContainerLow.withValues(alpha: 0.7),
-                    borderRadius: BorderRadius.circular(36),
-                    border: Border.all(
-                      color: cs.outlineVariant.withValues(alpha: 0.35),
-                      width: 1.2,
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (notes.isNotEmpty) ...[
-                        _noteSectionHeader(
-                          context,
-                          icon: Icons.notes_rounded,
-                          title: l.detailNotesForStudents,
-                          iconColor: cs.tertiary,
-                        ),
-                        const SizedBox(height: 28),
-                        Text(
-                          notes,
-                          style: GoogleFonts.outfit(
-                            fontSize: 17.5,
-                            height: 1.7,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurface.withValues(alpha: 0.95),
-                          ),
-                        ),
-                      ],
-                      if (notes.isNotEmpty && registerNotes.isNotEmpty)
-                        const SizedBox(height: 36),
-                      if (registerNotes.isNotEmpty) ...[
-                        _noteSectionHeader(
-                          context,
-                          icon: Icons.book_rounded,
-                          title: l.detailLessonNotes,
-                          iconColor: cs.primary,
-                        ),
-                        const SizedBox(height: 28),
-                        Text(
-                          registerNotes,
-                          style: GoogleFonts.outfit(
-                            fontSize: 17.5,
-                            height: 1.7,
-                            fontWeight: FontWeight.w500,
-                            color: cs.onSurface.withValues(alpha: 0.95),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+    return UntisPageScaffold(
+      title: l.detailNotesForStudents,
+      withAnimatedBackground: true,
+      body: Builder(
+        builder: (context) => UntisScrollBody(
+          bottomPadding: UntisSpacing.settingsBottomClearance,
+          children: [
+            UntisSurfaceCard(
+              padding: const EdgeInsets.all(28),
+              borderRadius: 36,
+              color: untisThemeTokensOf(context).id == AppThemeId.defaultTheme
+                  ? untisCardSurfaceColor(cs)
+                  : cs.surfaceContainerLow.withValues(alpha: 0.7),
+              border: Border.all(
+                color: cs.outlineVariant.withValues(
+                  alpha:
+                      untisThemeTokensOf(context).id == AppThemeId.defaultTheme
+                      ? 0.16
+                      : 0.35,
                 ),
+                width: 1.2,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (notes.isNotEmpty) ...[
+                    buildSectionHeader(
+                      context,
+                      l.detailNotesForStudents,
+                      Icons.notes_rounded,
+                      accentColor: cs.tertiary,
+                    ),
+                    const SizedBox(height: UntisSpacing.xl),
+                    Text(
+                      notes,
+                      style: GoogleFonts.outfit(
+                        fontSize: 17.5,
+                        height: 1.7,
+                        fontWeight: FontWeight.w500,
+                        color: cs.onSurface.withValues(alpha: 0.95),
+                      ),
+                    ),
+                  ],
+                  if (notes.isNotEmpty && registerNotes.isNotEmpty)
+                    const SizedBox(height: 36),
+                  if (registerNotes.isNotEmpty) ...[
+                    buildSectionHeader(
+                      context,
+                      l.detailLessonNotes,
+                      Icons.book_rounded,
+                      accentColor: cs.primary,
+                    ),
+                    const SizedBox(height: UntisSpacing.xl),
+                    Text(
+                      registerNotes,
+                      style: GoogleFonts.outfit(
+                        fontSize: 17.5,
+                        height: 1.7,
+                        fontWeight: FontWeight.w500,
+                        color: cs.onSurface.withValues(alpha: 0.95),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -885,38 +856,50 @@ class LessonCard extends StatelessWidget {
       ];
     }
 
+    final isDefault = tokens.id == AppThemeId.defaultTheme;
+    final cardSurface = untisCardSurfaceColor(cs);
     Color surfaceColor;
     Border? border;
     if (isCancelled) {
-      surfaceColor = cancelledColor.withValues(
-        alpha: (0.16 * cardOpacity).clamp(0.0, 1.0),
-      );
+      surfaceColor = isDefault
+          ? Color.alphaBlend(
+              cancelledColor.withValues(alpha: isDark ? 0.22 : 0.10),
+              cardSurface,
+            )
+          : cancelledColor.withValues(
+              alpha: (0.16 * cardOpacity).clamp(0.0, 1.0),
+            );
       border = Border.all(
         color: cancelledColor.withValues(alpha: 0.40),
         width: 1.5,
       );
     } else if (cardStyle == 1 || blurEnabled) {
-      surfaceColor = cs.surfaceContainerLowest.withValues(
-        alpha: (0.65 * cardOpacity).clamp(0.0, 1.0),
-      );
+      surfaceColor = (isDefault ? cardSurface : cs.surfaceContainerLowest)
+          .withValues(
+            alpha: ((isDefault ? 0.86 : 0.65) * cardOpacity).clamp(0.0, 1.0),
+          );
       border = Border.all(
-        color: cs.outlineVariant.withValues(alpha: 0.45),
+        color: cs.outlineVariant.withValues(alpha: isDefault ? 0.22 : 0.45),
         width: 1.5,
       );
     } else if (cardStyle == 3) {
-      surfaceColor = cs.surfaceContainerLow.withValues(
-        alpha: (0.75 * cardOpacity).clamp(0.0, 1.0),
-      );
+      surfaceColor = (isDefault ? cardSurface : cs.surfaceContainerLow)
+          .withValues(
+            alpha: isDefault
+                ? cardOpacity.clamp(0.75, 1.0)
+                : (0.75 * cardOpacity).clamp(0.0, 1.0),
+          );
       border = Border.all(
         color: primaryColor.withValues(alpha: isDark ? 0.70 : 0.50),
         width: 2.0,
       );
     } else {
-      surfaceColor = cs.surfaceContainerLow.withValues(
-        alpha: cardOpacity.clamp(0.4, 1.0),
-      );
+      surfaceColor = (isDefault ? cardSurface : cs.surfaceContainerLow)
+          .withValues(
+            alpha: cardOpacity.clamp(isDefault ? 0.75 : 0.4, 1.0),
+          );
       border = Border.all(
-        color: cs.outlineVariant.withValues(alpha: 0.35),
+        color: cs.outlineVariant.withValues(alpha: isDefault ? 0.18 : 0.35),
         width: 1.5,
       );
     }
@@ -995,6 +978,8 @@ class LessonCard extends StatelessWidget {
                       const SizedBox(height: 4),
                       Text(
                         subject,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
                         style: GoogleFonts.outfit(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
@@ -1011,6 +996,8 @@ class LessonCard extends StatelessWidget {
                       if (subjectShort.isNotEmpty)
                         Text(
                           subjectShort,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: GoogleFonts.outfit(
                             color: isCancelled
                                 ? cancelledColor.withValues(alpha: 0.7)
@@ -1020,42 +1007,58 @@ class LessonCard extends StatelessWidget {
                           ),
                         ),
                       const SizedBox(height: 6),
-                      Row(
+                      Wrap(
+                        spacing: 12,
+                        runSpacing: 6,
                         children: [
-                          if (showRoom && room.isNotEmpty) ...[
-                            Icon(
-                              Icons.room_outlined,
-                              size: 15,
-                              color: cs.onSurfaceVariant,
+                          if (showRoom && room.isNotEmpty)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.room_outlined,
+                                  size: 15,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    room,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.outfit(
+                                      color: cs.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                            const SizedBox(width: 4),
-                            Text(
-                              room,
-                              style: GoogleFonts.outfit(
-                                color: cs.onSurface,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
+                          if (showTeacher && teacher.isNotEmpty)
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.person_outline_rounded,
+                                  size: 15,
+                                  color: cs.onSurfaceVariant,
+                                ),
+                                const SizedBox(width: 4),
+                                Flexible(
+                                  child: Text(
+                                    teacher,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: GoogleFonts.outfit(
+                                      color: cs.onSurface,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
-                          if (showTeacher && teacher.isNotEmpty) ...[
-                            if (showRoom && room.isNotEmpty)
-                              const SizedBox(width: 12),
-                            Icon(
-                              Icons.person_outline_rounded,
-                              size: 15,
-                              color: cs.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              teacher,
-                              style: GoogleFonts.outfit(
-                                color: cs.onSurface,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                          ],
                         ],
                       ),
                     ],

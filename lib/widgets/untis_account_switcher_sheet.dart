@@ -409,13 +409,13 @@ class _AccountTile extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
           decoration: BoxDecoration(
             color: isActive
-                ? cs.primaryContainer.withValues(alpha: 0.32)
-                : cs.surfaceContainerHighest.withValues(alpha: 0.22),
+                ? cs.primaryContainer.withValues(alpha: 0.65)
+                : untisCardSurfaceColor(cs),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
               color: isActive
                   ? cs.primary.withValues(alpha: 0.5)
-                  : cs.outlineVariant.withValues(alpha: 0.25),
+                  : cs.outlineVariant.withValues(alpha: 0.18),
               width: isActive ? 1.5 : 1.0,
             ),
           ),
@@ -428,7 +428,7 @@ class _AccountTile extends StatelessWidget {
                   shape: BoxShape.circle,
                   color: isActive
                       ? cs.primary.withValues(alpha: 0.18)
-                      : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                      : untisInnerChipColor(cs),
                 ),
                 child: Icon(
                   account.isMerged

@@ -15,11 +15,12 @@ class OnboardingFlow extends StatefulWidget {
 
 class _OnboardingFlowState extends State<OnboardingFlow> {
   final WebUntisLoginRepository _loginRepository = WebUntisLoginRepository();
-  final PageController _pageController = PageController();
+  final GlobalKey _shellKey = GlobalKey();
   int get _totalOnboardingSteps => widget.accountOnly ? 1 : 5;
   static const String _credentialModePassword = 'password';
   static const String _credentialModeLoginKey = 'loginKey';
   int _currentPage = 0;
+  bool _navigatingForward = true;
 
   final _serverController = TextEditingController();
   final _schoolController = TextEditingController();
@@ -56,7 +57,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _onboardingAiProvider,
       customCompatibility: _onboardingAiCustomCompatibility,
     );
-    if (_onboardingAiProvider != 'custom' && !models.contains(_onboardingAiModel)) {
+    if (_onboardingAiProvider != 'custom' &&
+        !models.contains(_onboardingAiModel)) {
       _onboardingAiModel = _defaultModelForProvider(
         _onboardingAiProvider,
         customCompatibility: _onboardingAiCustomCompatibility,
@@ -79,33 +81,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
             activeUntisAccountId != null || demoModeNotifier.value;
         final restored = saved > 2 && !canPassLogin ? 2 : saved;
         if (restored != _currentPage) {
-          _currentPage = restored;
-          WidgetsBinding.instance.addPostFrameCallback((_) {
-            if (mounted && _pageController.hasClients) {
-              _pageController.jumpToPage(restored);
-            }
-          });
+          setState(() => _currentPage = restored);
         }
       }
     });
   }
 
-  void _onPageChanged(int page) {
-    if (mounted && (_currentPage != page || _inlineError != null)) {
-      setState(() {
-        _currentPage = page;
-        _inlineError = null;
-      });
-    }
-    if (!widget.accountOnly) {
-      SettingsStore.instance.preferences.setInt('onboardingCheckpoint', page);
-    }
-  }
-
   @override
   void dispose() {
     _loginRepository.close();
-    _pageController.dispose();
     _serverController.dispose();
     _schoolController.dispose();
     _userController.dispose();
@@ -115,15 +99,31 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     super.dispose();
   }
 
+  Future<void> _goToPage(int target) async {
+    final clamped = target.clamp(0, _totalOnboardingSteps - 1);
+    if (mounted) {
+      setState(() {
+        _navigatingForward = clamped >= _currentPage;
+        _currentPage = clamped;
+        _inlineError = null;
+      });
+    }
+    if (!widget.accountOnly) {
+      unawaited(
+        SettingsStore.instance.preferences.setInt(
+          'onboardingCheckpoint',
+          clamped,
+        ),
+      );
+    }
+  }
+
   Future<void> _nextPage() async {
     FocusScope.of(context).unfocus();
     if (_currentPage < _totalOnboardingSteps - 1) {
-      _pageController.nextPage(
-        duration: const Duration(milliseconds: 40),
-        curve: _kSmoothBounce,
-      );
+      await _goToPage(_currentPage + 1);
     } else {
-      _completeOnboarding();
+      await _completeOnboarding();
     }
   }
 
@@ -132,13 +132,9 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     if (_currentPage > 0) {
       final prev =
           (!widget.accountOnly && _currentPage == 3 && demoModeNotifier.value)
-              ? 1
-              : _currentPage - 1;
-      _pageController.animateToPage(
-        prev,
-        duration: const Duration(milliseconds: 40),
-        curve: _kSoftBounce,
-      );
+          ? 1
+          : _currentPage - 1;
+      unawaited(_goToPage(prev));
     } else if (widget.accountOnly && Navigator.of(context).canPop()) {
       Navigator.of(context).pop();
     }
@@ -272,22 +268,25 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         content: Text(msg),
         backgroundColor: Theme.of(context).colorScheme.error,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(24),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
     );
   }
 
   Future<void> _applyAiSettings(Map<String, dynamic> data) async {
+    final prefs = SettingsStore.instance.preferences;
     final provider = data['provider'] as String? ?? 'gemini';
     if (provider == 'disabled') {
+      aiEnabledNotifier.value = false;
+      await prefs.setBool('aiEnabled', false);
       aiProvider = 'gemini';
       geminiApiKey = '';
       openAiApiKey = '';
       mistralApiKey = '';
       customAiApiKey = '';
     } else {
+      aiEnabledNotifier.value = true;
+      await prefs.setBool('aiEnabled', true);
       _onboardingAiProvider = _normalizeAiProvider(provider);
       aiProvider = _onboardingAiProvider;
       _onboardingAiModel = data['model'] as String? ?? _onboardingAiModel;
@@ -306,7 +305,6 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       mistralApiKey = keys['mistral'] ?? '';
       customAiApiKey = keys['custom'] ?? '';
     }
-    final prefs = SettingsStore.instance.preferences;
     await saveAiProviderPreferences(prefs);
   }
 
@@ -331,214 +329,206 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     final colors = Theme.of(context).colorScheme;
     final isTablet = UntisLayout.isTablet(context);
 
-    return ValueListenableBuilder<String>(
-      valueListenable: appLocaleNotifier,
-      builder: (context, currentLocale, _) {
-        return Scaffold(
-          resizeToAvoidBottomInset: true,
-          body: Stack(
-            children: [
-              // Background gradient
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 800),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      _currentPage % 2 == 0
-                          ? colors.primaryContainer.withValues(alpha: 0.35)
-                          : colors.secondaryContainer.withValues(alpha: 0.35),
-                      colors.surface,
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                ),
-              ),
-          // Animated background scene
-          ValueListenableBuilder<AppThemeId>(
-            valueListenable: visualThemeNotifier,
-            builder: (context, theme, _) => ValueListenableBuilder<bool>(
-              valueListenable: backgroundAnimationsNotifier,
-              builder: (context, enabled, _) {
-                if (!enabled ||
-                    !appThemeCapabilities(theme).supportsBackgroundMotion) {
-                  return const SizedBox.shrink();
-                }
-                return ValueListenableBuilder<int>(
-                  valueListenable: backgroundAnimationStyleNotifier,
-                  builder: (context, style, _) =>
-                      _AnimatedBackgroundScene(style: style),
-                );
-              },
-            ),
-          ),
-          SafeArea(
-            child: Align(
-              alignment: Alignment.topCenter,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 640),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const SizedBox(height: 12),
-                    // Progress header
-                    Padding(
-                      padding: EdgeInsets.symmetric(
-                        horizontal: isTablet ? 32 : 28,
-                      ),
-                      child: M3ExpressiveProgressHeader(
-                        currentStep: _currentPage,
-                        totalSteps: _totalOnboardingSteps,
-                        onBack: _currentPage > 0 ||
-                                (widget.accountOnly &&
-                                    Navigator.of(context).canPop())
-                            ? _previousPage
-                            : null,
-                      ),
-                    ),
-                    if (_inlineError != null)
+    return PopScope(
+      canPop: _currentPage == 0 && widget.accountOnly,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _currentPage > 0) {
+          _previousPage();
+        }
+      },
+      child: ValueListenableBuilder<String>(
+        valueListenable: appLocaleNotifier,
+        builder: (context, currentLocale, _) {
+          return UntisPageScaffold(
+            showAppBar: false,
+            withAnimatedBackground: true,
+            body: SafeArea(
+              key: _shellKey,
+              child: Align(
+                alignment: Alignment.topCenter,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 640),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const SizedBox(height: 12),
+                      // Progress header
                       Padding(
-                        padding: EdgeInsets.fromLTRB(
-                          isTablet ? 32 : 28,
-                          8,
-                          isTablet ? 32 : 28,
-                          0,
+                        padding: EdgeInsets.symmetric(
+                          horizontal: isTablet ? 32 : 28,
                         ),
-                        child: Material(
-                          key: const ValueKey('onboarding-inline-error'),
-                          color: colors.errorContainer,
-                          borderRadius: BorderRadius.circular(16),
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(14, 8, 6, 8),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  Icons.error_outline_rounded,
-                                  color: colors.onErrorContainer,
+                        child: M3ExpressiveProgressHeader(
+                          currentStep: _currentPage,
+                          totalSteps: _totalOnboardingSteps,
+                          onBack:
+                              _currentPage > 0 ||
+                                  (widget.accountOnly &&
+                                      Navigator.of(context).canPop())
+                              ? _previousPage
+                              : null,
+                        ),
+                      ),
+                      if (_inlineError != null)
+                        Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            isTablet ? 32 : 28,
+                            8,
+                            isTablet ? 32 : 28,
+                            0,
+                          ),
+                          child: Stack(
+                            key: const ValueKey('onboarding-inline-error'),
+                            children: [
+                              UntisStatusBanner(
+                                message: _inlineError!,
+                                tone: UntisStatusTone.error,
+                                padding: const EdgeInsets.fromLTRB(
+                                  16,
+                                  12,
+                                  44,
+                                  12,
                                 ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    _inlineError!,
-                                    maxLines: 3,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: untisThemeTextStyle(
-                                      context,
-                                      fontWeight: FontWeight.w600,
+                              ),
+                              Positioned(
+                                right: 4,
+                                top: 0,
+                                bottom: 0,
+                                child: Center(
+                                  child: IconButton(
+                                    onPressed: () =>
+                                        setState(() => _inlineError = null),
+                                    icon: Icon(
+                                      Icons.close_rounded,
+                                      size: 18,
                                       color: colors.onErrorContainer,
                                     ),
                                   ),
                                 ),
-                                IconButton(
-                                  onPressed: () =>
-                                      setState(() => _inlineError = null),
-                                  icon: Icon(
-                                    Icons.close_rounded,
-                                    color: colors.onErrorContainer,
-                                  ),
-                                ),
-                              ],
-                            ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      // Page content
+                      Expanded(
+                        child: AnimatedSwitcher(
+                          duration: AppMotion.duration(
+                            context,
+                            const Duration(milliseconds: 260),
+                          ),
+                          switchInCurve: Curves.easeOutCubic,
+                          switchOutCurve: Curves.easeInCubic,
+                          layoutBuilder: (currentChild, previousChildren) =>
+                              Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  for (final prev in previousChildren)
+                                    IgnorePointer(child: prev),
+                                  ?currentChild,
+                                ],
+                              ),
+                          transitionBuilder: (child, animation) {
+                            final isIncoming =
+                                child.key == ValueKey('onboarding-step-$_currentPage');
+                            final sign = _navigatingForward ? 1.0 : -1.0;
+                            final beginOffset = Offset(
+                              isIncoming ? 0.06 * sign : -0.06 * sign,
+                              0,
+                            );
+                            return FadeTransition(
+                              opacity: animation,
+                              child: SlideTransition(
+                                position: Tween<Offset>(
+                                  begin: beginOffset,
+                                  end: Offset.zero,
+                                ).animate(animation),
+                                child: child,
+                              ),
+                            );
+                          },
+                          child: KeyedSubtree(
+                            key: ValueKey('onboarding-step-$_currentPage'),
+                            child: _buildCurrentStep(),
                           ),
                         ),
                       ),
-                    const SizedBox(height: 8),
-                    // Page content
-                    Expanded(
-                      child: PageView(
-                        controller: _pageController,
-                        physics: const NeverScrollableScrollPhysics(),
-                        onPageChanged: _onPageChanged,
-                        children: [
-                          if (widget.accountOnly)
-                            SchoolLoginStep(
-                              serverController: _serverController,
-                              schoolController: _schoolController,
-                              userController: _userController,
-                              passwordController: _passwordController,
-                              twoFactorController: _twoFactorController,
-                              isLoggingIn: _isLogginIn,
-                              requiresTwoFactor: _requiresTwoFactor,
-                              useLoginKey: _useLoginKey,
-                              onUseLoginKeyChanged: (val) {
-                                setState(() => _useLoginKey = val);
-                                SettingsStore.instance.preferences.setString(
-                                  'loginCredentialMode',
-                                  val
-                                      ? _credentialModeLoginKey
-                                      : _credentialModePassword,
-                                );
-                              },
-                              onLogin: _handleLogin,
-                              onDemoModeSelected: _activateDemoMode,
-                              accountOnly: true,
-                            )
-                          else ...[
-                            WelcomeHeroStep(
-                              onGetStarted: _nextPage,
-                            ),
-                            AppearanceStep(
-                              onNext: () {
-                                if (demoModeNotifier.value) {
-                                  _pageController.animateToPage(
-                                    3,
-                                    duration: const Duration(milliseconds: 40),
-                                    curve: _kSmoothBounce,
-                                  );
-                                } else {
-                                  _nextPage();
-                                }
-                              },
-                            ),
-                            SchoolLoginStep(
-                              serverController: _serverController,
-                              schoolController: _schoolController,
-                              userController: _userController,
-                              passwordController: _passwordController,
-                              twoFactorController: _twoFactorController,
-                              isLoggingIn: _isLogginIn,
-                              requiresTwoFactor: _requiresTwoFactor,
-                              useLoginKey: _useLoginKey,
-                              onUseLoginKeyChanged: (val) {
-                                setState(() => _useLoginKey = val);
-                                SettingsStore.instance.preferences.setString(
-                                  'loginCredentialMode',
-                                  val
-                                      ? _credentialModeLoginKey
-                                      : _credentialModePassword,
-                                );
-                              },
-                              onLogin: _handleLogin,
-                              onDemoModeSelected: _activateDemoMode,
-                              accountOnly: false,
-                            ),
-                            AiCopilotStep(
-                              initialProvider: _onboardingAiProvider,
-                              initialModel: _onboardingAiModel,
-                              initialCustomCompatibility:
-                                  _onboardingAiCustomCompatibility,
-                              initialApiKeys: _onboardingProviderApiKeys,
-                              initialCustomBaseUrl: _aiCustomBaseUrlController.text,
-                              onSave: (map) => _applyAiSettings(map),
-                              onNext: _nextPage,
-                              onSkip: _nextPage,
-                            ),
-                            FeaturesReadyStep(
-                              onComplete: _completeOnboarding,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
-        ],
+          );
+        },
       ),
     );
-      },
-    );
+  }
+
+  Widget _buildCurrentStep() {
+    if (widget.accountOnly) {
+      return SchoolLoginStep(
+        serverController: _serverController,
+        schoolController: _schoolController,
+        userController: _userController,
+        passwordController: _passwordController,
+        twoFactorController: _twoFactorController,
+        isLoggingIn: _isLogginIn,
+        requiresTwoFactor: _requiresTwoFactor,
+        useLoginKey: _useLoginKey,
+        onUseLoginKeyChanged: (val) {
+          setState(() => _useLoginKey = val);
+          SettingsStore.instance.preferences.setString(
+            'loginCredentialMode',
+            val ? _credentialModeLoginKey : _credentialModePassword,
+          );
+        },
+        onLogin: _handleLogin,
+        onDemoModeSelected: _activateDemoMode,
+        accountOnly: true,
+      );
+    }
+
+    return switch (_currentPage) {
+      0 => WelcomeHeroStep(onGetStarted: _nextPage),
+      1 => AppearanceStep(
+        onNext: () {
+          if (demoModeNotifier.value) {
+            unawaited(_goToPage(3));
+          } else {
+            unawaited(_nextPage());
+          }
+        },
+      ),
+      2 => SchoolLoginStep(
+        serverController: _serverController,
+        schoolController: _schoolController,
+        userController: _userController,
+        passwordController: _passwordController,
+        twoFactorController: _twoFactorController,
+        isLoggingIn: _isLogginIn,
+        requiresTwoFactor: _requiresTwoFactor,
+        useLoginKey: _useLoginKey,
+        onUseLoginKeyChanged: (val) {
+          setState(() => _useLoginKey = val);
+          SettingsStore.instance.preferences.setString(
+            'loginCredentialMode',
+            val ? _credentialModeLoginKey : _credentialModePassword,
+          );
+        },
+        onLogin: _handleLogin,
+        onDemoModeSelected: _activateDemoMode,
+        accountOnly: false,
+      ),
+      3 => AiCopilotStep(
+        initialProvider: _onboardingAiProvider,
+        initialModel: _onboardingAiModel,
+        initialCustomCompatibility: _onboardingAiCustomCompatibility,
+        initialApiKeys: _onboardingProviderApiKeys,
+        initialCustomBaseUrl: _aiCustomBaseUrlController.text,
+        onSave: _applyAiSettings,
+        onNext: _nextPage,
+        onSkip: _nextPage,
+      ),
+      _ => FeaturesReadyStep(onComplete: _completeOnboarding),
+    };
   }
 }

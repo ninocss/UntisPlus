@@ -26,6 +26,7 @@ import '../l10n.dart';
 import 'demo_mode_service.dart';
 import 'homework_service.dart';
 import 'live_activity_service.dart';
+import 'next_lesson_notification_planner.dart';
 import 'notification_service.dart';
 import 'alarm_service.dart';
 import 'widget_service.dart';
@@ -957,6 +958,7 @@ Future<bool> updateUntisData() async {
   if (isCompleteResult) {
     await AlarmService.instance.syncSmartAlarmWithTimetable(lessons, now: now);
   }
+  await syncNextLessonRoomNotifications(lessons: fullLessons, now: now);
 
   // The notification/status UI below intentionally remains limited to today.
   final todayDate = untisDateInt(now);
@@ -1806,4 +1808,130 @@ Future<void> refreshProgressiveNotificationFromCache({DateTime? now}) async {
   );
 
   _scheduleProgressiveBoundaryRefresh(lessons: lessons, now: time);
+}
+
+/// Synchronizes scheduled "next lesson room" reminders from an already-loaded
+/// lesson list (no network required).
+Future<void> syncNextLessonRoomNotifications({
+  required List<dynamic> lessons,
+  required DateTime now,
+  bool force = false,
+}) async {
+  if (kIsWeb) return;
+  final prefs = await SharedPreferences.getInstance();
+  final enabled = prefs.getBool('nextLessonRoomPush') ?? false;
+  final enabled30 = prefs.getBool('nextLessonRoom30Min') ?? true;
+  final enabled5 = prefs.getBool('nextLessonRoom5Min') ?? true;
+  final leadMinutesList = <int>[
+    if (enabled30) 30,
+    if (enabled5) 5,
+  ];
+
+  if (!enabled || leadMinutesList.isEmpty) {
+    await NotificationService().cancelNextLessonRoomNotifications();
+    return;
+  }
+
+  final locale = prefs.getString('appLocale') ?? 'de';
+  final accountId = prefs.getString('activeUntisAccountId')?.trim() ?? '';
+  final hiddenList = accountId.isNotEmpty
+      ? (prefs.getStringList(
+              UntisAccountStore.personalDataKey(accountId, 'hiddenSubjects'),
+            ) ??
+            prefs.getStringList('hiddenSubjects') ??
+            const <String>[])
+      : (prefs.getStringList('hiddenSubjects') ?? const <String>[]);
+  final l = appL10nFor(locale);
+  final entries = buildNextLessonNotificationPlan(
+    lessons: lessons,
+    now: now,
+    leadMinutesList: leadMinutesList,
+    hiddenSubjects: hiddenList.toSet(),
+    unknownRoomLabel: l.nextLessonRoomUnknown,
+    fallbackLessonLabel: l.bgCurrentLesson,
+    baseId: NotificationIds.nextLessonRoomBase,
+    maxEntries: NotificationIds.nextLessonRoomMaxCount,
+  );
+
+  await NotificationService().scheduleNextLessonRoomNotifications(
+    entries: entries,
+    locale: locale,
+    force: force,
+  );
+}
+
+Future<List<dynamic>?> _loadUpcomingLessonsFromCache(
+  SharedPreferences prefs,
+  String? accountId,
+  DateTime now,
+) async {
+  final locale = prefs.getString('appLocale') ?? 'de';
+  if (prefs.getBool('demoMode') ?? false) {
+    final thisMonday = mondayOfWeek(now);
+    final nextMonday = mondayOfWeek(now.add(const Duration(days: 7)));
+    final combined = <dynamic>[];
+    for (final monday in [thisMonday, nextMonday]) {
+      final week = DemoModeService.buildWeek(monday, locale: locale);
+      for (final dayLessons in week.values) {
+        combined.addAll(dayLessons);
+      }
+    }
+    return combined;
+  }
+
+  final effectiveId = (accountId?.trim().isNotEmpty ?? false)
+      ? accountId!.trim()
+      : 'legacy';
+  final accountPrefix = '$effectiveId|timetableWeek|';
+  final thisMondayStamp = untisDateString(mondayOfWeek(now));
+  final nextMondayStamp = untisDateString(
+    mondayOfWeek(now.add(const Duration(days: 7))),
+  );
+
+  final store = OfflineCacheStore.instance;
+  final docs = await store.readAllWithPrefix(
+    accountPrefix,
+    keyFilter: (key) {
+      final tail = key.substring(key.lastIndexOf('|') + 1);
+      if (tail.length != 8 || int.tryParse(tail) == null) return true;
+      return tail == thisMondayStamp || tail == nextMondayStamp;
+    },
+  );
+  if (docs.isEmpty) {
+    return await store.hasKeyWithPrefix(accountPrefix) ? <dynamic>[] : null;
+  }
+
+  final lessons = <dynamic>[];
+  for (final doc in docs) {
+    final week = doc.value['weekData'];
+    if (week is! Map) continue;
+    for (final dayRaw in week.values) {
+      if (dayRaw is! List) continue;
+      lessons.addAll(dayRaw.whereType<Map>());
+    }
+  }
+  return lessons;
+}
+
+/// Refreshes the scheduled "next lesson room" reminders from the offline cache.
+Future<void> refreshNextLessonRoomNotificationsFromCache({
+  DateTime? now,
+  bool force = false,
+}) async {
+  if (kIsWeb) return;
+  final prefs = await SharedPreferences.getInstance();
+  final enabled = prefs.getBool('nextLessonRoomPush') ?? false;
+  if (!enabled) {
+    await NotificationService().cancelNextLessonRoomNotifications();
+    return;
+  }
+  final time = now ?? DateTime.now();
+  final accountId = prefs.getString('activeUntisAccountId');
+  final lessons = await _loadUpcomingLessonsFromCache(prefs, accountId, time);
+  if (lessons == null) return;
+  await syncNextLessonRoomNotifications(
+    lessons: lessons,
+    now: time,
+    force: force,
+  );
 }

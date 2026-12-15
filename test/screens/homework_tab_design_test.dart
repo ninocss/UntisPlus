@@ -62,5 +62,41 @@ void main() {
     expect(find.text(l.homeworkFilterDone), findsOneWidget);
     expect(find.text('Aufgaben S. 42'), findsOneWidget);
     expect(find.text('Aufsatz schreiben'), findsOneWidget);
+    expect(find.byType(ExpressiveSubjectCard), findsNWidgets(2));
+    expect(
+      find.byKey(const ValueKey('expressive-subject-badge-Mathe')),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('Homework tab centers empty state vertically', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    SharedPreferences.setMockInitialValues({});
+    await SettingsStore.initialize(
+      preferences: await SharedPreferences.getInstance(),
+    );
+    customHomeworkNotifier.value = [];
+    homeworksNotifier.value = [];
+
+    final l = appL10nFor('de');
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(body: ExamsPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text(l.navHomework));
+    await tester.pumpAndSettle();
+
+    final iconFinder = find.byIcon(Icons.assignment_turned_in_outlined);
+    expect(iconFinder, findsOneWidget);
+    final iconCenterY = tester.getCenter(iconFinder).dy;
+    expect(iconCenterY, greaterThan(260));
+    expect(iconCenterY, lessThan(520));
   });
 }

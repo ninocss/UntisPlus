@@ -17,10 +17,10 @@ class AiMetricTile extends StatelessWidget {
       constraints: const BoxConstraints(minHeight: 92),
       padding: const EdgeInsets.all(15),
       decoration: BoxDecoration(
-        color: cs.surfaceContainerHigh.withValues(alpha: 0.7),
+        color: untisCardSurfaceColor(cs),
         borderRadius: BorderRadius.circular(_aiRadius(21)),
         border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: 0.18),
+          color: cs.outlineVariant.withValues(alpha: 0.16),
         ),
       ),
       child: Column(

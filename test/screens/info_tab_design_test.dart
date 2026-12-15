@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:untisplus/core/settings_store.dart';
+import 'package:untisplus/l10n.dart';
 import 'package:untisplus/main.dart';
 
 void main() {
@@ -19,7 +20,8 @@ void main() {
     backgroundAnimationsNotifier.value = false;
   });
 
-  testWidgets('Info page has no FeatureSummaryCard, has expressive search pill, and shows unified empty state when empty', (tester) async {
+  testWidgets('Info page has no FeatureSummaryCard, uses unified page tabs, has expressive search pill, and shows unified empty state when empty', (tester) async {
+    final l = appL10nFor('de');
     await tester.pumpWidget(
       const UntisPlusApp(startScreen: SchoolNotificationsPage(isActive: true)),
     );
@@ -31,14 +33,24 @@ void main() {
     // Expressive search bar should be present
     expect(find.byKey(const ValueKey('info-search-field')), findsOneWidget);
 
-    // Segmented button for Start vs Nachrichten
-    expect(find.byType(SegmentedButton<SchoolInfoSection>), findsOneWidget);
+    // Unified page TabBar (replacing SegmentedButton)
+    expect(find.byType(SegmentedButton<bool>), findsNothing);
+    final tabBarFinder = find.byType(TabBar);
+    expect(tabBarFinder, findsOneWidget);
+    final tabBar = tester.widget<TabBar>(tabBarFinder);
+    // No signed-in profile, so no absences tab.
+    expect(tabBar.tabs, hasLength(2));
+    expect(tabBar.indicatorWeight, 3);
+    expect(tabBar.dividerColor, Colors.transparent);
+    expect(find.text(l.start), findsOneWidget);
+    expect(find.text(l.notifications), findsOneWidget);
 
     // Unified empty state
-    expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.campaign_outlined), findsWidgets);
   });
 
-  testWidgets('Info page in demo mode shows expressive items and search filters them', (tester) async {
+  testWidgets('Info page in demo mode shows expressive items, supports page tab switching, and search filters active tab', (tester) async {
+    final l = appL10nFor('de');
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -53,7 +65,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
-    // Item should be visible
+    // Item should be visible on Start tab
     expect(find.text('Willkommen bei Untis+'), findsOneWidget);
     // Squircle icon for news
     expect(find.byIcon(Icons.campaign_rounded), findsWidgets);
@@ -69,6 +81,16 @@ void main() {
     await tester.enterText(searchField, 'ZzzNonExistentString123');
     await tester.pumpAndSettle();
     expect(find.text('Willkommen bei Untis+'), findsNothing);
+
+    // Clear search and switch to Inbox/Notifications page tab
+    await tester.enterText(searchField, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l.notifications));
+    await tester.pumpAndSettle();
+
+    // Inbox tab renders its items and keeps search field functional
+    expect(find.byKey(const ValueKey('info-search-field')), findsOneWidget);
+    expect(find.byIcon(Icons.mail_rounded), findsWidgets);
   });
 
   testWidgets('Info page shows absences as its own sub-tab', (tester) async {
@@ -86,9 +108,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     await tester.pumpAndSettle();
 
-    final absencesSegment = find.text('Abwesenheiten');
-    expect(absencesSegment, findsOneWidget);
-    await tester.tap(absencesSegment);
+    final absencesTab = find.text('Abwesenheiten');
+    expect(absencesTab, findsOneWidget);
+    await tester.tap(absencesTab);
     await tester.pumpAndSettle();
 
     // Demo absences, the summary and the status filters are shown.

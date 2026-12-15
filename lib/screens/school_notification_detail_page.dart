@@ -35,14 +35,17 @@ class _SchoolNotificationDetailPage extends StatelessWidget {
   const _SchoolNotificationDetailPage({
     required this.item,
     required this.isInbox,
+    this.embedded = false,
   });
 
   final _SchoolNotificationItem item;
   final bool isInbox;
+  final bool embedded;
 
   /// The full detail surface is intentionally reusable inside the tablet
   /// master-detail pane. On phones the ordinary route still owns the Scaffold.
-  Widget buildEmbedded(BuildContext context) => build(context);
+  Widget buildEmbedded(BuildContext context) =>
+      _SchoolNotificationDetailPage(item: item, isInbox: isInbox, embedded: true);
 
   String _copyLabel() {
     return appL10nFor(appLocaleNotifier.value).copyMessage;
@@ -140,325 +143,223 @@ class _SchoolNotificationDetailPage extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     final tokens = untisThemeTokensOf(context);
     final isExpressive = _usesExpressiveComponents(context);
-    final cardRadius = BorderRadius.circular(isExpressive ? 24 : 18);
 
-    return Scaffold(
-      backgroundColor: cs.surface,
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          item.title,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 22),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-        ),
-        actions: [
-          if (isInbox)
-            Padding(
-              padding: const EdgeInsets.only(right: 8),
-              child: IconButton(
-                tooltip: _copyLabel(),
-                onPressed: () => _copyMessage(context),
-                icon: const Icon(Icons.content_copy_rounded),
+    final contentCard = UntisSurfaceCard(
+      padding: const EdgeInsets.all(UntisSpacing.xl),
+      borderRadius: isExpressive ? UntisRadius.card : UntisRadius.cardCompact,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              UntisIconBadge(
+                icon: isInbox ? Icons.mail_rounded : Icons.campaign_rounded,
+                color: isInbox ? cs.secondary : cs.primary,
+                backgroundColor: isInbox
+                    ? cs.secondary.withValues(alpha: 0.16)
+                    : cs.primary.withValues(alpha: 0.12),
+                size: isExpressive ? 52 : 44,
+                iconSize: isExpressive ? 26 : 22,
+                borderRadius: isExpressive ? 16 : 12,
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.title,
+                      style: untisCardTitleStyle(
+                        context,
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: UntisSpacing.sm,
+                      runSpacing: 6,
+                      children: [
+                        if (item.date != null)
+                          UntisBadge.meta(
+                            icon: Icons.schedule_rounded,
+                            label: _notificationDateLabel(item.date),
+                            maxWidth: null,
+                          ),
+                        if ((item.author ?? '').isNotEmpty)
+                          UntisBadge.meta(
+                            icon: Icons.person_outline_rounded,
+                            label: item.author!,
+                            maxWidth: null,
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (item.displayBody.isNotEmpty) ...[
+            const SizedBox(height: UntisSpacing.xl),
+            Divider(
+              height: 1,
+              thickness: 0.8,
+              color: cs.outlineVariant.withValues(
+                alpha: isExpressive ? 0.18 : 0.25,
               ),
             ),
-        ],
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            child: _AnimatedBackground(child: const SizedBox.expand()),
-          ),
-          ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(
-              16,
-              MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
-              16,
-              150,
+            const SizedBox(height: 18),
+            SelectionArea(
+              child: _InfoHtmlBody(
+                document: sanitizeSchoolHtml(item.displayBody),
+                onOpenUrl: (url) => _openDetailUrl(context, url),
+              ),
             ),
-            children: [
-              ThemedSurface(
-                borderRadius: cardRadius,
-                color: cs.surfaceContainerLow.withValues(alpha: 0.65),
+          ],
+          if (item.attachments.isNotEmpty) ...[
+            const SizedBox(height: UntisSpacing.xxl),
+            Divider(
+              height: 1,
+              thickness: 0.8,
+              color: cs.outlineVariant.withValues(
+                alpha: isExpressive ? 0.18 : 0.25,
+              ),
+            ),
+            const SizedBox(height: UntisSpacing.lg),
+            buildSectionHeader(
+              context,
+              l.infoAttachments,
+              Icons.attach_file_rounded,
+              count: item.attachments.length,
+            ),
+            const SizedBox(height: UntisSpacing.md),
+            for (final attachment in item.attachments)
+              UntisSurfaceCard(
+                margin: const EdgeInsets.only(bottom: UntisSpacing.sm),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: UntisSpacing.md,
+                ),
+                borderRadius: isExpressive ? 16 : 12,
+                color: tokens.id == AppThemeId.defaultTheme
+                    ? untisInnerChipColor(cs)
+                    : cs.surfaceContainerHigh.withValues(alpha: 0.50),
                 border: Border.all(
                   color: cs.outlineVariant.withValues(
                     alpha: isExpressive ? 0.20 : 0.30,
                   ),
                   width: tokens.borderWidth,
                 ),
-                respectSurfaceCornerPreference: false,
-                showShadow: false,
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
+                onTap: () => _downloadAttachment(context, attachment),
+                child: Row(
+                  children: [
+                    UntisIconBadge(
+                      icon: _attachmentIcon(attachment.fileExtension),
+                      color: cs.primary,
+                      backgroundColor: cs.primaryContainer.withValues(
+                        alpha: 0.6,
+                      ),
+                      size: 38,
+                      iconSize: 20,
+                      borderRadius: UntisRadius.badge,
+                    ),
+                    const SizedBox(width: UntisSpacing.md),
+                    Expanded(
+                      child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Container(
-                            width: isExpressive ? 52 : 44,
-                            height: isExpressive ? 52 : 44,
-                            decoration: BoxDecoration(
-                              color: isInbox
-                                  ? cs.secondary.withValues(alpha: 0.16)
-                                  : cs.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(
-                                isExpressive ? 16 : 12,
+                          Text(
+                            attachment.name.isEmpty
+                                ? 'Attachment'
+                                : attachment.name,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: untisCardTitleStyle(context, fontSize: 14),
+                          ),
+                          if (attachment.fileExtension.isNotEmpty) ...[
+                            const SizedBox(height: 2),
+                            Text(
+                              attachment.fileExtension,
+                              style: untisBadgeTextStyle(
+                                context,
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: cs.onSurfaceVariant,
                               ),
                             ),
-                            alignment: Alignment.center,
-                            child: Icon(
-                              isInbox
-                                  ? Icons.mail_rounded
-                                  : Icons.campaign_rounded,
-                              size: isExpressive ? 26 : 22,
-                              color: isInbox ? cs.secondary : cs.primary,
-                            ),
-                          ),
-                          const SizedBox(width: 14),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  item.title,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.w800,
-                                    height: 1.2,
-                                    color: cs.onSurface,
-                                  ),
-                                ),
-                                const SizedBox(height: 10),
-                                Wrap(
-                                  spacing: 8,
-                                  runSpacing: 6,
-                                  children: [
-                                    if (item.date != null)
-                                      _detailInfoChip(
-                                        context,
-                                        _notificationDateLabel(item.date),
-                                        Icons.schedule_rounded,
-                                      ),
-                                    if ((item.author ?? '').isNotEmpty)
-                                      _detailInfoChip(
-                                        context,
-                                        item.author!,
-                                        Icons.person_outline_rounded,
-                                      ),
-                                  ],
-                                ),
-                              ],
-                            ),
-                          ),
+                          ],
                         ],
                       ),
-                      if (item.displayBody.isNotEmpty) ...[
-                        const SizedBox(height: 20),
-                        Divider(
-                          height: 1,
-                          thickness: 0.8,
-                          color: cs.outlineVariant.withValues(
-                            alpha: isExpressive ? 0.18 : 0.25,
-                          ),
-                        ),
-                        const SizedBox(height: 18),
-                        SelectionArea(
-                          child: _InfoHtmlBody(
-                            document: sanitizeSchoolHtml(item.displayBody),
-                            onOpenUrl: (url) => _openDetailUrl(context, url),
-                          ),
-                        ),
-                      ],
-                      if (item.attachments.isNotEmpty) ...[
-                        const SizedBox(height: 24),
-                        Divider(
-                          height: 1,
-                          thickness: 0.8,
-                          color: cs.outlineVariant.withValues(
-                            alpha: isExpressive ? 0.18 : 0.25,
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                        _sectionHeader(
-                          context,
-                          l.infoAttachments,
-                          Icons.attach_file_rounded,
-                          count: item.attachments.length,
-                        ),
-                        const SizedBox(height: 12),
-                        for (final attachment in item.attachments)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 8),
-                            child: ThemedSurface(
-                              borderRadius: BorderRadius.circular(
-                                isExpressive ? 16 : 12,
-                              ),
-                              color: cs.surfaceContainerHigh.withValues(
-                                alpha: 0.50,
-                              ),
-                              border: Border.all(
-                                color: cs.outlineVariant.withValues(
-                                  alpha: isExpressive ? 0.20 : 0.30,
-                                ),
-                                width: tokens.borderWidth,
-                              ),
-                              respectSurfaceCornerPreference: false,
-                              showShadow: false,
-                              child: Material(
-                                type: MaterialType.transparency,
-                                borderRadius: BorderRadius.circular(
-                                  isExpressive ? 16 : 12,
-                                ),
-                                child: InkWell(
-                                  borderRadius: BorderRadius.circular(
-                                    isExpressive ? 16 : 12,
-                                  ),
-                                  onTap: () =>
-                                      _downloadAttachment(context, attachment),
-                                  child: Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 14,
-                                      vertical: 12,
-                                    ),
-                                    child: Row(
-                                      children: [
-                                        Container(
-                                          width: 38,
-                                          height: 38,
-                                          decoration: BoxDecoration(
-                                            color: cs.primaryContainer
-                                                .withValues(alpha: 0.6),
-                                            borderRadius:
-                                                BorderRadius.circular(10),
-                                          ),
-                                          alignment: Alignment.center,
-                                          child: Icon(
-                                            _attachmentIcon(
-                                              attachment.fileExtension,
-                                            ),
-                                            size: 20,
-                                            color: cs.primary,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Expanded(
-                                          child: Column(
-                                            crossAxisAlignment:
-                                                CrossAxisAlignment.start,
-                                            children: [
-                                              Text(
-                                                attachment.name.isEmpty
-                                                    ? 'Attachment'
-                                                    : attachment.name,
-                                                maxLines: 2,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: GoogleFonts.outfit(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: cs.onSurface,
-                                                ),
-                                              ),
-                                              if (attachment
-                                                  .fileExtension.isNotEmpty) ...[
-                                                const SizedBox(height: 2),
-                                                Text(
-                                                  attachment.fileExtension,
-                                                  style: GoogleFonts.outfit(
-                                                    fontSize: 11.5,
-                                                    fontWeight:
-                                                        FontWeight.w600,
-                                                    color: cs.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ],
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(width: 8),
-                                        Container(
-                                          padding: const EdgeInsets.all(8),
-                                          decoration: BoxDecoration(
-                                            color: cs.primary.withValues(
-                                              alpha: 0.1,
-                                            ),
-                                            shape: BoxShape.circle,
-                                          ),
-                                          child: Icon(
-                                            Icons.download_rounded,
-                                            size: 18,
-                                            color: cs.primary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                      if (item.url != null) ...[
-                        const SizedBox(height: 16),
-                        FilledButton.tonalIcon(
-                          onPressed: () => _openDetailUrl(context, item.url),
-                          icon: const Icon(Icons.open_in_new_rounded, size: 18),
-                          label: Text(
-                            l.infoOpenLink,
-                            style: GoogleFonts.outfit(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 13,
-                            ),
-                          ),
-                          style: FilledButton.styleFrom(
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: UntisSpacing.sm),
+                    Container(
+                      padding: const EdgeInsets.all(UntisSpacing.sm),
+                      decoration: BoxDecoration(
+                        color: cs.primary.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.download_rounded,
+                        size: 18,
+                        color: cs.primary,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-          ),
+          ],
+          if (item.url != null) ...[
+            const SizedBox(height: UntisSpacing.lg),
+            FilledButton.tonalIcon(
+              onPressed: () => _openDetailUrl(context, item.url),
+              icon: const Icon(Icons.open_in_new_rounded, size: 18),
+              label: Text(
+                l.infoOpenLink,
+                style: untisBadgeTextStyle(context, fontSize: 13),
+              ),
+              style: FilledButton.styleFrom(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                ),
+              ),
+            ),
+          ],
         ],
       ),
     );
-  }
 
-  Widget _detailInfoChip(BuildContext context, String text, IconData icon) {
-    final cs = Theme.of(context).colorScheme;
-    final isExpressive = _usesExpressiveComponents(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: cs.secondaryContainer.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(isExpressive ? 12 : 8),
-        border: Border.all(
-          color: cs.outlineVariant.withValues(alpha: 0.18),
-          width: 0.8,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: cs.onSecondaryContainer),
-          const SizedBox(width: 6),
-          Text(
-            text,
-            style: GoogleFonts.outfit(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: cs.onSecondaryContainer,
+    final scaffold = UntisPageScaffold(
+      title: item.title,
+      withAnimatedBackground: !embedded,
+      actions: [
+        if (isInbox)
+          Padding(
+            padding: const EdgeInsets.only(right: UntisSpacing.sm),
+            child: IconButton(
+              tooltip: _copyLabel(),
+              onPressed: () => _copyMessage(context),
+              icon: const Icon(Icons.content_copy_rounded),
             ),
           ),
-        ],
+      ],
+      body: UntisScrollBody(
+        bottomPadding: embedded
+            ? UntisSpacing.xl
+            : UntisSpacing.subPageBottomClearance,
+        addBottomSafeArea: !embedded,
+        children: [contentCard],
       ),
     );
+
+    if (embedded) {
+      return MediaQuery.removePadding(
+        context: context,
+        removeTop: true,
+        removeBottom: true,
+        child: scaffold,
+      );
+    }
+    return scaffold;
   }
 }

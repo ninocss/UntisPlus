@@ -84,7 +84,9 @@ class RoundedBlurAppBar extends StatelessWidget implements PreferredSizeWidget {
             systemOverlayStyle: Theme.of(context).brightness == Brightness.dark
                 ? SystemUiOverlayStyle.light
                 : SystemUiOverlayStyle.dark,
-            backgroundColor: solid ? cs.surface : Colors.transparent,
+            backgroundColor: solid
+                ? Theme.of(context).scaffoldBackgroundColor
+                : Colors.transparent,
             shape: solid
                 ? Border(bottom: BorderSide(color: cs.outlineVariant))
                 : null,
@@ -104,7 +106,7 @@ class RoundedBlurAppBar extends StatelessWidget implements PreferredSizeWidget {
                   bottom: -32,
                   child: _ChromeEdge(
                     strongAtTop: true,
-                    tint: cs.surface.withValues(
+                    tint: Theme.of(context).scaffoldBackgroundColor.withValues(
                       alpha: useBubbles
                           ? 0.10
                           : useFade
@@ -135,7 +137,9 @@ Widget _unwrapHeaderActionPadding(Widget action) {
 }
 
 bool _isIconHeaderAction(Widget action) =>
-    action is IconButton || action is PopupMenuButton<dynamic>;
+    action is IconButton ||
+    action is PopupMenuButton<dynamic> ||
+    action is MenuAnchor;
 
 Widget _headerBubble(
   BuildContext context,
@@ -149,7 +153,7 @@ Widget _headerBubble(
     side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
   );
   return Material(
-    color: cs.surfaceContainerHigh,
+    color: untisCardSurfaceColor(cs),
     shape: shape,
     clipBehavior: Clip.antiAlias,
     child: IconTheme.merge(

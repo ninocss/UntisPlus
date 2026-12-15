@@ -102,10 +102,10 @@ class _AiChatMessageState extends State<_AiChatMessage> {
             constraints: BoxConstraints(maxWidth: maxWidth),
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
             decoration: BoxDecoration(
-              color: cs.surfaceContainerHigh.withValues(alpha: 0.82),
+              color: untisCardSurfaceColor(cs),
               borderRadius: bubbleRadius,
               border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.22),
+                color: cs.outlineVariant.withValues(alpha: 0.16),
                 width: 0.8,
               ),
             ),
@@ -193,11 +193,10 @@ class _AiChatMessageState extends State<_AiChatMessage> {
                             fontSize: 13.5,
                             color: cs.onSurfaceVariant,
                           ).copyWith(
-                            backgroundColor: cs.surfaceContainerHighest
-                                .withValues(alpha: 0.7),
+                            backgroundColor: untisInnerChipColor(cs),
                           ),
                           codeblockDecoration: BoxDecoration(
-                            color: cs.surfaceContainerLowest,
+                            color: untisInnerChipColor(cs),
                             borderRadius: BorderRadius.circular(
                               _aiRadius(12),
                             ),
@@ -301,8 +300,8 @@ class _AiSmartLessonChip extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
           decoration: BoxDecoration(
             color: isCancelled
-                ? cs.errorContainer.withValues(alpha: 0.35)
-                : cs.surfaceContainerHighest.withValues(alpha: 0.75),
+                ? cs.errorContainer.withValues(alpha: 0.45)
+                : untisInnerChipColor(cs),
             borderRadius: BorderRadius.circular(_aiRadius(12)),
             border: Border.all(
               color: isCancelled

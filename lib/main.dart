@@ -30,10 +30,12 @@ import 'l10n.dart';
 import 'core/time_utils.dart';
 import 'widgets/progressive_edge_blur.dart';
 import 'widgets/expressive_lesson_card.dart';
+import 'widgets/expressive_subject_card.dart';
 import 'widgets/lesson_exam_marker.dart';
 import 'widgets/expressive_now_wave_indicator.dart';
 import 'widgets/tablet_glass_sidebar.dart';
 export 'widgets/expressive_lesson_card.dart';
+export 'widgets/expressive_subject_card.dart';
 export 'widgets/expressive_now_wave_indicator.dart';
 export 'widgets/tablet_glass_sidebar.dart';
 import 'core/settings_store.dart';
@@ -110,6 +112,10 @@ export 'features/updates/data/github_release_repository.dart';
 part 'core/app_theme.dart';
 part 'app/untis_plus_app.dart';
 part 'core/shared_ui.dart';
+part 'core/ui/untis_design_system.dart';
+part 'core/ui/untis_navigation.dart';
+part 'core/ui/untis_layout.dart';
+part 'core/ui/untis_common_ui.dart';
 part 'core/app_state.dart';
 part 'core/custom_backgrounds.dart';
 part 'screens/onboarding_flow.dart';
@@ -387,6 +393,11 @@ Future<void> _initializeDeferredNativeServices() async {
   } catch (_) {
     // Non-fatal: the periodic background sync will recover.
   }
+  try {
+    await refreshNextLessonRoomNotificationsFromCache();
+  } catch (_) {
+    // Non-fatal: the periodic background sync will recover.
+  }
 }
 
 Future<void> _initializeDeferredAccountData() async {
@@ -612,10 +623,6 @@ void main() async {
       .toDouble();
   unawaited(nativeUiGateway.setWindowBlur(blurEnabledNotifier.value));
   await loadAccountPersonalData();
-  pageTransitionNotifier.value = (prefs.getInt('pageTransition') ?? 0).clamp(
-    0,
-    8,
-  );
   mainTabFadeUpEnabledNotifier.value =
       prefs.getBool('mainTabFadeUpEnabled') ?? false;
   useMaterialYouNotifier.value = prefs.getBool('useMaterialYou') ?? true;
@@ -627,7 +634,7 @@ void main() async {
   );
   lessonCleanDesignNotifier.value = prefs.getBool('lessonCleanDesign') ?? false;
   lessonExpressiveDesignNotifier.value =
-      prefs.getBool('lessonExpressiveDesign') ?? false;
+      prefs.getBool('lessonExpressiveDesign') ?? true;
   glowEffectsEnabledNotifier.value =
       prefs.getBool('glowEffectsEnabled') ?? false;
   lessonBlurEnabledNotifier.value = prefs.getBool('lessonBlurEnabled') ?? false;
@@ -657,6 +664,12 @@ void main() async {
   notifyChangeTeacherNotifier.value =
       prefs.getBool('notifyChangeTeacher') ?? true;
   notifyChangeOtherNotifier.value = prefs.getBool('notifyChangeOther') ?? true;
+  nextLessonRoomPushNotifier.value =
+      prefs.getBool('nextLessonRoomPush') ?? false;
+  nextLessonRoom30MinNotifier.value =
+      prefs.getBool('nextLessonRoom30Min') ?? true;
+  nextLessonRoom5MinNotifier.value =
+      prefs.getBool('nextLessonRoom5Min') ?? true;
 
   await loadCustomBackgroundsFromPrefs(prefs);
   await loadAiPreferences(prefs, preloadedKeys: await aiKeysFuture);

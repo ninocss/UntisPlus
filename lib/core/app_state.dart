@@ -276,6 +276,7 @@ Future<void> saveOrUpdateUntisAccount({
   await _writeUntisAccounts(prefs, accounts, includeSecrets: !storedSecurely);
   await loadAccountPersonalData();
   await _syncActiveAccountDataForBackground(prefs);
+  unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
 }
 
 Future<void> switchUntisAccount(String accountId) async {
@@ -294,6 +295,7 @@ Future<void> switchUntisAccount(String accountId) async {
   await _writeUntisAccounts(prefs, accounts, includeSecrets: !storedSecurely);
   await _syncActiveAccountDataForBackground(prefs);
   await loadAccountPersonalData();
+  unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
   final changes = await ChangeRepository().loadChanges(accountId);
   unreadTimetableChangesNotifier.value = changes
       .where((change) => !change.isRead)
@@ -369,6 +371,7 @@ Future<bool> removeUntisAccount(String accountId) async {
     prefs.remove('personType'),
     prefs.setBool('demoMode', false),
   ]);
+  unawaited(NotificationService().cancelNextLessonRoomNotifications());
   return false;
 }
 
@@ -1279,6 +1282,9 @@ final ValueNotifier<bool> notifyChangeCancellationsNotifier = ValueNotifier(
 final ValueNotifier<bool> notifyChangeRoomNotifier = ValueNotifier(true);
 final ValueNotifier<bool> notifyChangeTeacherNotifier = ValueNotifier(true);
 final ValueNotifier<bool> notifyChangeOtherNotifier = ValueNotifier(true);
+final ValueNotifier<bool> nextLessonRoomPushNotifier = ValueNotifier(false);
+final ValueNotifier<bool> nextLessonRoom30MinNotifier = ValueNotifier(true);
+final ValueNotifier<bool> nextLessonRoom5MinNotifier = ValueNotifier(true);
 final ValueNotifier<String?> pendingTimetableActionNotifier = ValueNotifier(
   null,
 );
@@ -1309,7 +1315,6 @@ final ValueNotifier<bool> appBgBlurEnabledNotifier = ValueNotifier(false);
 final ValueNotifier<double> appBgBlurAmountNotifier = ValueNotifier(10.0);
 final ValueNotifier<bool> demoModeNotifier = ValueNotifier(false);
 
-final ValueNotifier<int> pageTransitionNotifier = ValueNotifier(0);
 final ValueNotifier<bool> mainTabFadeUpEnabledNotifier = ValueNotifier(false);
 final ValueNotifier<bool> useMaterialYouNotifier = ValueNotifier(true);
 final ValueNotifier<bool> isAmoledNotifier = ValueNotifier(false);
@@ -1317,7 +1322,7 @@ final ValueNotifier<int> customColorSeedNotifier = ValueNotifier(0xFF0F766E);
 
 final ValueNotifier<int> lessonCardStyleNotifier = ValueNotifier(0);
 final ValueNotifier<bool> lessonCleanDesignNotifier = ValueNotifier(false);
-final ValueNotifier<bool> lessonExpressiveDesignNotifier = ValueNotifier(false);
+final ValueNotifier<bool> lessonExpressiveDesignNotifier = ValueNotifier(true);
 final ValueNotifier<bool> glowEffectsEnabledNotifier = ValueNotifier(false);
 final ValueNotifier<bool> lessonBlurEnabledNotifier = ValueNotifier(false);
 final ValueNotifier<double> lessonBlurAmountNotifier = ValueNotifier(12.0);
@@ -1578,6 +1583,7 @@ Future<void> _updateHiddenSubjects(
     updated.toList(),
   );
   await _syncActiveAccountDataForBackground(prefs);
+  unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
 }
 
 Future<void> _hideSubject(String key) => key.isEmpty

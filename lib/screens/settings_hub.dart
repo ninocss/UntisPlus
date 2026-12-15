@@ -114,12 +114,6 @@ final _appBgBlurAmountPreference = doublePreference(
   defaultValue: 10.0,
   notifier: appBgBlurAmountNotifier,
 );
-final _pageTransitionPreference = intPreference(
-  key: 'pageTransition',
-  defaultValue: 0,
-  notifier: pageTransitionNotifier,
-  normalize: (value) => value.clamp(0, 8).toInt(),
-);
 final _mainTabFadeUpPreference = boolPreference(
   key: 'mainTabFadeUpEnabled',
   defaultValue: false,
@@ -173,7 +167,7 @@ final _lessonCleanDesignPreference = boolPreference(
 );
 final _lessonExpressiveDesignPreference = boolPreference(
   key: 'lessonExpressiveDesign',
-  defaultValue: false,
+  defaultValue: true,
   notifier: lessonExpressiveDesignNotifier,
 );
 final _glowEffectsPreference = boolPreference(
@@ -276,6 +270,21 @@ final _notifyChangeOtherPreference = boolPreference(
   key: 'notifyChangeOther',
   defaultValue: true,
   notifier: notifyChangeOtherNotifier,
+);
+final _nextLessonRoomPushPreference = boolPreference(
+  key: 'nextLessonRoomPush',
+  defaultValue: false,
+  notifier: nextLessonRoomPushNotifier,
+);
+final _nextLessonRoom30MinPreference = boolPreference(
+  key: 'nextLessonRoom30Min',
+  defaultValue: true,
+  notifier: nextLessonRoom30MinNotifier,
+);
+final _nextLessonRoom5MinPreference = boolPreference(
+  key: 'nextLessonRoom5Min',
+  defaultValue: true,
+  notifier: nextLessonRoom5MinNotifier,
 );
 final _demoModePreference = boolPreference(
   key: 'demoMode',
@@ -383,6 +392,7 @@ Future<void> _settingsSetLocale(String code) async {
   await SettingsStore.instance.write(_appLocalePreference, code);
   unawaited(WidgetService.publishNativeCopy(code));
   unawaited(AlarmService.instance.refreshNativeCopy());
+  unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
 }
 
 Future<void> _settingsSetThemeMode(ThemeMode mode) =>
@@ -400,12 +410,6 @@ Future<void> _settingsSetVisualTheme(AppThemeId theme) async {
 
 Future<void> _settingsSetShowCancelled(bool value) =>
     SettingsStore.instance.write(_showCancelledPreference, value);
-
-Future<void> _settingsSetTimetableDaySpan(int value) async {
-  final normalized = value.clamp(1, 3).toInt();
-  timetableDaySpanNotifier.value = normalized;
-  await SettingsStore.instance.writeRaw('timetableDaySpan', normalized);
-}
 
 Future<void> _settingsSetShowFullTeacherNames(bool value) async {
   showFullTeacherNamesNotifier.value = value;
@@ -435,11 +439,6 @@ Widget _buildShowFullTeacherNamesTile({
   );
 }
 
-Future<void> _settingsSetSwipeBackGesture(bool value) async {
-  swipeBackGestureNotifier.value = value;
-  await SettingsStore.instance.writeRaw('swipeBackGesture', value);
-}
-
 Future<void> _settingsSetTimetableSwitchAnimation(int value) =>
     SettingsStore.instance.write(_timetableSwitchAnimationPreference, value);
 
@@ -467,8 +466,6 @@ Future<void> _settingsSetBlurEnabled(bool value) async {
 Future<void> _settingsSetBlurStrength(double value) =>
     SettingsStore.instance.write(_blurStrengthPreference, value);
 
-Future<void> _settingsSetHeaderStyle(int value) =>
-    SettingsStore.instance.write(_headerStylePreference, value);
 
 Future<void> _settingsSetSurfaceBlurEnabled(bool value) =>
     SettingsStore.instance.write(_surfaceBlurEnabledPreference, value);
@@ -479,14 +476,7 @@ Future<void> _settingsSetSurfaceCornerMode(int value) =>
 Future<void> _settingsSetSurfaceCornerRadius(double value) =>
     SettingsStore.instance.write(_surfaceCornerRadiusPreference, value.round());
 
-Future<void> _settingsSetAppBgBlurEnabled(bool value) =>
-    SettingsStore.instance.write(_appBgBlurEnabledPreference, value);
 
-Future<void> _settingsSetAppBgBlurAmount(double value) =>
-    SettingsStore.instance.write(_appBgBlurAmountPreference, value);
-
-Future<void> _settingsSetPageTransition(int value) =>
-    SettingsStore.instance.write(_pageTransitionPreference, value);
 
 Future<void> _settingsSetMainTabFadeUpEnabled(bool value) =>
     SettingsStore.instance.write(_mainTabFadeUpPreference, value);
@@ -524,8 +514,6 @@ Future<void> _settingsSetLessonExpressiveDesign(bool value) =>
 Future<void> settingsSetLessonExpressiveDesign(bool value) =>
     _settingsSetLessonExpressiveDesign(value);
 
-Future<void> _settingsSetGlowEffectsEnabled(bool value) =>
-    SettingsStore.instance.write(_glowEffectsPreference, value);
 
 Future<void> _settingsSetLessonBlurEnabled(bool value) =>
     SettingsStore.instance.write(_lessonBlurEnabledPreference, value);
@@ -608,6 +596,26 @@ Future<void> _settingsSetNotifyChangeTeacher(bool value) =>
 Future<void> _settingsSetNotifyChangeOther(bool value) =>
     SettingsStore.instance.write(_notifyChangeOtherPreference, value);
 
+Future<void> _settingsSetNextLessonRoomPush(bool value) async {
+  await SettingsStore.instance.write(_nextLessonRoomPushPreference, value);
+  if (!value) {
+    await NotificationService().cancelNextLessonRoomNotifications();
+  } else {
+    await refreshNextLessonRoomNotificationsFromCache(force: true);
+    unawaited(updateUntisData().catchError((_) => false));
+  }
+}
+
+Future<void> _settingsSetNextLessonRoom30Min(bool value) async {
+  await SettingsStore.instance.write(_nextLessonRoom30MinPreference, value);
+  await refreshNextLessonRoomNotificationsFromCache(force: true);
+}
+
+Future<void> _settingsSetNextLessonRoom5Min(bool value) async {
+  await SettingsStore.instance.write(_nextLessonRoom5MinPreference, value);
+  await refreshNextLessonRoomNotificationsFromCache(force: true);
+}
+
 Future<void> _settingsSetDemoMode(BuildContext context, bool enabled) async {
   await SettingsStore.instance.write(_demoModePreference, enabled);
   // Demo mode serves local sample data and performs no requests, so it cannot
@@ -622,8 +630,10 @@ Future<void> _settingsSetDemoMode(BuildContext context, bool enabled) async {
     await SettingsStore.instance.writeRaw('schoolUrl', schoolUrl);
     await SettingsStore.instance.writeRaw('personType', personType);
     await SettingsStore.instance.writeRaw('personId', personId);
+    unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
     return;
   }
+  unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
 
   if (sessionID.isEmpty && context.mounted) {
     Navigator.of(context).pushAndRemoveUntil(
@@ -804,7 +814,6 @@ Future<void> _settingsSyncFromPrefs() async {
   await store.load(_surfaceCornerRadiusPreference);
   await store.load(_appBgBlurEnabledPreference);
   await store.load(_appBgBlurAmountPreference);
-  await store.load(_pageTransitionPreference);
   await store.load(_mainTabFadeUpPreference);
   await store.load(_useMaterialYouPreference);
   await store.load(_amoledPreference);
@@ -836,6 +845,9 @@ Future<void> _settingsSyncFromPrefs() async {
   await store.load(_notifyChangeRoomPreference);
   await store.load(_notifyChangeTeacherPreference);
   await store.load(_notifyChangeOtherPreference);
+  await store.load(_nextLessonRoomPushPreference);
+  await store.load(_nextLessonRoom30MinPreference);
+  await store.load(_nextLessonRoom5MinPreference);
   await store.load(_demoModePreference);
   await store.load(_devModePreference);
   await store.load(_devServerUrlPreference);
@@ -856,6 +868,9 @@ Future<void> _settingsSyncFromPrefs() async {
 
   await loadCustomBackgroundsFromPrefs(prefs);
 }
+
+@visibleForTesting
+Future<void> settingsSyncFromPrefsForTest() => _settingsSyncFromPrefs();
 
 class SettingsHubPage extends StatefulWidget {
   const SettingsHubPage({super.key});
@@ -878,10 +893,11 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
   String _hubLabel(AppL10n l, String key) {
     const labels = <String, Map<String, String>>{
       'de': {
-        'teaching': 'Unterricht & Alltag',
-        'design': 'Design & System',
-        'ai': 'KI & Smarte Features',
-        'data_support': 'Daten, App & Support',
+        'teaching': 'Schule & Stundenplan',
+        'design': 'Darstellung & Hinweise',
+        'ai': 'KI & Auswertungen',
+        'account_data': 'Konto & Daten',
+        'data_support': 'App & Support',
         'search_hint': 'Einstellungen durchsuchen…',
         'search_empty': 'Keine passenden Einstellungen gefunden',
         'feedback_report': 'Feedback & Problem melden',
@@ -889,8 +905,9 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
       'en': {
         'teaching': 'Classes & daily life',
         'design': 'Design & system',
-        'ai': 'AI & smart features',
-        'data_support': 'Data, app & support',
+        'ai': 'AI & insights',
+        'account_data': 'Account & data',
+        'data_support': 'App & support',
         'search_hint': 'Search settings…',
         'search_empty': 'No matching settings found',
         'feedback_report': 'Feedback & report issue',
@@ -898,8 +915,9 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
       'fr': {
         'teaching': 'Cours & quotidien',
         'design': 'Design & système',
-        'ai': 'IA & fonctions intelligentes',
-        'data_support': 'Données, app & support',
+        'ai': 'IA & analyses',
+        'account_data': 'Compte & données',
+        'data_support': 'App & support',
         'search_hint': 'Rechercher dans les paramètres…',
         'search_empty': 'Aucun paramètre correspondant',
         'feedback_report': 'Avis & signaler un problème',
@@ -907,8 +925,9 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
       'es': {
         'teaching': 'Clases y día a día',
         'design': 'Diseño y sistema',
-        'ai': 'IA y funciones inteligentes',
-        'data_support': 'Datos, app y soporte',
+        'ai': 'IA y análisis',
+        'account_data': 'Cuenta y datos',
+        'data_support': 'App y soporte',
         'search_hint': 'Buscar ajustes…',
         'search_empty': 'No se encontraron ajustes',
         'feedback_report': 'Comentarios y reportar problema',
@@ -1062,7 +1081,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
                 decoration: BoxDecoration(
                   color: selected
                       ? cs.primaryContainer
-                      : cs.surfaceContainerHighest.withValues(alpha: 0.55),
+                      : untisCardSurfaceColor(cs),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: selected
@@ -1081,7 +1100,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
                         color: selected
                             ? cs.primary
                             : cs.primaryContainer,
-                        borderRadius: BorderRadius.circular(10),
+                        shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
                       child: initials.isNotEmpty
@@ -1164,84 +1183,12 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
     );
   }
 
-  Widget _buildSearchBar(BuildContext context, AppL10n l) {
-    final cs = Theme.of(context).colorScheme;
-    final tokens = untisThemeTokensOf(context);
-    final isExpressive = _usesExpressiveComponents(context);
-    final double defaultRadius = isExpressive ? 28.0 : tokens.surfaceRadius;
-    final radius = BorderRadius.circular(
-      _resolvedSurfaceCornerRadius(defaultRadius),
-    );
-
-    return ThemedSurface(
-      borderRadius: radius,
-      color: isExpressive
-          ? cs.surfaceContainerHigh.withValues(alpha: 0.55)
-          : null,
-      border: Border.all(
-        color: tokens.id == AppThemeId.manga
-            ? cs.outline
-            : cs.outlineVariant.withValues(alpha: isExpressive ? 0.20 : 0.32),
-        width: tokens.borderWidth,
-      ),
-      respectSurfaceCornerPreference: false,
-      showShadow: false,
-      child: TextField(
-        key: const ValueKey('settings-search-field'),
-        controller: _searchController,
-        onChanged: (value) => setState(() => _searchQuery = value),
-        textAlignVertical: TextAlignVertical.center,
-        style: GoogleFonts.outfit(
-          fontSize: 15,
-          fontWeight: FontWeight.w500,
-          color: cs.onSurface,
-        ),
-        decoration: InputDecoration(
-          isDense: true,
-          filled: false,
-          fillColor: Colors.transparent,
-          hintText: _hubLabel(l, 'search_hint'),
-          hintStyle: GoogleFonts.outfit(
-            fontSize: 15,
-            fontWeight: FontWeight.w500,
-            color: cs.onSurfaceVariant.withValues(alpha: 0.75),
-          ),
-          prefixIcon: Icon(Icons.search_rounded, size: 21, color: cs.primary),
-          prefixIconConstraints: const BoxConstraints(
-            minWidth: 44,
-            minHeight: 44,
-          ),
-          suffixIcon: _searchQuery.isNotEmpty
-              ? IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(
-                    Icons.close_rounded,
-                    size: 18,
-                    color: cs.onSurfaceVariant,
-                  ),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _searchQuery = '');
-                  },
-                )
-              : null,
-          contentPadding: const EdgeInsets.symmetric(
-            horizontal: 16,
-            vertical: 12,
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-        ),
-      ),
-    );
-  }
-
   Widget _buildHubItem(
     BuildContext context,
     _SettingsHubItem item, {
     required bool expanded,
     required List<_SettingsHubItem> allItems,
+    BorderRadius? itemRadius,
   }) {
     final cs = Theme.of(context).colorScheme;
     final itemIndex = allItems.indexOf(item);
@@ -1249,100 +1196,117 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
         expanded && item.pageBuilder != null && itemIndex == _selectedDetail;
     final isExpressive = _usesExpressiveComponents(context);
 
+    final effectiveRadius =
+        itemRadius ?? BorderRadius.circular(isExpressive ? 24 : 16);
+    final titleColor = selected
+        ? (isExpressive ? cs.onPrimaryContainer : cs.onSecondaryContainer)
+        : cs.onSurface;
+    final subtitleColor = selected
+        ? (isExpressive
+              ? cs.onPrimaryContainer.withValues(alpha: 0.8)
+              : cs.onSecondaryContainer.withValues(alpha: 0.8))
+        : cs.onSurfaceVariant;
+    final trailingColor = selected
+        ? (isExpressive ? cs.onPrimaryContainer : cs.primary)
+        : cs.onSurfaceVariant.withValues(alpha: 0.8);
+
+    final rowContent = InkWell(
+      borderRadius: effectiveRadius,
+      onTap: () => _activateItem(
+        context,
+        item,
+        expanded: expanded,
+        allItems: allItems,
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: isExpressive ? 16 : (selected ? 12 : 16),
+          vertical: isExpressive ? 13 : 10,
+        ),
+        child: Row(
+          children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              width: isExpressive ? 44 : 40,
+              height: isExpressive ? 44 : 40,
+              decoration: BoxDecoration(
+                color: selected
+                    ? item.iconColor.withValues(alpha: 0.24)
+                    : item.iconBackground,
+                shape: isExpressive ? BoxShape.circle : BoxShape.rectangle,
+                borderRadius: isExpressive ? null : BorderRadius.circular(13),
+              ),
+              child: Icon(
+                item.icon,
+                color: item.iconColor,
+                size: isExpressive ? 22 : 20,
+              ),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    item.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      fontWeight: selected
+                          ? FontWeight.w800
+                          : (isExpressive ? FontWeight.w600 : FontWeight.w700),
+                      fontSize: 15.5,
+                      color: titleColor,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    item.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: GoogleFonts.outfit(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
+                      color: subtitleColor,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 10),
+            Icon(
+              item.pageBuilder != null
+                  ? (selected ? Icons.check_rounded : Icons.chevron_right_rounded)
+                  : Icons.open_in_new_rounded,
+              size: 21,
+              color: trailingColor,
+            ),
+          ],
+        ),
+      ),
+    );
+
     final tile = Semantics(
       button: true,
       selected: selected,
       label: '${item.title}. ${item.subtitle}',
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOutCubic,
-        margin: selected
-            ? const EdgeInsets.symmetric(horizontal: 6, vertical: 4)
-            : EdgeInsets.zero,
-        decoration: BoxDecoration(
-          color: selected
-              ? cs.secondaryContainer.withValues(alpha: 0.85)
-              : Colors.transparent,
-          borderRadius: BorderRadius.circular(isExpressive ? 20 : 16),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(isExpressive ? 20 : 16),
-          onTap: () => _activateItem(
-            context,
-            item,
-            expanded: expanded,
-            allItems: allItems,
-          ),
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: selected ? 12 : 16,
-              vertical: isExpressive ? 11 : 10,
+      child: isExpressive
+          ? rowContent
+          : AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              curve: Curves.easeOutCubic,
+              margin: selected
+                  ? const EdgeInsets.symmetric(horizontal: 6, vertical: 4)
+                  : EdgeInsets.zero,
+              decoration: BoxDecoration(
+                color: selected
+                    ? cs.secondaryContainer.withValues(alpha: 0.85)
+                    : Colors.transparent,
+                borderRadius: effectiveRadius,
+              ),
+              child: rowContent,
             ),
-            child: Row(
-              children: [
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: isExpressive ? 44 : 40,
-                  height: isExpressive ? 44 : 40,
-                  decoration: BoxDecoration(
-                    color: selected
-                        ? item.iconColor.withValues(alpha: 0.24)
-                        : item.iconBackground,
-                    borderRadius: BorderRadius.circular(isExpressive ? 14 : 13),
-                  ),
-                  child: Icon(item.icon, color: item.iconColor, size: isExpressive ? 22 : 20),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Text(
-                        item.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
-                          fontWeight: selected
-                              ? FontWeight.w800
-                              : FontWeight.w700,
-                          fontSize: 15.5,
-                          color: selected
-                              ? cs.onSecondaryContainer
-                              : cs.onSurface,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        item.subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w500,
-                          fontSize: 13,
-                          color: selected
-                              ? cs.onSecondaryContainer.withValues(alpha: 0.8)
-                              : cs.onSurfaceVariant,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Icon(
-                  item.pageBuilder != null
-                      ? (selected
-                            ? Icons.check_rounded
-                            : Icons.chevron_right_rounded)
-                      : Icons.open_in_new_rounded,
-                  size: 21,
-                  color: selected ? cs.primary : cs.onSurfaceVariant.withValues(alpha: 0.8),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
 
     return Tooltip(
@@ -1365,6 +1329,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
     if (items.isEmpty) return const SizedBox.shrink();
     final cs = Theme.of(context).colorScheme;
     final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1374,7 +1339,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
           child: Text(
             title,
             style: GoogleFonts.outfit(
-              fontWeight: FontWeight.w800,
+              fontWeight: isExpressive ? FontWeight.w700 : FontWeight.w800,
               fontSize: tokens.id == AppThemeId.manga ? 20 : 13.5,
               color: cs.primary,
               letterSpacing: tokens.id == AppThemeId.cyber ? 1.1 : 0.3,
@@ -1387,8 +1352,57 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
             surfaceCornerRadiusNotifier,
           ]),
           builder: (context, _) {
-            final isExpressive = _usesExpressiveComponents(context);
-            final double defaultRadius = isExpressive ? 26.0 : tokens.surfaceRadius;
+            if (isExpressive) {
+              final outerRadius = _resolvedSurfaceCornerRadius(24.0);
+              final cardColor = untisCardSurfaceColor(cs);
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (var index = 0; index < items.length; index++) ...[
+                    Builder(
+                      builder: (context) {
+                        final item = items[index];
+                        final itemIndex = allItems.indexOf(item);
+                        final selected =
+                            expanded &&
+                            item.pageBuilder != null &&
+                            itemIndex == _selectedDetail;
+                        final itemRadius = _settingsSegmentBorderRadius(
+                          index: index,
+                          count: items.length,
+                          outerRadius: outerRadius,
+                        );
+                        return ThemedSurface(
+                          borderRadius: itemRadius,
+                          color: selected ? cs.primaryContainer : cardColor,
+                          border: Border.all(
+                            color: Colors.transparent,
+                            width: 0,
+                          ),
+                          respectSurfaceCornerPreference: false,
+                          showShadow: false,
+                          child: Material(
+                            type: MaterialType.transparency,
+                            borderRadius: itemRadius,
+                            child: _buildHubItem(
+                              context,
+                              item,
+                              expanded: expanded,
+                              allItems: allItems,
+                              itemRadius: itemRadius,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                    if (index < items.length - 1) const SizedBox(height: 3),
+                  ],
+                ],
+              );
+            }
+
+            final double defaultRadius = tokens.surfaceRadius;
             final groupRadius = BorderRadius.circular(
               _resolvedSurfaceCornerRadius(defaultRadius),
             );
@@ -1397,7 +1411,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
               border: Border.all(
                 color: tokens.id == AppThemeId.manga
                     ? cs.outline
-                    : cs.outlineVariant.withValues(alpha: isExpressive ? 0.20 : 0.30),
+                    : cs.outlineVariant.withValues(alpha: 0.30),
                 width: tokens.borderWidth,
               ),
               respectSurfaceCornerPreference: false,
@@ -1419,9 +1433,9 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
                         Divider(
                           height: 1,
                           thickness: 0.7,
-                          indent: isExpressive ? 74 : 68,
+                          indent: 68,
                           endIndent: 16,
-                          color: cs.outlineVariant.withValues(alpha: isExpressive ? 0.20 : 0.26),
+                          color: cs.outlineVariant.withValues(alpha: 0.26),
                         ),
                     ],
                   ],
@@ -1469,7 +1483,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
           : harmonized;
       return _SettingsHubItem(
         icon: icon,
-        iconBackground: harmonized.withValues(alpha: isDark ? 0.22 : 0.14),
+        iconBackground: harmonized.withValues(alpha: isDark ? 0.24 : 0.20),
         iconColor: iconColor,
         title: title,
         subtitle: subtitle,
@@ -1513,21 +1527,13 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
           'darstellung erscheinungsbild design theme dark mode amoled blur hintergrund icon sprache language material you',
       pageBuilder: () => const SettingsAppearancePage(),
     );
-    final widgetsItem = makeItem(
-      semanticColor: const Color(0xFF3949AB),
-      icon: Icons.widgets_rounded,
-      title: l.widgets,
-      subtitle: l.widgetAccount,
-      searchKeywords: 'widgets homescreen startbildschirm editor',
-      pageBuilder: () => const SettingsWidgetsPage(),
-    );
     final notificationsItem = makeItem(
       semanticColor: const Color(0xFFF57C00),
       icon: Icons.notifications_active_rounded,
       title: l.settingsHubNotifications,
       subtitle: l.settingsProgressivePush,
       searchKeywords:
-          'benachrichtigungen push notifications briefing vertretung raumwechsel',
+          'benachrichtigungen push notifications briefing vertretung raumwechsel widgets homescreen startbildschirm editor',
       pageBuilder: () => const SettingsNotificationsPage(),
     );
     final alarmItem = !kIsWeb && Platform.isAndroid
@@ -1601,23 +1607,25 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
     final teachingItems = <_SettingsHubItem>[
       timetableItem,
       subjectsItem,
-      wrappedItem,
     ].where((item) => _matchesQuery(item, _searchQuery)).toList();
 
     final designItems = <_SettingsHubItem>[
       appearanceItem,
-      widgetsItem,
       notificationsItem,
       ?alarmItem,
     ].where((item) => _matchesQuery(item, _searchQuery)).toList();
 
     final aiItems = <_SettingsHubItem>[
       aiItem,
+      wrappedItem,
+    ].where((item) => _matchesQuery(item, _searchQuery)).toList();
+
+    final accountDataItems = <_SettingsHubItem>[
+      accountItem,
+      backupItem,
     ].where((item) => _matchesQuery(item, _searchQuery)).toList();
 
     final dataSupportItems = <_SettingsHubItem>[
-      accountItem,
-      backupItem,
       ?updatesItem,
       feedbackReportItem,
       supportItem,
@@ -1633,7 +1641,6 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
       aiItem,
       backupItem,
       accountItem,
-      widgetsItem,
       ?alarmItem,
       ?updatesItem,
       supportItem,
@@ -1645,6 +1652,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
         teachingItems.isNotEmpty ||
         designItems.isNotEmpty ||
         aiItems.isNotEmpty ||
+        accountDataItems.isNotEmpty ||
         dataSupportItems.isNotEmpty;
 
     Widget settingsList({required bool expanded}) {
@@ -1655,7 +1663,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
           ? 24.0
           : 16.0;
       final bottom = mq.padding.bottom + (expanded ? 28 : 118);
-      final top = expanded ? 10.0 : (mq.padding.top + kToolbarHeight + 10);
+      final top = expanded ? 10.0 : (mq.padding.top + kToolbarHeight + 32);
 
       final sections = <Widget>[];
       void addSection(String key, List<_SettingsHubItem> sectionItems) {
@@ -1675,6 +1683,7 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
       addSection('teaching', teachingItems);
       addSection('design', designItems);
       addSection('ai', aiItems);
+      addSection('account_data', accountDataItems);
       addSection('data_support', dataSupportItems);
 
       return CustomScrollView(
@@ -1689,32 +1698,24 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
             padding: EdgeInsets.fromLTRB(horizontal, top, horizontal, bottom),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                _buildSearchBar(context, l),
+                UntisSearchBar(
+                  fieldKey: const ValueKey('settings-search-field'),
+                  controller: _searchController,
+                  hintText: _hubLabel(l, 'search_hint'),
+                  hasText: _searchQuery.isNotEmpty,
+                  onChanged: (value) => setState(() => _searchQuery = value),
+                  onClear: () => setState(() => _searchQuery = ''),
+                ),
                 const SizedBox(height: 14),
                 if (hasAnySearchMatch)
                   ...sections
                 else
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 36),
-                    child: Column(
-                      children: [
-                        Icon(
-                          Icons.search_off_rounded,
-                          size: 36,
-                          color: cs.onSurfaceVariant.withValues(alpha: 0.6),
-                        ),
-                        const SizedBox(height: 10),
-                        Text(
-                          _hubLabel(l, 'search_empty'),
-                          textAlign: TextAlign.center,
-                          style: GoogleFonts.outfit(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: cs.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
+                  buildUnifiedEmptyState(
+                    context: context,
+                    icon: Icons.search_off_rounded,
+                    title: _hubLabel(l, 'search_empty'),
+                    hint: '',
+                    compact: true,
                   ),
               ]),
             ),
@@ -1723,24 +1724,20 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
       );
     }
 
-    return Scaffold(
+    return UntisPageScaffold(
+      title: l.settingsTitle,
+      headerStyle: UntisHeaderStyle.mainTab,
+      showAppBar: !expanded,
       extendBodyBehindAppBar: !expanded,
-      backgroundColor: Colors.transparent,
-      appBar: expanded
-          ? null
-          : _mainTabHeaderAppBar(
-              context,
-              l.settingsTitle,
-              actions: [
-                _buildAppBarAccountBadge(
-                  context,
-                  l: l,
-                  accountItem: accountItem,
-                  expanded: false,
-                  allItems: items,
-                ),
-              ],
-            ),
+      actions: [
+        _buildAppBarAccountBadge(
+          context,
+          l: l,
+          accountItem: accountItem,
+          expanded: false,
+          allItems: items,
+        ),
+      ],
       body: LayoutBuilder(
         builder: (context, _) {
           if (!expanded) return settingsList(expanded: false);
@@ -1755,52 +1752,43 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
               .clamp(280.0, 380.0)
               .toDouble();
 
-          return Row(
-            key: const ValueKey('settings-master-detail'),
-            children: [
-              SizedBox(
-                width: masterWidth,
-                child: Column(
-                  children: [
-                    SizedBox(
-                      height: mq.padding.top + kToolbarHeight,
-                      child: Padding(
-                        padding: EdgeInsets.only(top: mq.padding.top),
-                        child: _mainTabHeaderAppBar(
+          return UntisMasterDetailLayout(
+            rowKey: const ValueKey('settings-master-detail'),
+            masterWidth: masterWidth,
+            master: Column(
+              children: [
+                SizedBox(
+                  height: mq.padding.top + kToolbarHeight,
+                  child: Padding(
+                    padding: EdgeInsets.only(top: mq.padding.top),
+                    child: buildUntisPageHeader(
+                      context,
+                      l.settingsTitle,
+                      style: UntisHeaderStyle.mainTab,
+                      actions: [
+                        _buildAppBarAccountBadge(
                           context,
-                          l.settingsTitle,
-                          actions: [
-                            _buildAppBarAccountBadge(
-                              context,
-                              l: l,
-                              accountItem: accountItem,
-                              expanded: true,
-                              allItems: items,
-                            ),
-                          ],
+                          l: l,
+                          accountItem: accountItem,
+                          expanded: true,
+                          allItems: items,
                         ),
-                      ),
+                      ],
                     ),
-                    Expanded(child: settingsList(expanded: true)),
-                  ],
-                ),
-              ),
-              VerticalDivider(
-                width: 1,
-                color: cs.outlineVariant.withValues(alpha: 0.45),
-              ),
-              Expanded(
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  child: KeyedSubtree(
-                    key: ValueKey('settings-detail-$detailIndex'),
-                    child: SafeArea(bottom: false, child: detail),
                   ),
                 ),
+                Expanded(child: settingsList(expanded: true)),
+              ],
+            ),
+            detail: AnimatedSwitcher(
+              duration: const Duration(milliseconds: 220),
+              switchInCurve: Curves.easeOutCubic,
+              switchOutCurve: Curves.easeInCubic,
+              child: KeyedSubtree(
+                key: ValueKey('settings-detail-$detailIndex'),
+                child: SafeArea(bottom: false, child: detail),
               ),
-            ],
+            ),
           );
         },
       ),

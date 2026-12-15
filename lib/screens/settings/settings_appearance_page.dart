@@ -73,45 +73,6 @@ class SettingsAppearancePage extends StatelessWidget {
     });
   }
 
-  void _showMonochromeLessonColorDialog(BuildContext context) {
-    final l = appL10nFor(appLocaleNotifier.value);
-    _showUntisRgbColorPickerSheet(
-      context: context,
-      title: l.settingsCustomColor,
-      initialColor: Color(monochromeLessonColorNotifier.value),
-      onReset: () => _settingsSetMonochromeLessonColor(0xFF757575),
-    ).then((picked) {
-      if (picked != null) {
-        _settingsSetMonochromeLessonColor(picked.toARGB32());
-      }
-    });
-  }
-
-  String _transitionLabel(AppL10n l, int index) {
-    switch (index) {
-      case 0:
-        return l.settingsPageTransitionBounce;
-      case 1:
-        return l.settingsPageTransitionFade;
-      case 2:
-        return l.settingsPageTransitionSlide;
-      case 3:
-        return l.settingsPageTransitionZoom;
-      case 4:
-        return l.settingsPageTransitionBlur;
-      case 5:
-        return l.settingsPageTransitionEaseIn;
-      case 6:
-        return l.settingsPageTransitionEaseOut;
-      case 7:
-        return l.settingsPageTransitionExpo;
-      case 8:
-        return l.settingsPageTransitionDefault;
-      default:
-        return l.settingsPageTransitionBounce;
-    }
-  }
-
   String _surfaceCornerModeLabel(AppL10n l, int mode) {
     switch (mode) {
       case 1:
@@ -197,52 +158,6 @@ class SettingsAppearancePage extends StatelessWidget {
           .toList(),
     ).then((value) {
       if (value != null) _settingsSetAppIcon(value);
-    });
-  }
-
-  IconData _transitionIcon(int index) {
-    switch (index) {
-      case 0:
-        return Icons.animation_rounded;
-      case 1:
-        return Icons.opacity_rounded;
-      case 2:
-        return Icons.swipe_rounded;
-      case 3:
-        return Icons.zoom_in_rounded;
-      case 4:
-        return Icons.blur_on_rounded;
-      case 5:
-        return Icons.arrow_upward_rounded;
-      case 6:
-        return Icons.arrow_back_rounded;
-      case 7:
-        return Icons.speed_rounded;
-      case 8:
-        return Icons.android_rounded;
-      default:
-        return Icons.animation_rounded;
-    }
-  }
-
-  void _showTransitionDialog(BuildContext context) {
-    final l = appL10nFor(appLocaleNotifier.value);
-    _showUnifiedOptionSheet<int>(
-      context: context,
-      title: l.settingsPageTransition,
-      subtitle: l.settingsPageTransitionDesc,
-      options: List.generate(9, (index) {
-        return _SheetOption(
-          value: index,
-          title: _transitionLabel(l, index),
-          icon: _transitionIcon(index),
-          selected: pageTransitionNotifier.value == index,
-        );
-      }),
-    ).then((value) {
-      if (value != null) {
-        _settingsSetPageTransition(value);
-      }
     });
   }
 
@@ -663,62 +578,13 @@ class SettingsAppearancePage extends StatelessWidget {
           animation: Listenable.merge([
             blurEnabledNotifier,
             surfaceCornerModeNotifier,
-            appBgBlurEnabledNotifier,
           ]),
           builder: (context, _) {
             final blurEnabled = blurEnabledNotifier.value;
             final cornerMode = surfaceCornerModeNotifier.value;
-            final appBgBlurEnabled = appBgBlurEnabledNotifier.value;
             return SettingsGroup(
               title: l.settingsAppearanceSurfaces,
               children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text(
-                      l.settingsHeaderStyle,
-                      style: GoogleFonts.outfit(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.w700,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                  ),
-                  ValueListenableBuilder<int>(
-                    valueListenable: headerStyleNotifier,
-                    builder: (context, style, _) => SizedBox(
-                      width: double.infinity,
-                      child: SegmentedButton<int>(
-                        showSelectedIcon: false,
-                        segments: [
-                          ButtonSegment(
-                            value: 0,
-                            label: Text(l.settingsHeaderStyleDefault),
-                          ),
-                          ButtonSegment(
-                            value: 1,
-                            label: Text(l.settingsHeaderStyleFade),
-                          ),
-                          ButtonSegment(
-                            value: 2,
-                            label: Text(l.settingsHeaderStyleBubbles),
-                          ),
-                        ],
-                        selected: {style},
-                        onSelectionChanged: (selection) {
-                          AppHaptics.selection();
-                          _settingsSetHeaderStyle(selection.first);
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
             if (capabilities.supportsBlur)
               ValueListenableBuilder<bool>(
                 valueListenable: blurEnabledNotifier,
@@ -824,46 +690,6 @@ class SettingsAppearancePage extends StatelessWidget {
                   },
                 ),
               ),
-            if (capabilities.supportsBlur)
-              SettingsSwitchTile(
-                icon: Icons.blur_linear_rounded,
-                iconBackgroundColor: cs.secondaryContainer.withValues(
-                  alpha: 0.7,
-                ),
-                iconColor: cs.onSecondaryContainer,
-                title: l.settingsAppBgBlur,
-                subtitle: l.settingsAppBgBlurDesc,
-                value: appBgBlurEnabled,
-                onChanged: _settingsSetAppBgBlurEnabled,
-              ),
-            if (capabilities.supportsBlur && appBgBlurEnabled)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 6, 14, 10),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l.settingsAppBgBlurAmount,
-                      style: GoogleFonts.outfit(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13,
-                        color: cs.onSurface,
-                      ),
-                    ),
-                    ValueListenableBuilder<double>(
-                      valueListenable: appBgBlurAmountNotifier,
-                      builder: (context, amount, _) {
-                        return HapticSlider(
-                          value: amount,
-                          min: 0,
-                          max: 40,
-                          onChanged: _settingsSetAppBgBlurAmount,
-                        );
-                      },
-                    ),
-                  ],
-                ),
-              ),
               ],
             );
           },
@@ -950,53 +776,6 @@ class SettingsAppearancePage extends StatelessWidget {
           title: l.settingsAppearanceMotion,
           children: [
             ValueListenableBuilder<bool>(
-              valueListenable: glowEffectsEnabledNotifier,
-              builder: (context, glowEnabled, _) {
-                return SettingsSwitchTile(
-                  icon: Icons.flare_rounded,
-                  iconBackgroundColor: cs.tertiaryContainer.withValues(
-                    alpha: 0.7,
-                  ),
-                  iconColor: cs.onTertiaryContainer,
-                  title: l.settingsGlowEffects,
-                  subtitle: l.settingsGlowEffectsDesc,
-                  value: glowEnabled,
-                  onChanged: _settingsSetGlowEffectsEnabled,
-                );
-              },
-            ),
-            ValueListenableBuilder<int>(
-              valueListenable: pageTransitionNotifier,
-              builder: (context, transition, _) {
-                return SettingsTile(
-                  icon: Icons.animation_rounded,
-                  iconBackgroundColor: cs.primaryContainer.withValues(
-                    alpha: 0.7,
-                  ),
-                  iconColor: cs.onPrimaryContainer,
-                  title: l.settingsPageTransition,
-                  subtitle: _transitionLabel(l, transition),
-                  onTap: () => _showTransitionDialog(context),
-                );
-              },
-            ),
-            ValueListenableBuilder<bool>(
-              valueListenable: swipeBackGestureNotifier,
-              builder: (context, enabled, _) {
-                return SettingsSwitchTile(
-                  icon: Icons.swipe_left_rounded,
-                  iconBackgroundColor: cs.tertiaryContainer.withValues(
-                    alpha: 0.7,
-                  ),
-                  iconColor: cs.onTertiaryContainer,
-                  title: l.settingsSwipeBack,
-                  subtitle: l.settingsSwipeBackDesc,
-                  value: enabled,
-                  onChanged: _settingsSetSwipeBackGesture,
-                );
-              },
-            ),
-            ValueListenableBuilder<bool>(
               valueListenable: mainTabFadeUpEnabledNotifier,
               builder: (context, enabled, _) {
                 return SettingsSwitchTile(
@@ -1013,37 +792,6 @@ class SettingsAppearancePage extends StatelessWidget {
               },
             ),
           ],
-        ),
-
-        ValueListenableBuilder<bool>(
-          valueListenable: monochromeLessonsNotifier,
-          builder: (context, monochromeEnabled, _) => SettingsGroup(
-            title: l.settingsAppearanceTimetable,
-            children: [
-              SettingsSwitchTile(
-                icon: Icons.tonality_rounded,
-                iconBackgroundColor: cs.surfaceContainerHighest,
-                iconColor: cs.onSurfaceVariant,
-                title: l.settingsMonochromeLessons,
-                subtitle: l.settingsMonochromeLessonsDesc,
-                value: monochromeEnabled,
-                onChanged: _settingsSetMonochromeLessons,
-              ),
-              if (monochromeEnabled)
-                ValueListenableBuilder<int>(
-                  valueListenable: monochromeLessonColorNotifier,
-                  builder: (context, color, _) => SettingsTile(
-                    icon: Icons.palette_rounded,
-                    iconBackgroundColor: Color(color).withValues(alpha: 0.18),
-                    iconColor: Color(color),
-                    title: l.settingsCustomColor,
-                    subtitle:
-                        '#${color.toRadixString(16).substring(2).toUpperCase()}',
-                    onTap: () => _showMonochromeLessonColorDialog(context),
-                  ),
-                ),
-            ],
-          ),
         ),
 
         SettingsGroup(

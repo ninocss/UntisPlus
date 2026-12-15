@@ -169,6 +169,84 @@ extension AppL10nCollections on AppL10n {
     _ => 'Blendet den KI-Tab und alle KI-Tools in der App ein oder aus.',
   };
 
+  String get settingsNextLessonRoomPush => switch (locale) {
+    'en' => 'Next room reminder',
+    'es' => 'Aviso de próxima aula',
+    'fr' => 'Rappel de la prochaine salle',
+    _ => 'Nächster Raum (Vorankündigung)',
+  };
+
+  String get settingsNextLessonRoomPushDesc => switch (locale) {
+    'en' =>
+      'Shows the upcoming room prominently with the subject underneath 30 and 5 min before class — even when the app is closed.',
+    'es' =>
+      'Muestra en grande el aula y debajo la asignatura 30 y 5 min antes de la clase, incluso con la app cerrada.',
+    'fr' =>
+      'Affiche la salle en grand avec la matière en dessous 30 et 5 min avant le cours, même app fermée.',
+    _ =>
+      'Zeigt 30 und 5 Min. vor der nächsten Stunde groß den Raum und darunter das Fach – auch bei geschlossener App.',
+  };
+
+  String get settingsNextLessonRoom30Min => switch (locale) {
+    'en' => '30 minutes before',
+    'es' => '30 minutos antes',
+    'fr' => '30 minutes avant',
+    _ => '30 Minuten vorher',
+  };
+
+  String get settingsNextLessonRoom30MinDesc => switch (locale) {
+    'en' => 'First reminder half an hour before class.',
+    'es' => 'Primer aviso media hora antes.',
+    'fr' => 'Premier rappel une demi-heure avant.',
+    _ => 'Erste Erinnerung eine halbe Stunde vor Beginn.',
+  };
+
+  String get settingsNextLessonRoom5Min => switch (locale) {
+    'en' => '5 minutes before',
+    'es' => '5 minutos antes',
+    'fr' => '5 minutes avant',
+    _ => '5 Minuten vorher',
+  };
+
+  String get settingsNextLessonRoom5MinDesc => switch (locale) {
+    'en' => 'Final reminder right before class starts.',
+    'es' => 'Último aviso justo antes de empezar.',
+    'fr' => 'Dernier rappel juste avant le début.',
+    _ => 'Kurze Erinnerung kurz vor Stundenbeginn.',
+  };
+
+  String get notificationChannelNextLessonRoomName => switch (locale) {
+    'en' => 'Next room',
+    'es' => 'Próxima aula',
+    'fr' => 'Prochaine salle',
+    _ => 'Nächster Raum',
+  };
+
+  String get notificationChannelNextLessonRoomDesc => switch (locale) {
+    'en' =>
+      'Reminders 30 and 5 minutes before your next lesson with a prominent room display.',
+    'es' =>
+      'Avisos 30 y 5 minutos antes de la siguiente clase con el aula destacada.',
+    'fr' =>
+      'Rappels 30 et 5 minutes avant le prochain cours avec affichage agrandi de la salle.',
+    _ =>
+      'Erinnerungen 30 und 5 Minuten vor der nächsten Stunde mit großer Raumanzeige.',
+  };
+
+  String get nextLessonRoomUnknown => switch (locale) {
+    'en' => 'No room',
+    'es' => 'Sin aula',
+    'fr' => 'Aucune salle',
+    _ => 'Kein Raum',
+  };
+
+  String nextLessonInMinutes(int minutes) => switch (locale) {
+    'en' => 'In $minutes min',
+    'es' => 'En $minutes min',
+    'fr' => 'Dans $minutes min',
+    _ => 'In $minutes Min.',
+  };
+
   List<String> get weekDayShort => <String>[
     weekDayShortMonday,
     weekDayShortTuesday,
@@ -787,7 +865,7 @@ extension AppL10nCollections on AppL10n {
     'de': {
       'navWeek': 'Woche',
       'navHomework': 'Hausaufgaben',
-      'navExams': 'Prüfungen',
+      'navExams': 'Yours',
       'navInfo': 'Info',
       'navMenu': 'Menü',
       'navAi': 'KI',
@@ -2039,7 +2117,7 @@ Use "useThemeColors": true unless the prompt asks for specific colors.
     'en': {
       'navWeek': 'Week',
       'navHomework': 'Homework',
-      'navExams': 'Exams',
+      'navExams': 'Yours',
       'navInfo': 'Info',
       'navMenu': 'Menu',
       'navAi': 'AI',
@@ -3265,7 +3343,7 @@ Use "useThemeColors": true unless the prompt asks for specific colors.
       'gradesWeightLabelShort': 'Coef.',
       'navWeek': 'Semaine',
       'navHomework': 'Devoirs',
-      'navExams': 'Examens',
+      'navExams': 'Yours',
       'navInfo': 'Infos',
       'navMenu': 'Menu',
       'navAi': 'IA',
@@ -4518,7 +4596,7 @@ Use "useThemeColors": true unless the prompt asks for specific colors.
       'gradesWeightLabelShort': 'Peso',
       'navWeek': 'Semana',
       'navHomework': 'Deberes',
-      'navExams': 'Exámenes',
+      'navExams': 'Yours',
       'navInfo': 'Info',
       'navMenu': 'Menú',
       'navAi': 'IA',

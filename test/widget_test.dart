@@ -120,7 +120,6 @@ void main() {
     appLocaleNotifier.value = 'de';
     activeUntisAccountId = null;
     untisAccountsNotifier.value = const [];
-    pageTransitionNotifier.value = 0;
     themeModeNotifier.value = ThemeMode.light;
     visualThemeNotifier.value = AppThemeId.defaultTheme;
     blurEnabledNotifier.value = true;
@@ -1217,13 +1216,24 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Focus Blur prepares its filter at startup', (tester) async {
-    pageTransitionNotifier.value = 4;
-
+  testWidgets('UntisPlusApp configures ProgressiveBackPageTransitionsBuilder on all platforms', (tester) async {
     await tester.pumpWidget(const UntisPlusApp(startScreen: SizedBox.expand()));
     await tester.pump();
 
-    expect(find.byKey(const ValueKey('focus-blur-warmup')), findsOneWidget);
+    final app = tester.widget<MaterialApp>(find.byType(MaterialApp));
+    final builders = app.theme!.pageTransitionsTheme.builders;
+    for (final platform in const [
+      TargetPlatform.android,
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+      TargetPlatform.linux,
+      TargetPlatform.windows,
+    ]) {
+      expect(
+        builders[platform],
+        isA<ProgressiveBackPageTransitionsBuilder>(),
+      );
+    }
     expect(tester.takeException(), isNull);
   });
 

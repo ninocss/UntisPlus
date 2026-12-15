@@ -1300,18 +1300,21 @@ class _CustomWidgetEditorPageState extends State<CustomWidgetEditorPage> {
   Widget build(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
     if (_loading) {
-      return Scaffold(
-        appBar: _settingsHeaderAppBar(context, l.editor),
-        body: const Center(child: CircularProgressIndicator()),
+      return UntisPageScaffold(
+        title: l.editor,
+        headerStyle: UntisHeaderStyle.settings,
+        withAnimatedBackground: true,
+        body: const UntisLoadingState(topPadding: 0),
       );
     }
 
     final config = _selected;
     return Scaffold(
       extendBodyBehindAppBar: true,
-      appBar: _settingsHeaderAppBar(
+      appBar: buildUntisPageHeader(
         context,
         l.editor,
+        style: UntisHeaderStyle.settings,
         actions: [
           IconButton(
             tooltip: l.commonUndo,

@@ -242,168 +242,182 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
         )
         .toList();
 
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      extendBodyBehindAppBar: true,
-      appBar: _mainTabHeaderAppBar(
-        context,
-        _tabController.index == 0
-            ? l.examsTitle
-            : (_tabController.index == 1 ? l.homeworkTitle : l.gradesTitle),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8),
-            child: _tabController.index == 2
-                ? IconButton(
-                    tooltip: l.gradesAddTitle,
+    return UntisPageScaffold(
+      title: _tabController.index == 0
+          ? l.examsTitle
+          : (_tabController.index == 1 ? l.homeworkTitle : l.gradesTitle),
+      headerStyle: UntisHeaderStyle.mainTab,
+      actions: [
+        Padding(
+          padding: const EdgeInsets.only(right: UntisSpacing.sm),
+          child: _tabController.index == 2
+              ? IconButton(
+                  tooltip: l.gradesAddTitle,
+                  icon: const Icon(Icons.add_rounded),
+                  onPressed: () =>
+                      _gradesTrackerKey.currentState?.showAddGradeDialog(),
+                )
+              : _untisDropdownMenu(
+                  context: context,
+                  menuChildren: _tabController.index == 0
+                      ? [
+                          MenuItemButton(
+                            leadingIcon: const Icon(Icons.edit_note_rounded),
+                            onPressed: () => _showAddExamDialog(context),
+                            child: Text(l.examsActionCustom),
+                          ),
+                          if (aiEnabledNotifier.value)
+                            MenuItemButton(
+                              leadingIcon: const Icon(
+                                Icons.upload_file_rounded,
+                              ),
+                              onPressed: _importExamsWithAI,
+                              child: Text(l.examsActionImport),
+                            ),
+                          MenuItemButton(
+                            leadingIcon: const Icon(Icons.ios_share_rounded),
+                            onPressed: _exportCustomExams,
+                            child: Text(l.examsActionExport),
+                          ),
+                        ]
+                      : [
+                          MenuItemButton(
+                            leadingIcon: const Icon(Icons.edit_note_rounded),
+                            onPressed: () => _showAddHomeworkDialog(context),
+                            child: Text(l.homeworkActionCustom),
+                          ),
+                          if (aiEnabledNotifier.value)
+                            MenuItemButton(
+                              leadingIcon: const Icon(
+                                Icons.upload_file_rounded,
+                              ),
+                              onPressed: () => _importHomeworkWithAI(context),
+                              child: Text(l.homeworkActionImport),
+                            ),
+                        ],
+                  builder: (context, controller, child) => IconButton(
+                    tooltip: _tabController.index == 0
+                        ? l.examsAddTitle
+                        : l.homeworkAddTitle,
                     icon: const Icon(Icons.add_rounded),
-                    onPressed: () =>
-                        _gradesTrackerKey.currentState?.showAddGradeDialog(),
-                  )
-                : _untisDropdownMenu(
-                    context: context,
-                    menuChildren: _tabController.index == 0
-                        ? [
-                            MenuItemButton(
-                              leadingIcon: const Icon(Icons.edit_note_rounded),
-                              onPressed: () => _showAddExamDialog(context),
-                              child: Text(l.examsActionCustom),
-                            ),
-                            if (aiEnabledNotifier.value)
-                              MenuItemButton(
-                                leadingIcon: const Icon(
-                                  Icons.upload_file_rounded,
-                                ),
-                                onPressed: _importExamsWithAI,
-                                child: Text(l.examsActionImport),
-                              ),
-                            MenuItemButton(
-                              leadingIcon: const Icon(Icons.ios_share_rounded),
-                              onPressed: _exportCustomExams,
-                              child: Text(l.examsActionExport),
-                            ),
-                          ]
-                        : [
-                            MenuItemButton(
-                              leadingIcon: const Icon(Icons.edit_note_rounded),
-                              onPressed: () => _showAddHomeworkDialog(context),
-                              child: Text(l.homeworkActionCustom),
-                            ),
-                            if (aiEnabledNotifier.value)
-                              MenuItemButton(
-                                leadingIcon: const Icon(
-                                  Icons.upload_file_rounded,
-                                ),
-                                onPressed: () => _importHomeworkWithAI(context),
-                                child: Text(l.homeworkActionImport),
-                              ),
-                          ],
-                    builder: (context, controller, child) => IconButton(
-                      tooltip: _tabController.index == 0
-                          ? l.examsAddTitle
-                          : l.homeworkAddTitle,
-                      icon: const Icon(Icons.add_rounded),
-                      onPressed: () => controller.isOpen
-                          ? controller.close()
-                          : controller.open(),
-                    ),
+                    onPressed: () => controller.isOpen
+                        ? controller.close()
+                        : controller.open(),
                   ),
+                ),
+        ),
+      ],
+      bottom: buildUntisPageTabBar(
+        context,
+        controller: _tabController,
+        selectedIndex: _tabController.index,
+        onTap: (_) => setState(() {}),
+        items: [
+          UntisPageTab(
+            icon: Icons.assignment_late_outlined,
+            selectedIcon: Icons.assignment_late_rounded,
+            label: l.examsTitle,
+          ),
+          UntisPageTab(
+            icon: Icons.assignment_turned_in_outlined,
+            selectedIcon: Icons.assignment_turned_in_rounded,
+            label: l.navHomework,
+          ),
+          UntisPageTab(
+            icon: Icons.auto_graph_outlined,
+            selectedIcon: Icons.auto_graph_rounded,
+            label: l.navGrades,
           ),
         ],
-        bottom: _mainSectionTabBar(
-          context,
-          controller: _tabController,
-          onTap: (index) => setState(() {}),
-          items: [
-            (icon: Icons.assignment_late_rounded, label: l.navExams),
-            (icon: Icons.assignment_rounded, label: l.navHomework),
-            (icon: Icons.auto_graph_rounded, label: l.navGrades),
-          ],
-        ),
       ),
       body: Builder(
         builder: (context) => TabBarView(
           controller: _tabController,
           children: [
-            ExpressiveRefreshIndicator(
+            UntisScrollBody(
+              isTabPage: true,
               onRefresh: _refreshExams,
-              child: ListView(
-                padding: UntisLayout.pagePadding(
-                  context,
-                  bottom: 132,
-                ).copyWith(top: MediaQuery.paddingOf(context).top + 16),
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                children: [
-                  if (_loading) ...[
-                    const SizedBox(height: 140),
-                    const Center(child: CircularProgressIndicator()),
-                  ] else if (exams.isEmpty) ...[
-                    _buildUnifiedEmptyState(
+              emptyState: !_loading && exams.isEmpty
+                  ? buildUnifiedEmptyState(
                       context: context,
                       icon: Icons.assignment_outlined,
                       title: l.examsNone,
                       hint: l.examsNoneHint,
-                      action: TextButton.icon(
+                      action: FilledButton.icon(
                         onPressed: _refreshExams,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: Text(
                           l.reload,
                           style: GoogleFonts.outfit(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
                           ),
                         ),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: UntisSpacing.xxl,
+                            vertical: UntisSpacing.lg,
+                          ),
+                          shape: _legacyButtonShape(context, 20),
+                        ),
                       ),
+                    )
+                  : null,
+              children: [
+                if (_loading)
+                  const UntisLoadingState(topPadding: 140)
+                else if (exams.isNotEmpty) ...[
+                  if (upcoming.isNotEmpty) ...[
+                    buildSectionHeader(
+                      context,
+                      l.examsUpcoming,
+                      Icons.upcoming_rounded,
+                      count: upcoming.length,
                     ),
-                  ] else ...[
-                    if (upcoming.isNotEmpty) ...[
-                      _sectionHeader(
-                        context,
-                        l.examsUpcoming,
-                        Icons.upcoming_rounded,
-                        count: upcoming.length,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildAdaptiveCardGrid(
-                        context,
-                        upcoming.asMap().entries.map(
-                          (e) => _animatedExamCard(
-                            e.key,
-                            context,
-                            cs,
-                            e.value,
-                            true,
-                          ),
-                        ).toList(),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                    if (past.isNotEmpty) ...[
-                      _sectionHeader(
-                        context,
-                        l.examsPast,
-                        Icons.history_rounded,
-                        count: past.length,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildAdaptiveCardGrid(
-                        context,
-                        past.asMap().entries.map(
-                          (e) => _animatedExamCard(
-                            e.key,
-                            context,
-                            cs,
-                            e.value,
-                            false,
-                          ),
-                        ).toList(),
-                      ),
-                    ],
+                    const SizedBox(height: UntisSpacing.sm),
+                    UntisAdaptiveCardGrid(
+                      cards: upcoming
+                          .asMap()
+                          .entries
+                          .map(
+                            (e) => _animatedExamCard(
+                              e.key,
+                              context,
+                              cs,
+                              e.value,
+                              true,
+                            ),
+                          )
+                          .toList(),
+                    ),
+                    const SizedBox(height: UntisSpacing.sectionGap),
+                  ],
+                  if (past.isNotEmpty) ...[
+                    buildSectionHeader(
+                      context,
+                      l.examsPast,
+                      Icons.history_rounded,
+                      count: past.length,
+                    ),
+                    const SizedBox(height: UntisSpacing.sm),
+                    UntisAdaptiveCardGrid(
+                      cards: past
+                          .asMap()
+                          .entries
+                          .map(
+                            (e) => _animatedExamCard(
+                              e.key,
+                              context,
+                              cs,
+                              e.value,
+                              false,
+                            ),
+                          )
+                          .toList(),
+                    ),
                   ],
                 ],
-              ),
+              ],
             ),
             const _HomeworkView(),
             GradesTrackerPage(key: _gradesTrackerKey),
@@ -434,42 +448,15 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
     );
   }
 
-  Widget _countdownChip(ColorScheme cs, int? daysUntil) {
+  Widget _examCountdownBadge(ColorScheme cs, int daysUntil) {
     final l = appL10nFor(appLocaleNotifier.value);
-    if (daysUntil == null) return const SizedBox.shrink();
-    String text;
-    Color bg;
-    Color fg = Colors.white;
-
-    if (daysUntil == 0) {
-      text = l.examsToday;
-      bg = cs.error;
-    } else if (daysUntil == 1) {
-      text = l.examsTomorrow;
-      bg = cs.tertiary;
-    } else if (daysUntil > 1) {
-      text = l.examsInDays(daysUntil);
-      bg = cs.primary;
-    } else {
-      text = l.examsPast;
-      bg = cs.onSurfaceVariant.withValues(alpha: 0.5);
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Text(
-        text,
-        style: GoogleFonts.outfit(
-          fontSize: 12,
-          fontWeight: FontWeight.w800,
-          color: fg,
-        ),
-      ),
-    );
+    final (String text, Color bg) = switch (daysUntil) {
+      0 => (l.examsToday, cs.error),
+      1 => (l.examsTomorrow, cs.tertiary),
+      > 1 => (l.examsInDays(daysUntil), cs.primary),
+      _ => (l.examsPast, cs.onSurfaceVariant.withValues(alpha: 0.5)),
+    };
+    return UntisBadge.status(label: text, color: bg);
   }
 
   Widget _examCard(
@@ -517,6 +504,8 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
           ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
     final accent = isCustom ? cs.tertiary : _autoLessonColor(subject, isDark);
 
     int? customIndex;
@@ -526,237 +515,159 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: _glassContainer(
-        context: context,
-        borderRadius: BorderRadius.circular(24),
-        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
-        border: Border.all(color: accent.withValues(alpha: 0.35), width: 1.2),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(24),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: isCustom && customIndex != null
-                ? () {
-                    AppHaptics.selection();
-                    _showAddExamDialog(
-                      context,
-                      existing: Map<String, dynamic>.from(exam)
-                        ..remove('_source'),
-                      editIndex: customIndex,
-                    );
-                  }
-                : null,
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Container(
-                    width: 6,
-                    decoration: BoxDecoration(
-                      color: accent,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(24),
-                        bottomLeft: Radius.circular(24),
-                      ),
-                    ),
+    final isMuted = !showCountdown;
+    final isHighlighted = showCountdown && daysUntil != null && daysUntil <= 1;
+    final resolvedTone = ExpressiveTone.resolve(
+      customColor: accent,
+      isDark: isDark,
+      isCancelled: false,
+      subjectKey: subject,
+    );
+    final inkColor = isMuted
+        ? cs.onSurface.withValues(alpha: 0.62)
+        : (isDark
+              ? Color.alphaBlend(accent.withValues(alpha: 0.85), Colors.white)
+              : Color.alphaBlend(
+                  Colors.black.withValues(alpha: 0.65),
+                  accent,
+                ));
+    final pillBg = inkColor.withValues(alpha: isDark ? 0.14 : 0.09);
+
+    return ExpressiveSubjectCard(
+      subject: subject,
+      displayTitle: subject.isNotEmpty
+          ? _displaySubject(subject)
+          : l.examsUnknown,
+      subjectIcon: _customSubjectIcon(subject),
+      accentColor: isExpressive ? accent : resolvedTone.inkColor,
+      isMuted: isMuted,
+      isHighlighted: isHighlighted,
+      useExpressiveStyle: isExpressive,
+      fallbackRadius: tokens.surfaceRadius,
+      fallbackSurfaceColor: isExpressive
+          ? null
+          : cs.surfaceContainerLow.withValues(alpha: 0.65),
+      fallbackBorder: isExpressive
+          ? null
+          : Border.all(
+              color: tokens.id == AppThemeId.manga
+                  ? cs.outline
+                  : cs.outlineVariant.withValues(alpha: 0.30),
+              width: tokens.borderWidth,
+            ),
+      subtitle: (type.isNotEmpty || isCustom)
+          ? Wrap(
+              spacing: 6,
+              runSpacing: UntisSpacing.xs,
+              children: [
+                if (type.isNotEmpty)
+                  UntisBadge.tag(
+                    label: type,
+                    color: inkColor,
+                    backgroundColor: pillBg,
                   ),
+                if (isCustom)
+                  UntisBadge.tag(
+                    label: l.examsOwn,
+                    color: cs.tertiary,
+                    backgroundColor: cs.tertiaryContainer,
+                  ),
+              ],
+            )
+          : null,
+      trailing: showCountdown && daysUntil != null
+          ? _examCountdownBadge(cs, daysUntil)
+          : null,
+      onTap: isCustom && customIndex != null
+          ? () {
+              AppHaptics.selection();
+              _showAddExamDialog(
+                context,
+                existing: Map<String, dynamic>.from(exam)..remove('_source'),
+                editIndex: customIndex,
+              );
+            }
+          : null,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              ExpressiveTonalChip(
+                icon: Icons.calendar_today_rounded,
+                label: dateStr,
+                inkColor: inkColor,
+                backgroundColor: pillBg,
+              ),
+              if (timeStr.isNotEmpty)
+                ExpressiveTonalChip(
+                  icon: Icons.access_time_rounded,
+                  label: timeStr,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
+                ),
+              if (rooms.isNotEmpty)
+                ExpressiveTonalChip(
+                  icon: Icons.meeting_room_rounded,
+                  label: rooms,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
+                ),
+              if (teachers.isNotEmpty)
+                ExpressiveTonalChip(
+                  icon: Icons.person_outline_rounded,
+                  label: teachers,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
+                ),
+              if (sourceLabel.isNotEmpty)
+                ExpressiveTonalChip(
+                  icon: Icons.merge_rounded,
+                  label: sourceLabel,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
+                ),
+            ],
+          ),
+          if (desc.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: UntisSpacing.md,
+                vertical: UntisSpacing.sm,
+              ),
+              decoration: BoxDecoration(
+                color: inkColor.withValues(alpha: isDark ? 0.11 : 0.06),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.notes_rounded,
+                    size: UntisIconSize.badge,
+                    color: inkColor.withValues(alpha: 0.78),
+                  ),
+                  const SizedBox(width: UntisSpacing.sm),
                   Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Expanded(
-                                child: Wrap(
-                                  spacing: 6,
-                                  runSpacing: 4,
-                                  children: [
-                                    if (type.isNotEmpty)
-                                      _chip(
-                                        type,
-                                        accent.withValues(alpha: 0.2),
-                                        accent,
-                                      ),
-                                    if (isCustom)
-                                      _chip(
-                                        l.examsOwn,
-                                        cs.tertiaryContainer,
-                                        cs.tertiary,
-                                      ),
-                                  ],
-                                ),
-                              ),
-                              if (showCountdown && daysUntil != null) ...[
-                                const SizedBox(width: 8),
-                                _countdownChip(cs, daysUntil),
-                              ],
-                            ],
-                          ),
-                          const SizedBox(height: 8),
-                          if (_customSubjectIcon(subject) != null)
-                            Icon(_customSubjectIcon(subject), color: accent),
-                          Text(
-                            subject.isNotEmpty
-                                ? _displaySubject(subject)
-                                : l.examsUnknown,
-                            style: GoogleFonts.outfit(
-                              fontSize: 19,
-                              fontWeight: FontWeight.w900,
-                              letterSpacing: -0.4,
-                              color: cs.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 12,
-                            runSpacing: 6,
-                            children: [
-                              _infoBadge(
-                                cs,
-                                Icons.calendar_today_rounded,
-                                dateStr,
-                              ),
-                              if (timeStr.isNotEmpty)
-                                _infoBadge(
-                                  cs,
-                                  Icons.access_time_rounded,
-                                  timeStr,
-                                ),
-                              if (rooms.isNotEmpty)
-                                _infoBadge(
-                                  cs,
-                                  Icons.meeting_room_rounded,
-                                  rooms,
-                                ),
-                              if (teachers.isNotEmpty)
-                                _infoBadge(
-                                  cs,
-                                  Icons.person_outline_rounded,
-                                  teachers,
-                                ),
-                              if (sourceLabel.isNotEmpty)
-                                _infoBadge(
-                                  cs,
-                                  Icons.merge_rounded,
-                                  sourceLabel,
-                                ),
-                            ],
-                          ),
-                          if (desc.isNotEmpty) ...[
-                            const SizedBox(height: 10),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              decoration: BoxDecoration(
-                                color: cs.surfaceContainerHighest.withValues(
-                                  alpha: 0.4,
-                                ),
-                                borderRadius: BorderRadius.circular(12),
-                                border: Border.all(
-                                  color: cs.outlineVariant.withValues(
-                                    alpha: 0.2,
-                                  ),
-                                ),
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Icon(
-                                    Icons.notes_rounded,
-                                    size: 14,
-                                    color: cs.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      desc,
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 12.5,
-                                        fontWeight: FontWeight.w500,
-                                        color: cs.onSurfaceVariant,
-                                        height: 1.3,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
+                    child: Text(
+                      desc,
+                      style: untisCardBodyStyle(
+                        context,
+                        fontSize: 12.5,
+                        height: 1.35,
+                        color: inkColor.withValues(alpha: 0.88),
                       ),
                     ),
                   ),
                 ],
               ),
             ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _infoBadge(ColorScheme cs, IconData icon, String text) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: cs.surfaceContainerHighest.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(10),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 13, color: cs.primary),
-          const SizedBox(width: 5),
-          Flexible(
-            child: Text(
-              text,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: cs.onSurface,
-              ),
-            ),
-          ),
+          ],
         ],
       ),
     );
   }
-}
-
-Widget _buildAdaptiveCardGrid(
-  BuildContext context,
-  List<Widget> cards, {
-  double spacing = 12,
-  double runSpacing = 0,
-}) {
-  if (cards.isEmpty) return const SizedBox.shrink();
-  if (!UntisLayout.isTablet(context)) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: cards,
-    );
-  }
-  return LayoutBuilder(
-    builder: (context, constraints) {
-      final itemWidth = (constraints.maxWidth - spacing) / 2;
-      return Wrap(
-        spacing: spacing,
-        runSpacing: runSpacing,
-        children: cards
-            .map((card) => SizedBox(width: itemWidth, child: card))
-            .toList(),
-      );
-    },
-  );
 }

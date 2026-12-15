@@ -47,14 +47,11 @@ class _AiSuggestionCardState extends State<_AiSuggestionCard> {
               constraints: const BoxConstraints(minHeight: 38),
               padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
               decoration: BoxDecoration(
-                color: (_pressed
-                        ? cs.primaryContainer
-                        : cs.surfaceContainerHigh)
-                    .withValues(alpha: 0.85),
+                color: _pressed ? cs.primaryContainer : untisCardSurfaceColor(cs),
                 borderRadius: BorderRadius.circular(_aiRadius(18)),
                 border: Border.all(
                   color: (_pressed ? cs.primary : cs.outlineVariant)
-                      .withValues(alpha: _pressed ? 0.4 : 0.22),
+                      .withValues(alpha: _pressed ? 0.4 : 0.16),
                   width: 1,
                 ),
               ),
@@ -102,24 +99,21 @@ class _AiSuggestionCardState extends State<_AiSuggestionCard> {
               duration: duration,
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
               decoration: BoxDecoration(
-                color: (_pressed
-                        ? cs.primaryContainer
-                        : cs.surfaceContainerHigh)
-                    .withValues(alpha: 0.68),
+                color: _pressed ? cs.primaryContainer : untisCardSurfaceColor(cs),
                 borderRadius: BorderRadius.circular(_aiRadius(22)),
                 border: Border.all(
                   color: (_pressed ? cs.primary : cs.outlineVariant)
-                      .withValues(alpha: _pressed ? 0.25 : 0.18),
+                      .withValues(alpha: _pressed ? 0.25 : 0.16),
                 ),
               ),
               child: Row(
                 children: [
                   Container(
-                    width: 38,
-                    height: 38,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.11),
-                      borderRadius: BorderRadius.circular(_aiRadius(14)),
+                      color: cs.primary.withValues(alpha: 0.14),
+                      shape: BoxShape.circle,
                     ),
                     child: Icon(widget.icon, size: 20, color: cs.primary),
                   ),
