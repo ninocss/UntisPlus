@@ -246,7 +246,7 @@ jobs:
         run: flutter build ios --release --no-codesign --build-name="${{ steps.version.outputs.version }}" --build-number="${{ github.run_number }}"
 
       - name: Package TrollStore IPA
-        run: tool/prepare_trollstore_ipa.sh build/ios/iphoneos/Runner.app release-assets "UntisPlus-${RELEASE_TAG}-trollstore.ipa"
+        run: bash tool/prepare_trollstore_ipa.sh build/ios/iphoneos/Runner.app release-assets "UntisPlus-${RELEASE_TAG}-trollstore.ipa"
 
       - name: Verify IPA archive
         run: unzip -t "release-assets/UntisPlus-${RELEASE_TAG}-trollstore.ipa"
