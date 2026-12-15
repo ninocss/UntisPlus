@@ -1,5 +1,5 @@
 <div align="center">
-  <img src="assets/icon.png" alt="UntisPlus icon" width="128" style="border-radius: 28px;" />
+  <img src="assets/icon_foreground.png" alt="UntisPlus icon" width="128" style="border-radius: 28px;" />
 
   # UntisPlus
 
