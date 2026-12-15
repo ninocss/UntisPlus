@@ -35,9 +35,9 @@ class _AiAnalysisResult extends StatelessWidget {
             index: 0,
             child: ThemedSurface(
               borderRadius: BorderRadius.circular(_aiRadius(28)),
-              color: cs.surfaceContainerHigh.withValues(alpha: 0.76),
+              color: untisCardSurfaceColor(cs),
               border: Border.all(
-                color: cs.outlineVariant.withValues(alpha: 0.2),
+                color: cs.outlineVariant.withValues(alpha: 0.16),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(21),

@@ -469,44 +469,25 @@ class _MessageComposePageState extends State<_MessageComposePage>
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          l.messageComposeTitle,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w900),
+    return UntisPageScaffold(
+      title: l.messageComposeTitle,
+      withAnimatedBackground: true,
+      actions: [
+        IconButton(
+          tooltip: l.messageDiscardDraft,
+          onPressed: _sending ? null : _discardDraft,
+          icon: const Icon(Icons.delete_outline_rounded),
         ),
-        actions: [
-          IconButton(
-            tooltip: l.messageDiscardDraft,
-            onPressed: _sending ? null : _discardDraft,
-            icon: const Icon(Icons.delete_outline_rounded),
-          ),
-        ],
-      ),
-      body: _AnimatedBackground(
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
-            16,
-            MediaQuery.paddingOf(context).bottom + 120,
-          ),
+      ],
+      body: Builder(
+        builder: (context) => UntisScrollBody(
+          bottomPadding: UntisSpacing.settingsBottomClearance,
           children: [
             if (_error != null)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Material(
-                  color: cs.errorContainer,
-                  borderRadius: BorderRadius.circular(18),
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Text(
-                      _error!,
-                      style: TextStyle(color: cs.onErrorContainer),
-                    ),
-                  ),
-                ),
+              UntisStatusBanner(
+                margin: const EdgeInsets.only(bottom: UntisSpacing.md),
+                message: _error!,
+                tone: UntisStatusTone.error,
               ),
             if (_senderOptions.length > 1)
               SettingsGroup(
@@ -544,7 +525,7 @@ class _MessageComposePageState extends State<_MessageComposePage>
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: UntisSpacing.md),
             TextField(
               controller: _subjectController,
               enabled: !_sending,
@@ -571,7 +552,7 @@ class _MessageComposePageState extends State<_MessageComposePage>
                 ),
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: UntisSpacing.md),
             Row(
               children: [
                 OutlinedButton.icon(
@@ -591,8 +572,8 @@ class _MessageComposePageState extends State<_MessageComposePage>
             if (_attachments.isNotEmpty) ...[
               const SizedBox(height: 10),
               Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: UntisSpacing.sm,
+                runSpacing: UntisSpacing.sm,
                 children: List.generate(_attachments.length, (index) {
                   final attachment = _attachments[index];
                   return InputChip(
@@ -608,7 +589,7 @@ class _MessageComposePageState extends State<_MessageComposePage>
                 }),
               ),
             ],
-            const SizedBox(height: 24),
+            const SizedBox(height: UntisSpacing.xxl),
             FilledButton.icon(
               onPressed: _sending ? null : _send,
               icon: _sending

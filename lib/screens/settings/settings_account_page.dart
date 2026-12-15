@@ -442,20 +442,6 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                 subtitle: l.mergedAccountEditDesc,
                 onTap: () => _openMergedEditor(merged.id),
               ),
-            SettingsTile(
-              icon: Icons.person_remove_rounded,
-              iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.8),
-              iconColor: cs.onErrorContainer,
-              title: merged != null
-                  ? l.mergedAccountDelete
-                  : l.accountRemoveThis,
-              subtitle: merged != null
-                  ? l.mergedAccountDeleteDesc
-                  : l.accountSignOut,
-              destructive: true,
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: _removeActiveAccount,
-            ),
           ],
         ),
 
@@ -508,6 +494,20 @@ class _SettingsAccountPageState extends State<SettingsAccountPage> {
                   trailing: const Icon(Icons.add_rounded),
                   onTap: _openMergedEditor,
                 ),
+              SettingsTile(
+                icon: Icons.person_remove_rounded,
+                iconBackgroundColor: cs.errorContainer.withValues(alpha: 0.8),
+                iconColor: cs.onErrorContainer,
+                title: activeMergedAccount != null
+                    ? l.mergedAccountDelete
+                    : l.accountRemoveThis,
+                subtitle: activeMergedAccount != null
+                    ? l.mergedAccountDeleteDesc
+                    : l.accountSignOut,
+                destructive: true,
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: _removeActiveAccount,
+              ),
             ],
           ),
         ),

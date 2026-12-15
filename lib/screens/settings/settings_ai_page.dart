@@ -387,32 +387,32 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
                                 ),
                               ),
                               if (isDownloading)
-                                _buildStatusChip(
-                                  ctx,
-                                  l.settingsAiLocalModelDownloading,
-                                  cs.primaryContainer,
-                                  cs.onPrimaryContainer,
+                                UntisBadge.status(
+                                  label: l.settingsAiLocalModelDownloading,
+                                  color: cs.primaryContainer,
+                                  foregroundColor: cs.onPrimaryContainer,
+                                  showDot: true,
                                 )
                               else if (hasError)
-                                _buildStatusChip(
-                                  ctx,
-                                  l.settingsAiLocalModelError,
-                                  cs.errorContainer,
-                                  cs.onErrorContainer,
+                                UntisBadge.status(
+                                  label: l.settingsAiLocalModelError,
+                                  color: cs.errorContainer,
+                                  foregroundColor: cs.onErrorContainer,
+                                  showDot: true,
                                 )
                               else if (isActive)
-                                _buildStatusChip(
-                                  ctx,
-                                  l.settingsAiLocalModelActive,
-                                  cs.primaryContainer,
-                                  cs.onPrimaryContainer,
+                                UntisBadge.status(
+                                  label: l.settingsAiLocalModelActive,
+                                  color: cs.primaryContainer,
+                                  foregroundColor: cs.onPrimaryContainer,
+                                  showDot: true,
                                 )
                               else if (downloaded)
-                                _buildStatusChip(
-                                  ctx,
-                                  l.settingsAiLocalModelInstalled,
-                                  cs.secondaryContainer,
-                                  cs.onSecondaryContainer,
+                                UntisBadge.status(
+                                  label: l.settingsAiLocalModelInstalled,
+                                  color: cs.secondaryContainer,
+                                  foregroundColor: cs.onSecondaryContainer,
+                                  showDot: true,
                                 ),
                             ],
                           ),
@@ -504,43 +504,6 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
         borderRadius: BorderRadius.circular(14),
       ),
       child: Icon(icon, size: 22, color: iconColor),
-    );
-  }
-
-  Widget _buildStatusChip(
-    BuildContext ctx,
-    String label,
-    Color background,
-    Color foreground,
-  ) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 5,
-            height: 5,
-            decoration: BoxDecoration(
-              color: foreground,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: GoogleFonts.outfit(
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              color: foreground,
-            ),
-          ),
-        ],
-      ),
     );
   }
 
@@ -1169,40 +1132,34 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
                           ),
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
-                        ),
-                        decoration: BoxDecoration(
-                          color: isCustomActive
-                              ? cs.tertiaryContainer
-                              : cs.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          isCustomActive
-                              ? l.settingsAiPromptCustomActive
-                              : l.settingsAiPromptDefaultActive,
-                          style: GoogleFonts.outfit(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w700,
-                            color: isCustomActive
-                                ? cs.onTertiaryContainer
-                                : cs.onSurfaceVariant,
-                          ),
-                        ),
+                      UntisBadge.tag(
+                        label: isCustomActive
+                            ? l.settingsAiPromptCustomActive
+                            : l.settingsAiPromptDefaultActive,
+                        color: isCustomActive
+                            ? cs.onTertiaryContainer
+                            : cs.onSurfaceVariant,
+                        backgroundColor: isCustomActive
+                            ? cs.tertiaryContainer
+                            : cs.surfaceContainerHighest,
                       ),
                     ],
                   ),
-                  const SizedBox(height: 8),
-                  TabBar(
-                    tabs: [
-                      Tab(text: l.settingsAiPromptTabEdit),
-                      Tab(text: l.settingsAiPromptTabPreview),
+                  const SizedBox(height: UntisSpacing.sm),
+                  buildUntisPageTabBar(
+                    ctx,
+                    items: [
+                      UntisPageTab(
+                        icon: Icons.edit_rounded,
+                        label: l.settingsAiPromptTabEdit,
+                      ),
+                      UntisPageTab(
+                        icon: Icons.visibility_rounded,
+                        label: l.settingsAiPromptTabPreview,
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 12),
+                  const SizedBox(height: UntisSpacing.md),
                   SizedBox(
                     height: (MediaQuery.of(ctx).size.height * 0.35).clamp(
                       160.0,
@@ -1215,32 +1172,13 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             if (isCustomActive)
-                              Container(
-                                margin: const EdgeInsets.only(bottom: 8),
-                                padding: const EdgeInsets.all(8),
-                                decoration: BoxDecoration(
-                                  color: cs.errorContainer.withValues(alpha: 0.4),
-                                  borderRadius: BorderRadius.circular(10),
+                              UntisStatusBanner(
+                                margin: const EdgeInsets.only(
+                                  bottom: UntisSpacing.sm,
                                 ),
-                                child: Row(
-                                  children: [
-                                    Icon(
-                                      Icons.warning_amber_rounded,
-                                      size: 16,
-                                      color: cs.error,
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        l.settingsAiPromptOverrideWarning,
-                                        style: GoogleFonts.outfit(
-                                          fontSize: 11,
-                                          color: cs.onErrorContainer,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                                padding: const EdgeInsets.all(UntisSpacing.sm),
+                                message: l.settingsAiPromptOverrideWarning,
+                                tone: UntisStatusTone.warning,
                               ),
                             Expanded(
                               child: TextField(

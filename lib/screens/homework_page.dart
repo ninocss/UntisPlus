@@ -1,18 +1,5 @@
 part of '../main.dart';
 
-Widget _chip(String label, Color bg, Color fg) => Container(
-  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-  decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(8)),
-  child: Text(
-    label,
-    style: GoogleFonts.outfit(
-      fontSize: 11,
-      fontWeight: FontWeight.w800,
-      color: fg,
-    ),
-  ),
-);
-
 List<DateTime> _findSubjectDates(String subject) {
   if (subject.isEmpty) return [];
   final week = currentWeekDataNotifier.value;
@@ -164,23 +151,16 @@ Future<void> _showAddHomeworkDialog(
                       ],
                     ),
                   ),
-                  Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      color: cs.primary.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: cs.primary.withValues(alpha: 0.4),
-                        width: 2,
-                      ),
-                    ),
-                    child: Center(
-                      child: Icon(
-                        Icons.assignment_rounded,
-                        color: cs.primary,
-                        size: 24,
-                      ),
+                  UntisIconBadge(
+                    icon: Icons.assignment_rounded,
+                    color: cs.primary,
+                    backgroundColor: cs.primary.withValues(alpha: 0.15),
+                    size: 54,
+                    iconSize: 24,
+                    circular: true,
+                    border: Border.all(
+                      color: cs.primary.withValues(alpha: 0.4),
+                      width: 2,
                     ),
                   ),
                 ],
@@ -375,46 +355,30 @@ class HomeworkPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
     final l = appL10nFor(appLocaleNotifier.value);
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      backgroundColor: cs.surface,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          l.homeworkTitle,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w900, fontSize: 26),
+    return UntisPageScaffold(
+      title: l.homeworkTitle,
+      withAnimatedBackground: true,
+      actions: [
+        IconButton(
+          icon: const Icon(Icons.add_rounded),
+          onPressed: () => _showAddHomeworkDialog(context),
+          tooltip: l.homeworkAddTitle,
         ),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add_rounded),
-            onPressed: () => _showAddHomeworkDialog(context),
-            tooltip: l.homeworkAddTitle,
-          ),
-          ValueListenableBuilder<bool>(
-            valueListenable: aiEnabledNotifier,
-            builder: (context, enabled, _) => enabled
-                ? IconButton(
-                    icon: const Icon(Icons.document_scanner_rounded),
-                    onPressed: () => _importHomeworkWithAI(context),
-                    tooltip: l.homeworkActionImport,
-                  )
-                : const SizedBox.shrink(),
-          ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Stack(
-        fit: StackFit.expand,
-        children: [
-          Positioned.fill(
-            child: _AnimatedBackground(child: const SizedBox.expand()),
-          ),
-          const Positioned.fill(child: _HomeworkView()),
-        ],
-      ),
+        ValueListenableBuilder<bool>(
+          valueListenable: aiEnabledNotifier,
+          builder: (context, enabled, _) => enabled
+              ? IconButton(
+                  icon: const Icon(Icons.document_scanner_rounded),
+                  onPressed: () => _importHomeworkWithAI(context),
+                  tooltip: l.homeworkActionImport,
+                )
+              : const SizedBox.shrink(),
+        ),
+        const SizedBox(width: UntisSpacing.sm),
+      ],
+      body: const _HomeworkView(),
     );
   }
 }
@@ -509,7 +473,8 @@ class _HomeworkViewState extends State<_HomeworkView> {
                 .where((e) => e['isDone'] == true)
                 .toList();
 
-            return ExpressiveRefreshIndicator(
+            return UntisScrollBody(
+              isTabPage: true,
               onRefresh: () async {
                 final requestAccountId = activeUntisAccountId;
                 final account = activeSchoolAccount;
@@ -550,94 +515,91 @@ class _HomeworkViewState extends State<_HomeworkView> {
                 homeworksNotifier.value = res['homeworks']!;
                 lessonNotesNotifier.value = res['lessonNotes']!;
               },
-              child: ListView(
-                padding: UntisLayout.pagePadding(
-                  context,
-                  bottom: 132,
-                ).copyWith(top: MediaQuery.paddingOf(context).top + 16),
-                physics: const AlwaysScrollableScrollPhysics(
-                  parent: BouncingScrollPhysics(),
-                ),
-                children: [
-                  if (allItems.isEmpty) ...[
-                    _buildUnifiedEmptyState(
+              emptyState: allItems.isEmpty
+                  ? buildUnifiedEmptyState(
                       context: context,
-                      icon: Icons.assignment_turned_in_rounded,
+                      icon: Icons.assignment_turned_in_outlined,
                       title: l.homeworkNone,
                       hint: l.homeworkNoneHint,
-                      action: TextButton.icon(
+                      action: FilledButton.icon(
                         onPressed: () => _showAddHomeworkDialog(context),
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: Text(
                           l.homeworkAddTitle,
                           style: GoogleFonts.outfit(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w700,
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
                           ),
                         ),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: UntisSpacing.xxl,
+                            vertical: UntisSpacing.lg,
+                          ),
+                          shape: _legacyButtonShape(context, 20),
+                        ),
                       ),
+                    )
+                  : null,
+              children: [
+                if (allItems.isNotEmpty) ...[
+                  if (openItems.isNotEmpty) ...[
+                    buildSectionHeader(
+                      context,
+                      l.homeworkFilterOpen,
+                      Icons.radio_button_unchecked_rounded,
+                      count: openItems.length,
                     ),
-                  ] else ...[
-                    if (openItems.isNotEmpty) ...[
-                      _sectionHeader(
-                        context,
-                        l.homeworkFilterOpen,
-                        Icons.radio_button_unchecked_rounded,
-                        count: openItems.length,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildAdaptiveCardGrid(
-                        context,
-                        openItems.asMap().entries.map((entry) {
-                          final idx = entry.key;
-                          final hw = entry.value;
-                          return _springEntry(
-                            key: ValueKey('hw_open_${hw['id']}_$idx'),
-                            duration: Duration(
-                              milliseconds: (380 + idx * 40)
-                                  .clamp(380, 580)
-                                  .toInt(),
-                            ),
-                            offsetY: 24,
-                            startScale: 0.94,
-                            curve: _kSmoothBounce,
-                            child: _buildHomeworkCard(context, cs, l, hw),
-                          );
-                        }).toList(),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-                    if (doneItems.isNotEmpty) ...[
-                      _sectionHeader(
-                        context,
-                        l.homeworkFilterDone,
-                        Icons.check_circle_rounded,
-                        count: doneItems.length,
-                      ),
-                      const SizedBox(height: 8),
-                      _buildAdaptiveCardGrid(
-                        context,
-                        doneItems.asMap().entries.map((entry) {
-                          final idx = entry.key;
-                          final hw = entry.value;
-                          return _springEntry(
-                            key: ValueKey('hw_done_${hw['id']}_$idx'),
-                            duration: Duration(
-                              milliseconds: (380 + idx * 40)
-                                  .clamp(380, 580)
-                                  .toInt(),
-                            ),
-                            offsetY: 24,
-                            startScale: 0.94,
-                            curve: _kSmoothBounce,
-                            child: _buildHomeworkCard(context, cs, l, hw),
-                          );
-                        }).toList(),
-                      ),
-                    ],
+                    const SizedBox(height: UntisSpacing.sm),
+                    UntisAdaptiveCardGrid(
+                      cards: openItems.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final hw = entry.value;
+                        return _springEntry(
+                          key: ValueKey('hw_open_${hw['id']}_$idx'),
+                          duration: Duration(
+                            milliseconds: (380 + idx * 40)
+                                .clamp(380, 580)
+                                .toInt(),
+                          ),
+                          offsetY: 24,
+                          startScale: 0.94,
+                          curve: _kSmoothBounce,
+                          child: _buildHomeworkCard(context, cs, l, hw),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: UntisSpacing.sectionGap),
+                  ],
+                  if (doneItems.isNotEmpty) ...[
+                    buildSectionHeader(
+                      context,
+                      l.homeworkFilterDone,
+                      Icons.check_circle_rounded,
+                      count: doneItems.length,
+                    ),
+                    const SizedBox(height: UntisSpacing.sm),
+                    UntisAdaptiveCardGrid(
+                      cards: doneItems.asMap().entries.map((entry) {
+                        final idx = entry.key;
+                        final hw = entry.value;
+                        return _springEntry(
+                          key: ValueKey('hw_done_${hw['id']}_$idx'),
+                          duration: Duration(
+                            milliseconds: (380 + idx * 40)
+                                .clamp(380, 580)
+                                .toInt(),
+                          ),
+                          offsetY: 24,
+                          startScale: 0.94,
+                          curve: _kSmoothBounce,
+                          child: _buildHomeworkCard(context, cs, l, hw),
+                        );
+                      }).toList(),
+                    ),
                   ],
                 ],
-              ),
+              ],
             );
           },
         );
@@ -736,181 +698,131 @@ class _HomeworkViewState extends State<_HomeworkView> {
       );
     }
 
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: _glassContainer(
-        context: context,
-        borderRadius: BorderRadius.circular(24),
-        showShadow: false,
-        color: isDone
-            ? cs.surfaceContainerLowest.withValues(alpha: 0.35)
-            : accent.withValues(alpha: isDark ? 0.14 : 0.08),
-        border: Border.all(
-          color: isDone
-              ? cs.outlineVariant.withValues(alpha: 0.25)
-              : accent.withValues(alpha: 0.4),
-          width: 1.2,
-        ),
-        child: Material(
-          type: MaterialType.transparency,
-          borderRadius: BorderRadius.circular(24),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(24),
-            onTap: openHomework,
-            child: Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  InkResponse(
-                    onTap: toggleDone,
-                    radius: 22,
-                    containedInkWell: true,
-                    borderRadius: BorderRadius.circular(10),
-                    child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 200),
-                      curve: Curves.easeOutCubic,
-                      width: 28,
-                      height: 28,
-                      margin: const EdgeInsets.only(top: 2),
-                      decoration: BoxDecoration(
-                        color: isDone ? cs.primary : Colors.transparent,
-                        borderRadius: BorderRadius.circular(10),
-                        border: Border.all(
-                          color: isDone
-                              ? cs.primary
-                              : accent.withValues(alpha: 0.6),
-                          width: 2,
-                        ),
-                        boxShadow:
-                            isDone &&
-                                untisThemeTokensOf(context).glowEffectsEnabled
-                            ? [
-                                BoxShadow(
-                                  color: cs.primary.withValues(alpha: 0.3),
-                                  blurRadius: 6,
-                                  offset: const Offset(0, 2),
-                                ),
-                              ]
-                            : null,
-                      ),
-                      child: isDone
-                          ? Icon(
-                              Icons.check_rounded,
-                              size: 20,
-                              color: cs.onPrimary,
-                            )
-                          : null,
-                    ),
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Expanded(
-                              child: Wrap(
-                                spacing: 6,
-                                runSpacing: 4,
-                                crossAxisAlignment: WrapCrossAlignment.center,
-                                children: [
-                                  if (_customSubjectIcon(subject) != null)
-                                    Icon(
-                                      _customSubjectIcon(subject),
-                                      size: 16,
-                                      color: accent,
-                                    ),
-                                  _chip(
-                                    _displaySubject(subject),
-                                    accent.withValues(alpha: 0.2),
-                                    accent,
-                                  ),
-                                  if (isCustom)
-                                    _chip(
-                                      l.examsOwn,
-                                      cs.tertiaryContainer,
-                                      cs.tertiary,
-                                    ),
-                                  if (sourceLabel.isNotEmpty)
-                                    _chip(
-                                      sourceLabel,
-                                      cs.secondaryContainer,
-                                      cs.onSecondaryContainer,
-                                    ),
-                                ],
-                              ),
-                            ),
-                            if (dueDateRaw.isNotEmpty) ...[
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 9,
-                                  vertical: 4,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: isDone
-                                      ? cs.surfaceContainerHighest.withValues(
-                                          alpha: 0.5,
-                                        )
-                                      : cs.primaryContainer.withValues(
-                                          alpha: 0.45,
-                                        ),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.event_rounded,
-                                      size: 12,
-                                      color: isDone
-                                          ? cs.onSurfaceVariant
-                                          : cs.primary,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      formatDate(dueDateRaw),
-                                      style: GoogleFonts.outfit(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDone
-                                            ? cs.onSurfaceVariant
-                                            : cs.primary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          text,
-                          style: GoogleFonts.outfit(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w600,
-                            height: 1.35,
-                            color: isDone
-                                ? cs.onSurface.withValues(alpha: 0.45)
-                                : cs.onSurface,
-                            decoration: isDone
-                                ? TextDecoration.lineThrough
-                                : null,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+    final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
+    final inkColor = isDone
+        ? cs.onSurface.withValues(alpha: 0.62)
+        : (isDark
+              ? Color.alphaBlend(accent.withValues(alpha: 0.85), Colors.white)
+              : Color.alphaBlend(
+                  Colors.black.withValues(alpha: 0.65),
+                  accent,
+                ));
+    final pillBg = inkColor.withValues(alpha: isDark ? 0.14 : 0.09);
+
+    return ExpressiveSubjectCard(
+      subject: subject,
+      displayTitle: _displaySubject(subject),
+      subjectIcon: _customSubjectIcon(subject),
+      accentColor: accent,
+      isMuted: isDone,
+      useExpressiveStyle: isExpressive,
+      fallbackRadius: tokens.surfaceRadius,
+      fallbackSurfaceColor: isExpressive
+          ? null
+          : cs.surfaceContainerLow.withValues(alpha: 0.65),
+      fallbackBorder: isExpressive
+          ? null
+          : Border.all(
+              color: tokens.id == AppThemeId.manga
+                  ? cs.outline
+                  : cs.outlineVariant.withValues(alpha: 0.30),
+              width: tokens.borderWidth,
             ),
+      subtitle: (dueDateRaw.isNotEmpty || isCustom || sourceLabel.isNotEmpty)
+          ? Wrap(
+              spacing: 6,
+              runSpacing: UntisSpacing.xs,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (dueDateRaw.isNotEmpty)
+                  ExpressiveTonalChip(
+                    icon: Icons.event_rounded,
+                    label: formatDate(dueDateRaw),
+                    inkColor: inkColor,
+                    backgroundColor: pillBg,
+                  ),
+                if (isCustom)
+                  UntisBadge.tag(
+                    label: l.examsOwn,
+                    color: cs.tertiary,
+                    backgroundColor: cs.tertiaryContainer,
+                  ),
+                if (sourceLabel.isNotEmpty)
+                  UntisBadge.tag(
+                    label: sourceLabel,
+                    color: cs.onSecondaryContainer,
+                    backgroundColor: cs.secondaryContainer,
+                  ),
+              ],
+            )
+          : null,
+      trailing: InkResponse(
+        onTap: toggleDone,
+        radius: 24,
+        containedInkWell: true,
+        borderRadius: BorderRadius.circular(14),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOutCubic,
+          width: 34,
+          height: 34,
+          decoration: BoxDecoration(
+            color: isDone
+                ? cs.primary
+                : inkColor.withValues(alpha: isDark ? 0.14 : 0.08),
+            borderRadius: BorderRadius.circular(isExpressive ? 13 : 10),
+            border: Border.all(
+              color: isDone
+                  ? cs.primary
+                  : inkColor.withValues(alpha: 0.45),
+              width: 1.8,
+            ),
+            boxShadow: isDone && tokens.glowEffectsEnabled
+                ? [
+                    BoxShadow(
+                      color: cs.primary.withValues(alpha: 0.3),
+                      blurRadius: 6,
+                      offset: const Offset(0, 2),
+                    ),
+                  ]
+                : null,
           ),
+          child: isDone
+              ? Icon(Icons.check_rounded, size: 20, color: cs.onPrimary)
+              : Icon(
+                  Icons.check_rounded,
+                  size: 16,
+                  color: inkColor.withValues(alpha: 0.35),
+                ),
         ),
       ),
+      onTap: openHomework,
+      body: text.isNotEmpty
+          ? Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 11,
+              ),
+              decoration: BoxDecoration(
+                color: inkColor.withValues(alpha: isDark ? 0.12 : 0.07),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Text(
+                text,
+                style: GoogleFonts.outfit(
+                  fontSize: 14.5,
+                  fontWeight: FontWeight.w600,
+                  height: 1.38,
+                  color: isDone
+                      ? cs.onSurface.withValues(alpha: 0.48)
+                      : inkColor,
+                  decoration: isDone ? TextDecoration.lineThrough : null,
+                ),
+              ),
+            )
+          : null,
     );
   }
 }
@@ -1057,8 +969,7 @@ Future<void> _showAddExamDialog(
                       }),
                       showCheckmark: false,
                       shape: const StadiumBorder(),
-                      backgroundColor:
-                          cs.surfaceContainerHighest.withValues(alpha: 0.5),
+                      backgroundColor: untisCardSurfaceColor(cs),
                       selectedColor: cs.primaryContainer,
                       side: BorderSide(
                         color: typeCtrl.text == t

@@ -41,10 +41,9 @@ class _AiActionConfirmationContent extends StatelessWidget {
             width: double.infinity,
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: (_destructive(action.kind)
-                      ? cs.errorContainer
-                      : cs.surfaceContainerHigh)
-                  .withValues(alpha: 0.82),
+              color: _destructive(action.kind)
+                  ? cs.errorContainer.withValues(alpha: 0.85)
+                  : untisInnerChipColor(cs),
               borderRadius: BorderRadius.circular(_aiRadius(16)),
             ),
             child: Row(

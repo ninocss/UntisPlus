@@ -77,4 +77,43 @@ void main() {
       expect(find.text('Mathematik'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'TimetableLessonCard forwards subjectShort to ExpressiveLessonCard',
+    (tester) async {
+      lessonExpressiveDesignNotifier.value = true;
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: SizedBox(
+                width: 250,
+                height: 100,
+                child: TimetableLessonCard(
+                  isCancelled: false,
+                  isDark: false,
+                  fgColor: Colors.teal,
+                  bgColor: Colors.white,
+                  subject: 'Wirtschaftslehre',
+                  subjectShort: 'WL',
+                  teacher: 'Hr. Schmidt',
+                  room: 'R 102',
+                  isNow: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(find.byType(ExpressiveLessonCard), findsOneWidget);
+      expect(find.text('WL'), findsOneWidget);
+      expect(find.text('Wirtschaftslehre'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('expressive-lesson-now-dot')),
+        findsNothing,
+      );
+    },
+  );
 }

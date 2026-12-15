@@ -9,6 +9,9 @@ import android.os.Build
 import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.MethodChannel
 
+import org.json.JSONArray
+import org.json.JSONObject
+
 internal class NotificationChannelHandler(
     private val activity: MainActivity,
     messenger: BinaryMessenger,
@@ -21,6 +24,27 @@ internal class NotificationChannelHandler(
                 "showProgressiveNotification" -> {
                     val arguments = call.arguments as? Map<String, Any?>
                     result.success(showProgressiveNotification(arguments))
+                }
+                "replaceNextLessonNotifications" -> {
+                    val arguments = call.arguments as? Map<String, Any?>
+                    val rawEntries = arguments?.get("entries") as? List<*>
+                    val jsonEntries = JSONArray()
+                    rawEntries?.forEach { item ->
+                        if (item is Map<*, *>) {
+                            val obj = JSONObject()
+                            item.forEach { (k, v) ->
+                                if (k != null) {
+                                    obj.put(k.toString(), v)
+                                }
+                            }
+                            jsonEntries.put(obj)
+                        }
+                    }
+                    result.success(NextLessonNotificationScheduler.replaceSchedules(activity, jsonEntries))
+                }
+                "cancelNextLessonNotifications" -> {
+                    NextLessonNotificationScheduler.cancelAll(activity)
+                    result.success(true)
                 }
                 else -> result.notImplemented()
             }

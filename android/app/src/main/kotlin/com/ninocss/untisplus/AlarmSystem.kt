@@ -527,6 +527,7 @@ class AlarmPreWakeRefreshReceiver : BroadcastReceiver() {
 class AlarmRescheduleReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         AlarmScheduler.scheduleStoredPlans(context)
+        NextLessonNotificationScheduler.scheduleStored(context)
     }
 }
 

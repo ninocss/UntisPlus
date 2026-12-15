@@ -369,111 +369,93 @@ class _RoomSearchPageState extends State<RoomSearchPage> {
     final slotBarHeight = 52.0;
     final totalHeaderHeight = searchHeight + slotBarHeight;
 
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(l.roomSearchTitle),
-        actions: [
-          IconButton(
-            tooltip: l.roomSearchRefreshAll,
-            onPressed:
-                _loadingRooms ||
-                    _loadingSchedule ||
-                    (!demoModeNotifier.value &&
-                        _requestContext.sessionId.isEmpty)
-                ? null
-                : () {
-                    AppHaptics.selection();
-                    unawaited(_refreshSearch());
-                  },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: Size.fromHeight(totalHeaderHeight),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-                child: TextField(
-                  controller: _queryController,
-                  focusNode: _searchFocusNode,
-                  textInputAction: TextInputAction.search,
-                  onTap: AppHaptics.selection,
-                  decoration: InputDecoration(
-                    hintText: l.roomSearchHint,
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: _queryController.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: l.roomSearchClear,
-                            onPressed: () {
-                              AppHaptics.selection();
-                              _queryController.clear();
-                              setState(() {});
-                            },
-                            icon: const Icon(Icons.close_rounded),
-                          ),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(18),
-                    ),
-                  ),
-                ),
+    return UntisPageScaffold(
+      title: l.roomSearchTitle,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      actions: [
+        IconButton(
+          tooltip: l.roomSearchRefreshAll,
+          onPressed:
+              _loadingRooms ||
+                  _loadingSchedule ||
+                  (!demoModeNotifier.value && _requestContext.sessionId.isEmpty)
+              ? null
+              : () {
+                  AppHaptics.selection();
+                  unawaited(_refreshSearch());
+                },
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      bottom: PreferredSize(
+        preferredSize: Size.fromHeight(totalHeaderHeight),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                UntisSpacing.lg,
+                UntisSpacing.sm,
+                UntisSpacing.lg,
+                UntisSpacing.xs,
               ),
-              SizedBox(
-                height: slotBarHeight,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 6,
+              child: UntisSearchBar(
+                controller: _queryController,
+                focusNode: _searchFocusNode,
+                hintText: l.roomSearchHint,
+                clearTooltip: l.roomSearchClear,
+                onTap: AppHaptics.selection,
+                onClear: () {
+                  AppHaptics.selection();
+                  setState(() {});
+                },
+              ),
+            ),
+            SizedBox(
+              height: slotBarHeight,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: UntisSpacing.lg,
+                  vertical: 6,
+                ),
+                children: [
+                  FilterChip(
+                    label: Text(l.roomSearchOnlyFree),
+                    selected: _onlyFree,
+                    onSelected: (val) {
+                      AppHaptics.selection();
+                      setState(() => _onlyFree = val);
+                    },
                   ),
-                  children: [
-                    FilterChip(
-                      label: Text(l.roomSearchOnlyFree),
-                      selected: _onlyFree,
-                      onSelected: (val) {
+                  const SizedBox(width: UntisSpacing.sm),
+                  for (int i = 0; i < _timeSlots.length; i++) ...[
+                    ChoiceChip(
+                      label: Text(_timeSlots[i].label),
+                      selected: i == _selectedSlotIndex,
+                      onSelected: (_) {
                         AppHaptics.selection();
-                        setState(() => _onlyFree = val);
+                        setState(() => _selectedSlotIndex = i);
                       },
                     ),
-                    const SizedBox(width: 8),
-                    for (int i = 0; i < _timeSlots.length; i++) ...[
-                      ChoiceChip(
-                        label: Text(_timeSlots[i].label),
-                        selected: i == _selectedSlotIndex,
-                        onSelected: (_) {
-                          AppHaptics.selection();
-                          setState(() => _selectedSlotIndex = i);
-                        },
-                      ),
-                      if (i < _timeSlots.length - 1) const SizedBox(width: 6),
-                    ],
+                    if (i < _timeSlots.length - 1)
+                      const SizedBox(width: 6),
                   ],
-                ),
+                ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            MediaQuery.paddingOf(context).top +
-                kToolbarHeight +
-                totalHeaderHeight +
-                12,
-            16,
-            24,
-          ),
+      body: Builder(
+        builder: (context) => UntisScrollBody(
+          extraTopPadding: UntisSpacing.md,
+          bottomPadding: UntisSpacing.xxl,
           children: [
-            if (_loadingRooms) const LinearProgressIndicator(),
+            if (_loadingRooms) const UntisLoadingState.inline(),
             if (_usingClassFallback)
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 6),
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 6),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -485,17 +467,29 @@ class _RoomSearchPageState extends State<RoomSearchPage> {
                 ),
               ),
             if (_roomError != null)
-              _messageState(_roomError!, cs)
+              buildUnifiedEmptyState(
+                context: context,
+                icon: Icons.meeting_room_outlined,
+                title: _roomError!,
+                hint: '',
+                compact: true,
+              )
             else if (!_loadingRooms) ...[
               if (selected != null) ...[
                 _buildRoomDetailCard(selected, cs, l, slot),
                 const SizedBox(height: 14),
               ],
               if (filtered.isEmpty)
-                _messageState(l.roomSearchNoMatch, cs)
+                buildUnifiedEmptyState(
+                  context: context,
+                  icon: Icons.search_off_rounded,
+                  title: l.roomSearchNoMatch,
+                  hint: '',
+                  compact: true,
+                )
               else ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                  padding: const EdgeInsets.fromLTRB(4, 2, 4, UntisSpacing.sm),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -549,29 +543,28 @@ class _RoomSearchPageState extends State<RoomSearchPage> {
       ],
     ];
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      color: isSelected ? cs.secondaryContainer : cs.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: cs.outlineVariant.withValues(alpha: isSelected ? 0.75 : 0.45),
-        ),
-      ),
+    return UntisSurfaceCard(
+      margin: const EdgeInsets.only(bottom: UntisSpacing.sm),
+      padding: EdgeInsets.zero,
+      borderRadius: UntisRadius.cardCompact,
+      color: isSelected
+          ? cs.primaryContainer
+          : untisCardSurfaceColor(cs),
+      borderColor: cs.outlineVariant.withValues(alpha: isSelected ? 0.45 : 0.18),
       child: ListTile(
-        leading: CircleAvatar(
+        leading: UntisIconBadge(
+          icon: Icons.meeting_room_rounded,
+          color: isFree ? Colors.green.shade700 : cs.onPrimaryContainer,
           backgroundColor: isFree
               ? Colors.green.withValues(alpha: 0.15)
               : cs.primaryContainer,
-          foregroundColor: isFree
-              ? Colors.green.shade700
-              : cs.onPrimaryContainer,
-          child: const Icon(Icons.meeting_room_rounded),
+          circular: true,
+          size: 40,
+          iconSize: 20,
         ),
         title: Text(
           room.displayName,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+          style: untisCardTitleStyle(context, fontSize: 15.5),
         ),
         subtitle: subtitleParts.isEmpty
             ? null
@@ -583,24 +576,16 @@ class _RoomSearchPageState extends State<RoomSearchPage> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: isFree
-                    ? Colors.green.withValues(alpha: 0.16)
-                    : cs.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Text(
-                isFree ? l.roomSearchStatusFree : l.roomSearchStatusOccupied,
-                style: GoogleFonts.outfit(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  color: isFree ? Colors.green.shade800 : cs.onSurfaceVariant,
-                ),
-              ),
+            UntisBadge.tag(
+              label: isFree
+                  ? l.roomSearchStatusFree
+                  : l.roomSearchStatusOccupied,
+              color: isFree ? Colors.green.shade800 : cs.onSurfaceVariant,
+              backgroundColor: isFree
+                  ? Colors.green.withValues(alpha: 0.16)
+                  : untisInnerChipColor(cs),
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: UntisSpacing.xs),
             const Icon(Icons.chevron_right_rounded),
           ],
         ),
@@ -621,130 +606,109 @@ class _RoomSearchPageState extends State<RoomSearchPage> {
     final isFreeInSlot =
         snapshot?.isFreeDuring(slot.startMin, slot.endMin) ?? false;
 
-    return Card(
-      elevation: 0,
-      color: cs.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.55)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        room.displayName,
-                        style: GoogleFonts.outfit(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                      if (room.building.isNotEmpty)
-                        Text(
-                          room.building,
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: cs.onSurfaceVariant),
-                        ),
-                    ],
-                  ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isFreeInSlot
-                        ? Colors.green.withValues(alpha: 0.16)
-                        : cs.surfaceContainerHighest,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: Text(
-                    isFreeInSlot
-                        ? l.roomSearchStatusFree
-                        : l.roomSearchStatusOccupied,
-                    style: GoogleFonts.outfit(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w700,
-                      color: isFreeInSlot
-                          ? Colors.green.shade800
-                          : cs.onSurfaceVariant,
+    return UntisSurfaceCard(
+      borderRadius: UntisRadius.cardCompact,
+      color: untisCardSurfaceColor(cs),
+      borderColor: cs.outlineVariant.withValues(alpha: 0.20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      room.displayName,
+                      style: untisCardTitleStyle(context, fontSize: 22),
                     ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l.roomSearchTimetableNote,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            if (_loadingSchedule) ...[
-              const SizedBox(height: 16),
-              const LinearProgressIndicator(),
-            ] else if (_scheduleError != null) ...[
-              const SizedBox(height: 14),
-              Text(_scheduleError!, style: TextStyle(color: cs.error)),
-            ] else if (snapshot != null) ...[
-              const SizedBox(height: 12),
-              if (snapshot.current != null)
-                _roomLessonTile(
-                  icon: Icons.meeting_room_rounded,
-                  title: l.roomSearchCurrent,
-                  lesson: snapshot.current!,
-                  detail: l.teacherSearchUntil(snapshot.current!.endTime),
-                  colors: cs,
-                ),
-              if (snapshot.next != null) ...[
-                if (snapshot.current != null) const SizedBox(height: 8),
-                _roomLessonTile(
-                  icon: Icons.arrow_forward_rounded,
-                  title: l.roomSearchNext,
-                  lesson: snapshot.next!,
-                  detail: l.teacherSearchFrom(snapshot.next!.startTime),
-                  colors: cs,
-                ),
-              ],
-              if (snapshot.current == null && snapshot.next == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Text(
-                    l.roomSearchNoLessons,
-                    style: TextStyle(color: cs.onSurfaceVariant),
-                  ),
-                )
-              else if (snapshot.current == null && snapshot.next != null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.check_circle_outline_rounded,
-                        size: 18,
-                        color: Colors.green.shade700,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          l.roomSearchFreeNow,
-                          style: TextStyle(color: Colors.green.shade800),
+                    if (room.building.isNotEmpty)
+                      Text(
+                        room.building,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: cs.onSurfaceVariant,
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
+              ),
+              UntisBadge.status(
+                label: isFreeInSlot
+                    ? l.roomSearchStatusFree
+                    : l.roomSearchStatusOccupied,
+                color: isFreeInSlot ? Colors.green.shade700 : cs.onSurfaceVariant,
+                foregroundColor: isFreeInSlot
+                    ? Colors.green.shade800
+                    : cs.onSurfaceVariant,
+                tone: UntisBadgeTone.tonal,
+              ),
             ],
+          ),
+          const SizedBox(height: UntisSpacing.sm),
+          Text(
+            l.roomSearchTimetableNote,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+          ),
+          if (_loadingSchedule) ...[
+            const SizedBox(height: UntisSpacing.lg),
+            const UntisLoadingState.inline(padding: EdgeInsets.zero),
+          ] else if (_scheduleError != null) ...[
+            const SizedBox(height: 14),
+            Text(_scheduleError!, style: TextStyle(color: cs.error)),
+          ] else if (snapshot != null) ...[
+            const SizedBox(height: UntisSpacing.md),
+            if (snapshot.current != null)
+              _roomLessonTile(
+                icon: Icons.meeting_room_rounded,
+                title: l.roomSearchCurrent,
+                lesson: snapshot.current!,
+                detail: l.teacherSearchUntil(snapshot.current!.endTime),
+                colors: cs,
+              ),
+            if (snapshot.next != null) ...[
+              if (snapshot.current != null)
+                const SizedBox(height: UntisSpacing.sm),
+              _roomLessonTile(
+                icon: Icons.arrow_forward_rounded,
+                title: l.roomSearchNext,
+                lesson: snapshot.next!,
+                detail: l.teacherSearchFrom(snapshot.next!.startTime),
+                colors: cs,
+              ),
+            ],
+            if (snapshot.current == null && snapshot.next == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  l.roomSearchNoLessons,
+                  style: TextStyle(color: cs.onSurfaceVariant),
+                ),
+              )
+            else if (snapshot.current == null && snapshot.next != null)
+              Padding(
+                padding: const EdgeInsets.only(top: UntisSpacing.sm),
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.check_circle_outline_rounded,
+                      size: 18,
+                      color: Colors.green.shade700,
+                    ),
+                    const SizedBox(width: UntisSpacing.sm),
+                    Expanded(
+                      child: Text(
+                        l.roomSearchFreeNow,
+                        style: TextStyle(color: Colors.green.shade800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -765,25 +729,9 @@ class _RoomSearchPageState extends State<RoomSearchPage> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: colors.primary),
-      title: Text(
-        title,
-        style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
-      ),
+      title: Text(title, style: untisCardTitleStyle(context, fontSize: 15)),
       subtitle: Text([if (details.isNotEmpty) details, detail].join('\n')),
       isThreeLine: details.isNotEmpty,
     );
   }
-
-  Widget _messageState(String message, ColorScheme colors) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
-      ),
-    ),
-  );
 }

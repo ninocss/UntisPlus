@@ -20,192 +20,118 @@ class StudentMorePage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(
-          appL10nFor(appLocaleNotifier.value).aiMore,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-        ),
-        centerTitle: true,
-      ),
-      body: _AnimatedBackground(
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            MediaQuery.paddingOf(context).top + kToolbarHeight + 16,
-            16,
-            MediaQuery.paddingOf(context).bottom + 132,
-          ),
-          children: [
-            _MoreSection(
-              title: _studentCopy(
-                de: 'Schulalltag',
-                en: 'School day',
-                fr: 'Vie scolaire',
-                es: 'Día escolar',
+    final l = appL10nFor(appLocaleNotifier.value);
+    return UntisPageScaffold(
+      title: l.aiMore,
+      withAnimatedBackground: true,
+      body: UntisScrollBody(
+        isTabPage: true,
+        addBottomSafeArea: true,
+        children: [
+          SettingsGroup(
+            title: _studentCopy(
+              de: 'Schulalltag',
+              en: 'School day',
+              fr: 'Vie scolaire',
+              es: 'Día escolar',
+            ),
+            children: [
+              SettingsTile(
+                icon: Icons.event_busy_rounded,
+                iconColor: cs.error,
+                iconBackgroundColor: cs.error.withValues(alpha: 0.14),
+                title: _studentCopy(
+                  de: 'Abwesenheiten',
+                  en: 'Absences',
+                  fr: 'Absences',
+                  es: 'Ausencias',
+                ),
+                subtitle: _studentCopy(
+                  de: 'Fehlzeiten und Entschuldigungsstatus',
+                  en: 'Missed lessons and excuse status',
+                  fr: 'Cours manqués et statut des justificatifs',
+                  es: 'Clases perdidas y estado de justificación',
+                ),
+                onTap: () => Navigator.of(
+                  context,
+                ).push(_buildBouncyRoute(const AbsencesPage())),
               ),
-              children: [
-                _MoreDestination(
-                  icon: Icons.event_busy_rounded,
-                  color: cs.error,
-                  title: _studentCopy(
-                    de: 'Abwesenheiten',
-                    en: 'Absences',
-                    fr: 'Absences',
-                    es: 'Ausencias',
-                  ),
-                  subtitle: _studentCopy(
-                    de: 'Fehlzeiten und Entschuldigungsstatus',
-                    en: 'Missed lessons and excuse status',
-                    fr: 'Cours manqués et statut des justificatifs',
-                    es: 'Clases perdidas y estado de justificación',
-                  ),
-                  page: const AbsencesPage(),
+              SettingsTile(
+                icon: Icons.change_circle_rounded,
+                iconColor: cs.tertiary,
+                iconBackgroundColor: cs.tertiary.withValues(alpha: 0.14),
+                title: _studentCopy(
+                  de: 'Änderungen',
+                  en: 'Changes',
+                  fr: 'Modifications',
+                  es: 'Cambios',
                 ),
-                _MoreDestination(
-                  icon: Icons.change_circle_rounded,
-                  color: cs.tertiary,
-                  title: _studentCopy(
-                    de: 'Änderungen',
-                    en: 'Changes',
-                    fr: 'Modifications',
-                    es: 'Cambios',
-                  ),
-                  subtitle: _studentCopy(
-                    de: 'Ausfälle, Räume und Vertretungen',
-                    en: 'Cancellations, rooms, and substitutions',
-                    fr: 'Annulations, salles et remplacements',
-                    es: 'Cancelaciones, aulas y sustituciones',
-                  ),
-                  page: const ChangeCenterPage(),
+                subtitle: _studentCopy(
+                  de: 'Ausfälle, Räume und Vertretungen',
+                  en: 'Cancellations, rooms, and substitutions',
+                  fr: 'Annulations, salles et remplacements',
+                  es: 'Cancelaciones, aulas y sustituciones',
                 ),
-                _MoreDestination(
-                  icon: Icons.analytics_rounded,
-                  color: cs.secondary,
-                  title: appL10nFor(appLocaleNotifier.value).gradesTitle,
-                  subtitle: _studentCopy(
-                    de: 'Verlauf und transparente Berechnung',
-                    en: 'History and transparent calculation',
-                    fr: 'Historique et calcul transparent',
-                    es: 'Historial y cálculo transparente',
-                  ),
-                  page: const GradesTrackerPage(),
+                onTap: () => Navigator.of(
+                  context,
+                ).push(_buildBouncyRoute(const ChangeCenterPage())),
+              ),
+              SettingsTile(
+                icon: Icons.analytics_rounded,
+                iconColor: cs.secondary,
+                iconBackgroundColor: cs.secondary.withValues(alpha: 0.14),
+                title: l.gradesTitle,
+                subtitle: _studentCopy(
+                  de: 'Verlauf und transparente Berechnung',
+                  en: 'History and transparent calculation',
+                  fr: 'Historique et calcul transparent',
+                  es: 'Historial y cálculo transparente',
                 ),
-              ],
-            ),
-            const SizedBox(height: 16),
-            _MoreSection(
-              title: 'Untis+',
-              children: [
-                _MoreAction(
-                  icon: Icons.auto_awesome_rounded,
-                  color: cs.primary,
-                  title: appL10nFor(appLocaleNotifier.value).navAi,
-                  subtitle: _studentCopy(
-                    de: 'Optionaler Assistent für deinen Schulalltag',
-                    en: 'Optional assistant for your school day',
-                    fr: 'Assistant facultatif pour ta vie scolaire',
-                    es: 'Asistente opcional para tu día escolar',
-                  ),
-                  onTap: openAssistant,
+                onTap: () => Navigator.of(context).push(
+                  _buildBouncyRoute(const GradesTrackerPage(standalone: true)),
                 ),
-                _MoreDestination(
-                  icon: Icons.settings_rounded,
-                  color: cs.onSurfaceVariant,
-                  title: appL10nFor(appLocaleNotifier.value).settingsTitle,
-                  subtitle: _studentCopy(
-                    de: 'Darstellung, Konten, Widgets und Backup',
-                    en: 'Appearance, accounts, widgets, and backup',
-                    fr: 'Apparence, comptes, widgets et sauvegarde',
-                    es: 'Apariencia, cuentas, widgets y copia',
-                  ),
-                  page: const SettingsHubPage(),
+              ),
+            ],
+          ),
+          SettingsGroup(
+            title: 'Untis+',
+            children: [
+              SettingsTile(
+                icon: Icons.auto_awesome_rounded,
+                iconColor: cs.primary,
+                iconBackgroundColor: cs.primary.withValues(alpha: 0.14),
+                title: l.navAi,
+                subtitle: _studentCopy(
+                  de: 'Optionaler Assistent für deinen Schulalltag',
+                  en: 'Optional assistant for your school day',
+                  fr: 'Assistant facultatif pour ta vie scolaire',
+                  es: 'Asistente opcional para tu día escolar',
                 ),
-              ],
-            ),
-          ],
-        ),
+                onTap: openAssistant,
+              ),
+              SettingsTile(
+                icon: Icons.settings_rounded,
+                iconColor: cs.onSurfaceVariant,
+                iconBackgroundColor: cs.onSurfaceVariant.withValues(
+                  alpha: 0.14,
+                ),
+                title: l.settingsTitle,
+                subtitle: _studentCopy(
+                  de: 'Darstellung, Konten, Widgets und Backup',
+                  en: 'Appearance, accounts, widgets, and backup',
+                  fr: 'Apparence, comptes, widgets et sauvegarde',
+                  es: 'Apariencia, cuentas, widgets y copia',
+                ),
+                onTap: () => Navigator.of(
+                  context,
+                ).push(_buildBouncyRoute(const SettingsHubPage())),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
-}
-
-class _MoreSection extends StatelessWidget {
-  const _MoreSection({required this.title, required this.children});
-  final String title;
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
-        child: Text(
-          title,
-          style: GoogleFonts.outfit(fontSize: 13, fontWeight: FontWeight.w700),
-        ),
-      ),
-      Card(
-        elevation: 0,
-        clipBehavior: Clip.antiAlias,
-        child: Column(children: children),
-      ),
-    ],
-  );
-}
-
-class _MoreAction extends StatelessWidget {
-  const _MoreAction({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => ListTile(
-    minTileHeight: 64,
-    leading: CircleAvatar(
-      backgroundColor: color.withValues(alpha: 0.14),
-      child: Icon(icon, color: color),
-    ),
-    title: Text(title, style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
-    subtitle: Text(subtitle),
-    trailing: const Icon(Icons.chevron_right_rounded),
-    onTap: onTap,
-  );
-}
-
-class _MoreDestination extends StatelessWidget {
-  const _MoreDestination({
-    required this.icon,
-    required this.color,
-    required this.title,
-    required this.subtitle,
-    required this.page,
-  });
-  final IconData icon;
-  final Color color;
-  final String title;
-  final String subtitle;
-  final Widget page;
-
-  @override
-  Widget build(BuildContext context) => _MoreAction(
-    icon: icon,
-    color: color,
-    title: title,
-    subtitle: subtitle,
-    onTap: () => Navigator.of(context).push(_buildBouncyRoute(page)),
-  );
 }
 
 /// Absences of the active account as a standalone page. The Info tab shows
@@ -217,14 +143,25 @@ class AbsencesPage extends StatefulWidget {
   State<AbsencesPage> createState() => _AbsencesPageState();
 }
 
-class _AbsencesPageState extends State<AbsencesPage> {
+class _AbsencesPageState extends State<AbsencesPage>
+    with TickerProviderStateMixin {
+  late final TabController _tabController;
   SyncState<List<Absence>> _state = const SyncState(data: []);
-  AbsenceStatus? _filter;
 
   @override
   void initState() {
     super.initState();
+    _tabController = TabController(length: 5, vsync: this);
+    _tabController.addListener(() {
+      if (mounted) setState(() {});
+    });
     _load();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   Future<void> _load() async {
@@ -262,51 +199,102 @@ class _AbsencesPageState extends State<AbsencesPage> {
     if (isCurrentAccount()) setState(() => _state = refreshed.state);
   }
 
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    extendBodyBehindAppBar: true,
-    appBar: RoundedBlurAppBar(
-      title: Text(
-        appL10nFor(appLocaleNotifier.value).infoAbsences,
-        style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
-      ),
-    ),
-    body: _AnimatedBackground(
-      child: ExpressiveRefreshIndicator(
+  Widget _buildTabBody(BuildContext context, AbsenceStatus? filter) =>
+      UntisScrollBody(
         onRefresh: _load,
-        child: ListView(
-          physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(
-            16,
-            MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
-            16,
-            32,
-          ),
+        children: [_AbsencesContent(state: _state, filter: filter)],
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    final filters = _absenceFilters();
+
+    return UntisPageScaffold(
+      title: _studentCopy(
+        de: 'Abwesenheiten',
+        en: 'Absences',
+        fr: 'Absences',
+        es: 'Ausencias',
+      ),
+      withAnimatedBackground: true,
+      bottom: buildUntisPageTabBar(
+        context,
+        controller: _tabController,
+        isScrollable: true,
+        items: [
+          for (final filter in filters)
+            UntisPageTab(icon: filter.$3, label: filter.$2),
+        ],
+      ),
+      body: Builder(
+        builder: (context) => TabBarView(
+          controller: _tabController,
           children: [
-            _AbsencesContent(
-              state: _state,
-              filter: _filter,
-              onFilterChanged: (value) => setState(() => _filter = value),
-            ),
+            for (final filter in filters) _buildTabBody(context, filter.$1),
           ],
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
-/// Status banner, summary, status filter and list of absences.
+/// Status filters of the absences list: value, label and icon.
+List<(AbsenceStatus?, String, IconData)> _absenceFilters() => [
+  (
+    null,
+    _studentCopy(de: 'Alle', en: 'All', fr: 'Toutes', es: 'Todas'),
+    Icons.list_alt_rounded,
+  ),
+  (
+    AbsenceStatus.open,
+    _studentCopy(de: 'Offen', en: 'Open', fr: 'Ouvertes', es: 'Abiertas'),
+    Icons.schedule_rounded,
+  ),
+  (
+    AbsenceStatus.excused,
+    _studentCopy(
+      de: 'Entschuldigt',
+      en: 'Excused',
+      fr: 'Justifiées',
+      es: 'Justificadas',
+    ),
+    Icons.verified_rounded,
+  ),
+  (
+    AbsenceStatus.unexcused,
+    _studentCopy(
+      de: 'Unentschuldigt',
+      en: 'Unexcused',
+      fr: 'Non justifiées',
+      es: 'Sin justificar',
+    ),
+    Icons.error_outline_rounded,
+  ),
+  (
+    AbsenceStatus.unknown,
+    _studentCopy(
+      de: 'Unbekannt',
+      en: 'Unknown',
+      fr: 'Inconnu',
+      es: 'Desconocido',
+    ),
+    Icons.help_outline_rounded,
+  ),
+];
+
+/// Status banner, summary and list of absences. Shows status filter chips
+/// when [onFilterChanged] is set; the standalone page uses tabs instead.
 class _AbsencesContent extends StatelessWidget {
   const _AbsencesContent({
     required this.state,
     required this.filter,
-    required this.onFilterChanged,
+    this.onFilterChanged,
     this.matches,
   });
 
   final SyncState<List<Absence>> state;
   final AbsenceStatus? filter;
-  final ValueChanged<AbsenceStatus?> onFilterChanged;
+  final ValueChanged<AbsenceStatus?>? onFilterChanged;
 
   /// Optional search filter.
   final bool Function(Absence absence)? matches;
@@ -319,69 +307,34 @@ class _AbsencesContent extends StatelessWidget {
     final values = filter == null
         ? searched
         : searched.where((entry) => entry.status == filter).toList();
-    final filters = <(AbsenceStatus?, String)>[
-      (null, _studentCopy(de: 'Alle', en: 'All', fr: 'Toutes', es: 'Todas')),
-      (
-        AbsenceStatus.open,
-        _studentCopy(de: 'Offen', en: 'Open', fr: 'Ouvertes', es: 'Abiertas'),
-      ),
-      (
-        AbsenceStatus.excused,
-        _studentCopy(
-          de: 'Entschuldigt',
-          en: 'Excused',
-          fr: 'Justifiées',
-          es: 'Justificadas',
-        ),
-      ),
-      (
-        AbsenceStatus.unexcused,
-        _studentCopy(
-          de: 'Unentschuldigt',
-          en: 'Unexcused',
-          fr: 'Non justifiées',
-          es: 'Sin justificar',
-        ),
-      ),
-      (
-        AbsenceStatus.unknown,
-        _studentCopy(
-          de: 'Unbekannt',
-          en: 'Unknown',
-          fr: 'Inconnu',
-          es: 'Desconocido',
-        ),
-      ),
-    ];
+    final onFilterChanged = this.onFilterChanged;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         _SyncStatusBanner(state: state),
-        const SizedBox(height: 12),
+        const SizedBox(height: UntisSpacing.md),
         _AbsenceSummary(absences: searched),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 4,
-          children: [
-            for (final entry in filters)
-              ChoiceChip(
-                label: Text(entry.$2),
-                selected: filter == entry.$1,
-                onSelected: (_) => onFilterChanged(entry.$1),
-              ),
-          ],
-        ),
-        const SizedBox(height: 16),
+        if (onFilterChanged != null) ...[
+          const SizedBox(height: UntisSpacing.md),
+          Wrap(
+            spacing: UntisSpacing.sm,
+            runSpacing: 4,
+            children: [
+              for (final entry in _absenceFilters())
+                ChoiceChip(
+                  label: Text(entry.$2),
+                  selected: filter == entry.$1,
+                  onSelected: (_) => onFilterChanged(entry.$1),
+                ),
+            ],
+          ),
+        ],
+        const SizedBox(height: UntisSpacing.lg),
         if (state.phase == SyncPhase.loading && !state.hasData)
-          const Center(
-            child: Padding(
-              padding: EdgeInsets.all(32),
-              child: CircularProgressIndicator(),
-            ),
-          )
+          const UntisLoadingState(topPadding: 32)
         else if (values.isEmpty)
-          _FeatureEmptyState(
+          buildUnifiedEmptyState(
+            context: context,
             icon: Icons.event_available_rounded,
             title: _studentCopy(
               de: 'Keine Abwesenheiten',
@@ -389,7 +342,7 @@ class _AbsencesContent extends StatelessWidget {
               fr: 'Aucune absence',
               es: 'Sin ausencias',
             ),
-            message: _studentCopy(
+            hint: _studentCopy(
               de: 'Für diesen Zeitraum sind keine passenden Fehlzeiten vorhanden.',
               en: 'There are no matching absences for this period.',
               fr: 'Aucune absence correspondante pour cette période.',
@@ -436,63 +389,51 @@ class _ChangeCenterPageState extends State<ChangeCenterPage> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    extendBodyBehindAppBar: true,
-    appBar: RoundedBlurAppBar(
-      title: Text(
-        _studentCopy(
-          de: 'Änderungen',
-          en: 'Changes',
-          fr: 'Modifications',
-          es: 'Cambios',
+  Widget build(BuildContext context) => UntisPageScaffold(
+    title: _studentCopy(
+      de: 'Änderungen',
+      en: 'Changes',
+      fr: 'Modifications',
+      es: 'Cambios',
+    ),
+    withAnimatedBackground: true,
+    actions: [
+      IconButton(
+        tooltip: _studentCopy(
+          de: 'Alle als gelesen markieren',
+          en: 'Mark all as read',
+          fr: 'Tout marquer comme lu',
+          es: 'Marcar todo como leído',
         ),
-        style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
+        onPressed: _changes?.any((entry) => !entry.isRead) == true
+            ? _markRead
+            : null,
+        icon: const Icon(Icons.done_all_rounded),
       ),
-      actions: [
-        IconButton(
-          tooltip: _studentCopy(
-            de: 'Alle als gelesen markieren',
-            en: 'Mark all as read',
-            fr: 'Tout marquer comme lu',
-            es: 'Marcar todo como leído',
-          ),
-          onPressed: _changes?.any((entry) => !entry.isRead) == true
-              ? _markRead
-              : null,
-          icon: const Icon(Icons.done_all_rounded),
-        ),
-      ],
-    ),
-    body: _AnimatedBackground(
-      child: _changes == null
-          ? const Center(child: CircularProgressIndicator())
-          : _changes!.isEmpty
-          ? _FeatureEmptyState(
-              icon: Icons.check_circle_outline_rounded,
-              title: _studentCopy(
-                de: 'Keine neuen Änderungen',
-                en: 'No new changes',
-                fr: 'Aucune nouvelle modification',
-                es: 'No hay cambios nuevos',
-              ),
-              message: _studentCopy(
-                de: 'Nach dem nächsten Stundenplan-Update erscheinen Ausfälle, Raum- und Lehrerwechsel hier.',
-                en: 'Cancellations, room, and teacher changes appear here after the next timetable update.',
-                fr: 'Les annulations et changements de salle ou de professeur apparaîtront ici après la prochaine mise à jour.',
-                es: 'Las cancelaciones y los cambios de aula o profesor aparecerán aquí tras la próxima actualización.',
-              ),
-            )
-          : ListView.builder(
-              padding: EdgeInsets.fromLTRB(
-                16,
-                MediaQuery.paddingOf(context).top + kToolbarHeight + 12,
-                16,
-                32,
-              ),
-              itemCount: _changes!.length,
-              itemBuilder: (context, index) => _ChangeTile(_changes![index]),
+    ],
+    body: _changes == null
+        ? const UntisLoadingState(topPadding: 0)
+        : _changes!.isEmpty
+        ? buildUnifiedEmptyState(
+            context: context,
+            icon: Icons.check_circle_outline_rounded,
+            title: _studentCopy(
+              de: 'Keine neuen Änderungen',
+              en: 'No new changes',
+              fr: 'Aucune nouvelle modification',
+              es: 'No hay cambios nuevos',
             ),
-    ),
+            hint: _studentCopy(
+              de: 'Nach dem nächsten Stundenplan-Update erscheinen Ausfälle, Raum- und Lehrerwechsel hier.',
+              en: 'Cancellations, room, and teacher changes appear here after the next timetable update.',
+              fr: 'Les annulations et changements de salle ou de professeur apparaîtront ici après la prochaine mise à jour.',
+              es: 'Las cancelaciones y los cambios de aula o profesor aparecerán aquí tras la próxima actualización.',
+            ),
+          )
+        : UntisScrollBody(
+            onRefresh: _load,
+            children: _changes!.map(_ChangeTile.new).toList(),
+          ),
   );
 }
 
@@ -508,7 +449,6 @@ class _SyncStatusBanner extends StatelessWidget {
         state.lastSuccessfulSync == null) {
       return const SizedBox.shrink();
     }
-    final cs = Theme.of(context).colorScheme;
     final isError = failure != null;
     final lastSync = state.lastSuccessfulSync;
     final failureText = switch (failure?.kind) {
@@ -547,44 +487,20 @@ class _SyncStatusBanner extends StatelessWidget {
             fr: 'Dernière mise à jour à ${DateFormat.Hm(_icuLocale(appLocaleNotifier.value)).format(lastSync.toLocal())}',
             es: 'Última actualización a las ${DateFormat.Hm(_icuLocale(appLocaleNotifier.value)).format(lastSync.toLocal())}',
           );
-    return Material(
-      color: (isError ? cs.errorContainer : cs.secondaryContainer).withValues(
-        alpha: 0.8,
-      ),
-      borderRadius: BorderRadius.circular(16),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Row(
-          children: [
-            if (state.isRefreshing)
-              const SizedBox.square(
-                dimension: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              )
-            else
-              Icon(
-                isError
-                    ? Icons.cloud_off_rounded
-                    : state.isRefreshing
-                    ? Icons.sync_rounded
-                    : Icons.cloud_done_rounded,
-              ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                failureText ??
-                    (!state.isRefreshing ? successText : null) ??
-                    _studentCopy(
-                      de: 'Gespeicherter Stand wird aktualisiert …',
-                      en: 'Updating the saved data …',
-                      fr: 'Mise à jour des données enregistrées…',
-                      es: 'Actualizando los datos guardados…',
-                    ),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return UntisStatusBanner(
+      message:
+          failureText ??
+          (!state.isRefreshing ? successText : null) ??
+          _studentCopy(
+            de: 'Gespeicherter Stand wird aktualisiert …',
+            en: 'Updating the saved data …',
+            fr: 'Mise à jour des données enregistrées…',
+            es: 'Actualizando los datos guardados…',
+          ),
+      tone: isError ? UntisStatusTone.error : UntisStatusTone.info,
+      loading: state.isRefreshing,
+      icon: isError ? Icons.cloud_off_rounded : Icons.cloud_done_rounded,
+      padding: const EdgeInsets.all(UntisSpacing.md),
     );
   }
 }
@@ -617,50 +533,47 @@ class _AbsenceSummary extends StatelessWidget {
     final open = absences
         .where((absence) => absence.status == AbsenceStatus.open)
         .length;
-    return Card(
-      elevation: 0,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            _SummaryMetric(
-              value: '$days',
-              label: _studentCopy(
-                de: 'Tage',
-                en: 'Days',
-                fr: 'Jours',
-                es: 'Días',
-              ),
+    return UntisSurfaceCard(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      child: Row(
+        children: [
+          _SummaryMetric(
+            value: '$days',
+            label: _studentCopy(
+              de: 'Tage',
+              en: 'Days',
+              fr: 'Jours',
+              es: 'Días',
             ),
-            _SummaryMetric(
-              value: '${absences.length}',
-              label: _studentCopy(
-                de: 'Einträge',
-                en: 'Entries',
-                fr: 'Entrées',
-                es: 'Entradas',
-              ),
+          ),
+          _SummaryMetric(
+            value: '${absences.length}',
+            label: _studentCopy(
+              de: 'Einträge',
+              en: 'Entries',
+              fr: 'Entrées',
+              es: 'Entradas',
             ),
-            _SummaryMetric(
-              value: '$excused',
-              label: _studentCopy(
-                de: 'Entschuldigt',
-                en: 'Excused',
-                fr: 'Justifiées',
-                es: 'Justificadas',
-              ),
+          ),
+          _SummaryMetric(
+            value: '$excused',
+            label: _studentCopy(
+              de: 'Entschuldigt',
+              en: 'Excused',
+              fr: 'Justifiées',
+              es: 'Justificadas',
             ),
-            _SummaryMetric(
-              value: '$open',
-              label: _studentCopy(
-                de: 'Offen',
-                en: 'Open',
-                fr: 'Ouvertes',
-                es: 'Abiertas',
-              ),
+          ),
+          _SummaryMetric(
+            value: '$open',
+            label: _studentCopy(
+              de: 'Offen',
+              en: 'Open',
+              fr: 'Ouvertes',
+              es: 'Abiertas',
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -741,17 +654,21 @@ class _AbsenceTile extends StatelessWidget {
         Theme.of(context).colorScheme.outline,
       ),
     };
-    return Card(
-      elevation: 0,
+    return UntisSurfaceCard(
+      margin: const EdgeInsets.only(bottom: UntisSpacing.cardGap),
+      padding: EdgeInsets.zero,
       child: ListTile(
         minTileHeight: 72,
-        leading: CircleAvatar(
-          backgroundColor: status.$3.withValues(alpha: 0.14),
-          child: Icon(status.$2, color: status.$3),
+        leading: UntisIconBadge(
+          icon: status.$2,
+          color: status.$3,
+          circular: true,
+          size: 40,
+          iconSize: 20,
         ),
         title: Text(
           absence.subject.isEmpty ? formattedDate : absence.subject,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+          style: untisCardTitleStyle(context, fontSize: 15.5),
         ),
         subtitle: Text(
           [
@@ -773,6 +690,7 @@ class _ChangeTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
     final meta = switch (change.type) {
       TimetableChangeType.cancelled => (
         _studentCopy(
@@ -856,16 +774,23 @@ class _ChangeTile extends StatelessWidget {
         Icons.change_circle_rounded,
       ),
     };
-    return Card(
-      elevation: 0,
+    return UntisSurfaceCard(
+      margin: const EdgeInsets.only(bottom: UntisSpacing.cardGap),
+      padding: EdgeInsets.zero,
       child: ListTile(
         leading: Badge(
           isLabelVisible: !change.isRead,
-          child: CircleAvatar(child: Icon(meta.$2)),
+          child: UntisIconBadge(
+            icon: meta.$2,
+            color: cs.primary,
+            circular: true,
+            size: 40,
+            iconSize: 20,
+          ),
         ),
         title: Text(
           '${meta.$1}${change.subject.isEmpty ? '' : ' · ${change.subject}'}',
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+          style: untisCardTitleStyle(context, fontSize: 15.5),
         ),
         subtitle: change.before != null || change.after != null
             ? Text('${change.before ?? '–'} → ${change.after ?? '–'}')
@@ -873,38 +798,4 @@ class _ChangeTile extends StatelessWidget {
       ),
     );
   }
-}
-
-class _FeatureEmptyState extends StatelessWidget {
-  const _FeatureEmptyState({
-    required this.icon,
-    required this.title,
-    required this.message,
-  });
-  final IconData icon;
-  final String title;
-  final String message;
-
-  @override
-  Widget build(BuildContext context) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(32),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 48, color: Theme.of(context).colorScheme.primary),
-          const SizedBox(height: 12),
-          Text(
-            title,
-            style: GoogleFonts.outfit(
-              fontSize: 20,
-              fontWeight: FontWeight.w800,
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(message, textAlign: TextAlign.center),
-        ],
-      ),
-    ),
-  );
 }

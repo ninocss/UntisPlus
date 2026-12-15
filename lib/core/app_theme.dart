@@ -93,6 +93,54 @@ AppThemeCapabilities appThemeCapabilities(AppThemeId theme) => switch (theme) {
   ),
 };
 
+Color untisScaffoldBackground(ColorScheme scheme, {bool isAmoled = false}) {
+  if (isAmoled && scheme.brightness == Brightness.dark) {
+    return Colors.black;
+  }
+  return scheme.brightness == Brightness.light
+      ? scheme.surfaceContainer
+      : scheme.surface;
+}
+
+Color untisCardSurfaceColor(ColorScheme scheme) =>
+    scheme.brightness == Brightness.light
+    ? scheme.surfaceContainerLowest
+    : scheme.surfaceContainer;
+
+Color untisTintedCardColor(
+  ColorScheme scheme,
+  Color accent, {
+  double lightTint = 0.08,
+  double darkTint = 0.16,
+}) {
+  final tint = scheme.brightness == Brightness.light ? lightTint : darkTint;
+  return Color.alphaBlend(
+    accent.withValues(alpha: tint),
+    untisCardSurfaceColor(scheme),
+  );
+}
+
+Color untisInnerChipColor(ColorScheme scheme) =>
+    scheme.brightness == Brightness.light
+    ? scheme.surfaceContainer
+    : scheme.surfaceContainerHigh;
+
+Color untisHighContrastInk(ColorScheme scheme, Color accent) {
+  final hsl = HSLColor.fromColor(accent);
+  if (scheme.brightness == Brightness.light) {
+    if (accent.computeLuminance() <= 0.22) return accent;
+    return hsl
+        .withLightness(math.min(hsl.lightness, 0.34))
+        .withSaturation(math.max(hsl.saturation, math.min(hsl.saturation, 0.55)))
+        .toColor();
+  }
+  if (accent.computeLuminance() >= 0.38) return accent;
+  return hsl
+      .withLightness(math.max(hsl.lightness, 0.74))
+      .withSaturation(math.min(hsl.saturation, 0.78))
+      .toColor();
+}
+
 @immutable
 class UntisThemeTokens extends ThemeExtension<UntisThemeTokens> {
   final AppThemeId id;
@@ -208,12 +256,15 @@ class UntisThemeTokens extends ThemeExtension<UntisThemeTokens> {
         shadowOffset: const Offset(0, 8),
         shadowColor: scheme.shadow.withValues(alpha: 0.12),
         patternColor: scheme.primary.withValues(alpha: 0.12),
-        backdropColors: [scheme.surface, scheme.surfaceContainerLowest],
+        backdropColors: [
+          untisScaffoldBackground(scheme),
+          scheme.surfaceContainerLow,
+        ],
         hardShadow: false,
         glassHighlights: false,
         motionStyle: 0,
-        surfaceOpacity: 0.72,
-        navigationOpacity: 0.68,
+        surfaceOpacity: 0.92,
+        navigationOpacity: 0.92,
         lessonSurfaceOpacity: 0.82,
       ),
     };

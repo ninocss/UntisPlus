@@ -52,6 +52,7 @@
         <receiver android:name=".AlarmReceiver" android:exported="false" />
         <receiver android:name=".AlarmPreWakeRefreshReceiver" android:exported="false" />
         <receiver android:name=".AlarmReminderReceiver" android:exported="false" />
+        <receiver android:name=".NextLessonNotificationReceiver" android:exported="false" />
         <receiver android:name=".AlarmRescheduleReceiver" android:exported="false">
             <intent-filter>
                 <action android:name="android.intent.action.BOOT_COMPLETED" />
@@ -132,7 +133,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_3d"
+            android:icon="@mipmap/ic_launcher"
             android:label="Untis+">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -145,7 +146,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_chrom"
+            android:icon="@mipmap/ic_launcher"
             android:label="Untis+">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -158,7 +159,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_galaxy"
+            android:icon="@mipmap/ic_launcher"
             android:label="Untis+">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -171,7 +172,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_gradiant"
+            android:icon="@mipmap/ic_launcher"
             android:label="Untis+">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -184,7 +185,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_marmor"
+            android:icon="@mipmap/ic_launcher"
             android:label="Untis+">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
@@ -197,7 +198,7 @@
             android:targetActivity=".MainActivity"
             android:enabled="false"
             android:exported="true"
-            android:icon="@mipmap/ic_launcher_paper"
+            android:icon="@mipmap/ic_launcher"
             android:label="Untis+">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>

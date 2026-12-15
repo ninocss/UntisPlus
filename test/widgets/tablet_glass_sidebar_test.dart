@@ -99,7 +99,7 @@ void main() {
 
       // Inactive destinations
       expect(find.byIcon(Icons.assignment_outlined), findsOneWidget);
-      expect(find.byTooltip(l.examsTitle), findsOneWidget);
+      expect(find.byTooltip(l.navExams), findsOneWidget);
 
       expect(find.byIcon(Icons.campaign_outlined), findsOneWidget);
       expect(find.byTooltip(l.navInfo), findsOneWidget);
@@ -137,7 +137,7 @@ void main() {
       final l = appL10nFor(appLocaleNotifier.value);
 
       // Tap Exams (1)
-      await tester.tap(find.byTooltip(l.examsTitle));
+      await tester.tap(find.byTooltip(l.navExams));
       await tester.pump();
       expect(tappedIndex, equals(1));
 
@@ -241,7 +241,7 @@ void main() {
 
       // Remaining 4 destinations still present
       expect(find.byTooltip(l.timetableTitle), findsOneWidget);
-      expect(find.byTooltip(l.examsTitle), findsOneWidget);
+      expect(find.byTooltip(l.navExams), findsOneWidget);
       expect(find.byTooltip(l.navInfo), findsOneWidget);
       expect(find.byTooltip(l.navMenu), findsOneWidget);
     });

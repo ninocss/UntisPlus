@@ -308,77 +308,59 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
     final filtered = _filteredTeachers;
     final searchHeight =
         math.max(56.0, MediaQuery.textScalerOf(context).scale(24) + 32) + 20;
-    return Scaffold(
-      extendBodyBehindAppBar: true,
-      appBar: RoundedBlurAppBar(
-        title: Text(l.teacherSearchTitle),
-        actions: [
-          IconButton(
-            tooltip: l.teacherSearchRefreshAll,
-            onPressed:
-                _loadingTeachers ||
-                    _loadingSchedule ||
-                    _requestContext.sessionId.isEmpty
-                ? null
-                : () {
-                    AppHaptics.selection();
-                    unawaited(_refreshSearch());
-                  },
-            icon: const Icon(Icons.refresh_rounded),
-          ),
-        ],
-        bottom: PreferredSize(
-          preferredSize: Size.fromHeight(searchHeight),
-          child: SizedBox(
-            height: searchHeight,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-              child: TextField(
-                controller: _queryController,
-                focusNode: _searchFocusNode,
-                textInputAction: TextInputAction.search,
-                onTap: AppHaptics.selection,
-                onSubmitted: (_) => AppHaptics.selection(),
-                decoration: InputDecoration(
-                  hintText: l.teacherSearchHint,
-                  prefixIcon: const Icon(Icons.search_rounded),
-                  suffixIcon: _queryController.text.isEmpty
-                      ? null
-                      : IconButton(
-                          tooltip: l.teacherSearchClear,
-                          onPressed: () {
-                            AppHaptics.selection();
-                            _queryController.clear();
-                            setState(() {});
-                          },
-                          icon: const Icon(Icons.close_rounded),
-                        ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(18),
-                  ),
-                ),
-              ),
+    return UntisPageScaffold(
+      title: l.teacherSearchTitle,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      actions: [
+        IconButton(
+          tooltip: l.teacherSearchRefreshAll,
+          onPressed:
+              _loadingTeachers ||
+                  _loadingSchedule ||
+                  _requestContext.sessionId.isEmpty
+              ? null
+              : () {
+                  AppHaptics.selection();
+                  unawaited(_refreshSearch());
+                },
+          icon: const Icon(Icons.refresh_rounded),
+        ),
+      ],
+      bottom: PreferredSize(
+        preferredSize: Size.fromHeight(searchHeight),
+        child: SizedBox(
+          height: searchHeight,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(
+              UntisSpacing.lg,
+              UntisSpacing.md,
+              UntisSpacing.lg,
+              UntisSpacing.sm,
+            ),
+            child: UntisSearchBar(
+              controller: _queryController,
+              focusNode: _searchFocusNode,
+              hintText: l.teacherSearchHint,
+              clearTooltip: l.teacherSearchClear,
+              onTap: AppHaptics.selection,
+              onSubmitted: (_) => AppHaptics.selection(),
+              onClear: () {
+                AppHaptics.selection();
+                setState(() {});
+              },
             ),
           ),
         ),
       ),
-      body: SafeArea(
-        top: false,
-        child: ListView(
-          padding: EdgeInsets.fromLTRB(
-            16,
-            MediaQuery.paddingOf(context).top +
-                kToolbarHeight +
-                searchHeight +
-                8,
-            16,
-            24,
-          ),
+      body: Builder(
+        builder: (context) => UntisScrollBody(
+          extraTopPadding: UntisSpacing.sm,
+          bottomPadding: UntisSpacing.xxl,
           children: [
-            if (_loadingTeachers) const LinearProgressIndicator(),
+            if (_loadingTeachers) const UntisLoadingState.inline(),
             if (_usingClassFallback)
               Padding(
-                padding: const EdgeInsets.fromLTRB(20, 2, 20, 4),
+                padding: const EdgeInsets.fromLTRB(4, 2, 4, 4),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Text(
@@ -390,17 +372,29 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
                 ),
               ),
             if (_teacherError != null)
-              _messageState(_teacherError!, cs)
+              buildUnifiedEmptyState(
+                context: context,
+                icon: Icons.person_search_outlined,
+                title: _teacherError!,
+                hint: '',
+                compact: true,
+              )
             else if (!_loadingTeachers) ...[
               if (selected != null) ...[
                 _buildScheduleCard(selected, cs, l),
                 const SizedBox(height: 14),
               ],
               if (filtered.isEmpty)
-                _messageState(l.teacherSearchNoMatch, cs)
+                buildUnifiedEmptyState(
+                  context: context,
+                  icon: Icons.search_off_rounded,
+                  title: l.teacherSearchNoMatch,
+                  hint: '',
+                  compact: true,
+                )
               else ...[
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(4, 2, 4, 8),
+                  padding: const EdgeInsets.fromLTRB(4, 2, 4, UntisSpacing.sm),
                   child: Text(
                     l.teacherSearchResults(filtered.length),
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -409,7 +403,12 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
                   ),
                 ),
                 for (final teacher in filtered)
-                  _buildTeacherCard(teacher, cs, l, isSelected: selected?.id == teacher.id),
+                  _buildTeacherCard(
+                    teacher,
+                    cs,
+                    l,
+                    isSelected: selected?.id == teacher.id,
+                  ),
               ],
             ],
           ],
@@ -419,7 +418,8 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
   }
 
   TeacherScheduleSnapshot _snapshotForTeacher(SchoolTeacher teacher) {
-    final lessons = _selectedTeacher?.id == teacher.id && _scheduleLessons.isNotEmpty
+    final lessons =
+        _selectedTeacher?.id == teacher.id && _scheduleLessons.isNotEmpty
         ? _scheduleLessons
         : (_fallbackLessonsByTeacherId[teacher.id] ?? const <dynamic>[]);
     return TeacherScheduleSnapshot.fromLessons(lessons, now: DateTime.now());
@@ -433,43 +433,45 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
   }) {
     final snapshot = _snapshotForTeacher(teacher);
     final isTeaching = snapshot.current != null;
-    final hasLessons = _fallbackLessonsByTeacherId.containsKey(teacher.id) ||
+    final hasLessons =
+        _fallbackLessonsByTeacherId.containsKey(teacher.id) ||
         (isSelected && _scheduleLessons.isNotEmpty);
 
     final subtitleParts = <String>[
       if (teacher.abbreviation.isNotEmpty && teacher.abbreviation != teacher.name)
         teacher.abbreviation,
-      if (isTeaching && snapshot.current?.subject != null && snapshot.current!.subject.isNotEmpty)
+      if (isTeaching &&
+          snapshot.current?.subject != null &&
+          snapshot.current!.subject.isNotEmpty)
         snapshot.current!.subject,
-      if (isTeaching && snapshot.current?.room != null && snapshot.current!.room.isNotEmpty)
+      if (isTeaching &&
+          snapshot.current?.room != null &&
+          snapshot.current!.room.isNotEmpty)
         snapshot.current!.room,
     ];
 
-    return Card(
-      elevation: 0,
-      margin: const EdgeInsets.only(bottom: 8),
-      color: isSelected ? cs.secondaryContainer : cs.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: cs.outlineVariant.withValues(
-            alpha: isSelected ? 0.75 : 0.45,
-          ),
-        ),
-      ),
+    return UntisSurfaceCard(
+      margin: const EdgeInsets.only(bottom: UntisSpacing.sm),
+      padding: EdgeInsets.zero,
+      borderRadius: UntisRadius.cardCompact,
+      color: isSelected
+          ? cs.primaryContainer
+          : untisCardSurfaceColor(cs),
+      borderColor: cs.outlineVariant.withValues(alpha: isSelected ? 0.45 : 0.18),
       child: ListTile(
-        leading: CircleAvatar(
+        leading: UntisIconBadge(
+          icon: Icons.person_rounded,
+          color: isTeaching ? cs.onPrimaryContainer : Colors.green.shade700,
           backgroundColor: isTeaching
               ? cs.primaryContainer
               : Colors.green.withValues(alpha: 0.15),
-          foregroundColor: isTeaching
-              ? cs.onPrimaryContainer
-              : Colors.green.shade700,
-          child: const Icon(Icons.person_rounded),
+          circular: true,
+          size: 40,
+          iconSize: 20,
         ),
         title: Text(
           teacher.name,
-          style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+          style: untisCardTitleStyle(context, fontSize: 15.5),
         ),
         subtitle: subtitleParts.isEmpty
             ? null
@@ -482,24 +484,16 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             if (hasLessons) ...[
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(
-                  color: isTeaching
-                      ? cs.surfaceContainerHighest
-                      : Colors.green.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Text(
-                  isTeaching ? l.teacherStatusTeaching : l.teacherStatusFree,
-                  style: GoogleFonts.outfit(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: isTeaching ? cs.onSurfaceVariant : Colors.green.shade800,
-                  ),
-                ),
+              UntisBadge.tag(
+                label: isTeaching
+                    ? l.teacherStatusTeaching
+                    : l.teacherStatusFree,
+                color: isTeaching ? cs.onSurfaceVariant : Colors.green.shade800,
+                backgroundColor: isTeaching
+                    ? untisInnerChipColor(cs)
+                    : Colors.green.withValues(alpha: 0.16),
               ),
-              const SizedBox(width: 4),
+              const SizedBox(width: UntisSpacing.xs),
             ],
             const Icon(Icons.chevron_right_rounded),
           ],
@@ -508,19 +502,6 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
       ),
     );
   }
-
-  Widget _messageState(String message, ColorScheme colors) => Center(
-    child: Padding(
-      padding: const EdgeInsets.all(28),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: Theme.of(
-          context,
-        ).textTheme.bodyLarge?.copyWith(color: colors.onSurfaceVariant),
-      ),
-    ),
-  );
 
   Widget _buildScheduleCard(
     SchoolTeacher teacher,
@@ -535,113 +516,93 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
           );
     final isTeaching = schedule?.current != null;
 
-    return Card(
-      elevation: 0,
-      color: colors.surfaceContainerHigh,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
-        side: BorderSide(
-          color: colors.outlineVariant.withValues(alpha: 0.55),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
+    return UntisSurfaceCard(
+      borderRadius: UntisRadius.cardCompact,
+      color: untisCardSurfaceColor(colors),
+      borderColor: colors.outlineVariant.withValues(alpha: 0.20),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      teacher.name,
+                      style: untisCardTitleStyle(context, fontSize: 22),
+                    ),
+                    if (teacher.abbreviation.isNotEmpty &&
+                        teacher.abbreviation != teacher.name)
                       Text(
-                        teacher.name,
-                        style: GoogleFonts.outfit(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
+                        teacher.abbreviation,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colors.onSurfaceVariant,
                         ),
                       ),
-                      if (teacher.abbreviation.isNotEmpty &&
-                          teacher.abbreviation != teacher.name)
-                        Text(
-                          teacher.abbreviation,
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
-                if (schedule != null)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: isTeaching
-                          ? colors.primaryContainer
-                          : Colors.green.withValues(alpha: 0.16),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      isTeaching ? l.teacherStatusTeaching : l.teacherStatusFree,
-                      style: GoogleFonts.outfit(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: isTeaching
-                            ? colors.onPrimaryContainer
-                            : Colors.green.shade800,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l.teacherSearchTimetableNote,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
-            ),
-            if (_loadingSchedule) ...[
-              const SizedBox(height: 16),
-              const LinearProgressIndicator(),
-            ] else if (_scheduleError != null) ...[
-              const SizedBox(height: 14),
-              Text(_scheduleError!, style: TextStyle(color: colors.error)),
-            ] else if (schedule != null) ...[
-              const SizedBox(height: 12),
-              if (schedule.current != null)
-                _lessonTile(
-                  icon: Icons.meeting_room_rounded,
-                  title: l.teacherSearchCurrent,
-                  lesson: schedule.current!,
-                  detail: l.teacherSearchUntil(schedule.current!.endTime),
-                  colors: colors,
-                ),
-              if (schedule.next != null) ...[
-                if (schedule.current != null) const SizedBox(height: 8),
-                _lessonTile(
-                  icon: Icons.arrow_forward_rounded,
-                  title: l.teacherSearchNext,
-                  lesson: schedule.next!,
-                  detail: l.teacherSearchFrom(schedule.next!.startTime),
-                  colors: colors,
-                ),
-              ],
-              if (schedule.current == null && schedule.next == null)
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Text(
-                    l.teacherSearchNoLessons,
-                    style: TextStyle(color: colors.onSurfaceVariant),
-                  ),
+              ),
+              if (schedule != null)
+                UntisBadge.status(
+                  label: isTeaching
+                      ? l.teacherStatusTeaching
+                      : l.teacherStatusFree,
+                  color: isTeaching
+                      ? colors.primary
+                      : Colors.green.shade700,
+                  foregroundColor: isTeaching
+                      ? colors.onPrimaryContainer
+                      : Colors.green.shade800,
+                  tone: UntisBadgeTone.tonal,
                 ),
             ],
+          ),
+          const SizedBox(height: UntisSpacing.sm),
+          Text(
+            l.teacherSearchTimetableNote,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+          ),
+          if (_loadingSchedule) ...[
+            const SizedBox(height: UntisSpacing.lg),
+            const UntisLoadingState.inline(padding: EdgeInsets.zero),
+          ] else if (_scheduleError != null) ...[
+            const SizedBox(height: 14),
+            Text(_scheduleError!, style: TextStyle(color: colors.error)),
+          ] else if (schedule != null) ...[
+            const SizedBox(height: UntisSpacing.md),
+            if (schedule.current != null)
+              _lessonTile(
+                icon: Icons.meeting_room_rounded,
+                title: l.teacherSearchCurrent,
+                lesson: schedule.current!,
+                detail: l.teacherSearchUntil(schedule.current!.endTime),
+                colors: colors,
+              ),
+            if (schedule.next != null) ...[
+              if (schedule.current != null)
+                const SizedBox(height: UntisSpacing.sm),
+              _lessonTile(
+                icon: Icons.arrow_forward_rounded,
+                title: l.teacherSearchNext,
+                lesson: schedule.next!,
+                detail: l.teacherSearchFrom(schedule.next!.startTime),
+                colors: colors,
+              ),
+            ],
+            if (schedule.current == null && schedule.next == null)
+              Padding(
+                padding: const EdgeInsets.only(top: 14),
+                child: Text(
+                  l.teacherSearchNoLessons,
+                  style: TextStyle(color: colors.onSurfaceVariant),
+                ),
+              ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -660,7 +621,7 @@ class _TeacherSearchPageState extends State<TeacherSearchPage> {
     return ListTile(
       contentPadding: EdgeInsets.zero,
       leading: Icon(icon, color: colors.primary),
-      title: Text(title, style: GoogleFonts.outfit(fontWeight: FontWeight.w700)),
+      title: Text(title, style: untisCardTitleStyle(context, fontSize: 15)),
       subtitle: Text([if (details.isNotEmpty) details, detail].join('\n')),
       isThreeLine: details.isNotEmpty,
     );

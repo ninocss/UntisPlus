@@ -359,6 +359,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       await OfflineCacheStore.instance.write(storeKey, payload);
       // Remove a migrated legacy JSON cache only after the Hive write succeeds.
       await prefs.remove(key);
+      if (requestPersonId == personId && requestPersonType == personType) {
+        unawaited(refreshNextLessonRoomNotificationsFromCache());
+      }
       // School Wrapped belongs to a real profile; a merged week would be
       // recorded under an id the recap never reads.
       if (!demoModeNotifier.value &&
@@ -3051,6 +3054,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     required Color fgColor,
     required Color bgColor,
     required String subject,
+    String? subjectShort,
     required String teacher,
     required String room,
     required bool isNow,
@@ -3078,6 +3082,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       fgColor: fgColor,
       bgColor: bgColor,
       subject: subject,
+      subjectShort: subjectShort,
       teacher: teacher,
       room: room,
       isNow: isNow,
@@ -3306,6 +3311,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     }
 
     final csG = Theme.of(context).colorScheme;
+    final l10nGrid = appL10nFor(appLocaleNotifier.value);
     return ExpressiveRefreshIndicator(
       onRefresh: _onRefresh,
       // The expressive indicator starts immediately under the app bar rather
@@ -3334,41 +3340,74 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                         final gapPx =
                             (nextStart - slot.startMin) * pixelsPerMinute;
                         final showEndTime = gapPx >= 24.0;
+                        final isSlotNow =
+                            isToday &&
+                            slot.startMin <= nowMin &&
+                            nowMin < slot.endMin;
+                        final timeColumn = Column(
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              _formatMinutes(slot.startMin),
+                              textAlign: TextAlign.right,
+                              style: GoogleFonts.outfit(
+                                fontSize: 12,
+                                fontWeight: isSlotNow
+                                    ? FontWeight.w800
+                                    : FontWeight.w700,
+                                height: 1.15,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                                color: isSlotNow
+                                    ? csG.primary
+                                    : csG.onSurfaceVariant,
+                              ),
+                            ),
+                            if (showEndTime) ...[
+                              const SizedBox(height: 1.5),
+                              Text(
+                                _formatMinutes(slot.endMin),
+                                textAlign: TextAlign.right,
+                                style: GoogleFonts.outfit(
+                                  fontSize: 9.5,
+                                  fontWeight: FontWeight.w600,
+                                  height: 1.0,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                  color: (isSlotNow
+                                          ? csG.primary
+                                          : csG.onSurfaceVariant)
+                                      .withValues(alpha: isSlotNow ? 0.85 : 0.65),
+                                ),
+                              ),
+                            ],
+                          ],
+                        );
                         return Positioned(
                           top: top + 1.0,
                           left: 0,
                           right: 0,
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Text(
-                                _formatMinutes(slot.startMin),
-                                textAlign: TextAlign.right,
-                                style: GoogleFonts.outfit(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w700,
-                                  height: 1.15,
-                                  color: csG.onSurfaceVariant,
-                                ),
-                              ),
-                              if (showEndTime) ...[
-                                const SizedBox(height: 1.5),
-                                Text(
-                                  _formatMinutes(slot.endMin),
-                                  textAlign: TextAlign.right,
-                                  style: GoogleFonts.outfit(
-                                    fontSize: 9.5,
-                                    fontWeight: FontWeight.w600,
-                                    height: 1.0,
-                                    color: csG.onSurfaceVariant.withValues(
-                                      alpha: 0.65,
+                          child: isSlotNow
+                              ? Align(
+                                  alignment: Alignment.centerRight,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                      vertical: 2,
                                     ),
+                                    decoration: BoxDecoration(
+                                      color: csG.primaryContainer.withValues(
+                                        alpha: 0.72,
+                                      ),
+                                      borderRadius: BorderRadius.circular(10),
+                                    ),
+                                    child: timeColumn,
                                   ),
-                                ),
-                              ],
-                            ],
-                          ),
+                                )
+                              : timeColumn,
                         );
                       }).toList()
                     : filteredTimeLabels.isNotEmpty
@@ -3433,6 +3472,37 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                               ),
                             ),
                           ),
+                        if (isExpressive)
+                          ...expressiveTimeSlots.map((slot) {
+                            final isSlotNow =
+                                isToday &&
+                                slot.startMin <= nowMin &&
+                                nowMin < slot.endMin;
+                            final dotSize = isSlotNow ? 7.0 : 5.0;
+                            final dotTop =
+                                (slot.startMin - globalMin) * pixelsPerMinute +
+                                5.0;
+                            return Positioned(
+                              top: dotTop,
+                              left: isSlotNow ? -1.5 : -0.5,
+                              width: dotSize,
+                              height: dotSize,
+                              child: Container(
+                                decoration: BoxDecoration(
+                                  color: isSlotNow
+                                      ? csG.primary
+                                      : csG.outlineVariant,
+                                  shape: BoxShape.circle,
+                                  border: isSlotNow
+                                      ? Border.all(
+                                          color: csG.primaryContainer,
+                                          width: 1.5,
+                                        )
+                                      : null,
+                                ),
+                              ),
+                            );
+                          }),
                         if (!isExpressive)
                           ...ticks.map((tick) {
                             final top = (tick - globalMin) * pixelsPerMinute;
@@ -3470,7 +3540,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   color: csG.tertiaryContainer.withValues(
                                     alpha: 0.85,
                                   ),
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(
+                                    isExpressive ? 28 : 12,
+                                  ),
                                   border: Border.all(
                                     color: csG.tertiary.withValues(alpha: 0.4),
                                     width: 1.5,
@@ -3568,15 +3640,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   final bgColor = isCancelled
                                       ? Color.alphaBlend(
                                           cancelledColor.withValues(
-                                            alpha: isDark ? 0.14 : 0.10,
+                                            alpha: isDark ? 0.18 : 0.10,
                                           ),
-                                          cs.surfaceContainerHighest,
+                                          untisCardSurfaceColor(cs),
                                         )
                                       : Color.alphaBlend(
                                           fgColor.withValues(
-                                            alpha: isDark ? 0.14 : 0.10,
+                                            alpha: isDark ? 0.18 : 0.10,
                                           ),
-                                          cs.surfaceContainerHighest,
+                                          untisCardSurfaceColor(cs),
                                         );
                                   final subject =
                                       l['_subjectShort']
@@ -3652,6 +3724,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       subject: _displaySubject(
                                         sk.isNotEmpty ? sk : subject,
                                       ),
+                                      subjectShort: sk,
                                       subjectIcon:
                                           _customSubjectIcon(sk) ??
                                           _subjectIconFor(sk, subject),
@@ -3694,6 +3767,61 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                             ),
                           );
                         }),
+                        if (isExpressive &&
+                            lessonSlots.isEmpty &&
+                            _getHolidaysForDay(dayDate).isEmpty)
+                          Positioned(
+                            top: 24,
+                            left: 12,
+                            right: 12,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 24,
+                              ),
+                              decoration: BoxDecoration(
+                                color: csG.surfaceContainerLow,
+                                borderRadius: BorderRadius.circular(28),
+                                border: Border.all(
+                                  color: csG.outlineVariant.withValues(
+                                    alpha: 0.35,
+                                  ),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: csG.primaryContainer.withValues(
+                                        alpha: 0.65,
+                                      ),
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Icon(
+                                      Icons.wb_sunny_rounded,
+                                      size: 20,
+                                      color: csG.onPrimaryContainer,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 12),
+                                  Flexible(
+                                    child: Text(
+                                      l10nGrid.noLesson,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: csG.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         if (showNowLine)
                           Positioned(
                             top: lessonExpressiveDesignNotifier.value
@@ -3785,6 +3913,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     }
 
     final timeColWidth = 40 * _gridTextScale;
+    final isExpressive = lessonExpressiveDesignNotifier.value;
     const double dayColGap = 4.0;
     final visibleWeekData = <int, List<dynamic>>{
       for (final dayIndex in shownDays)
@@ -3862,6 +3991,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                         style: GoogleFonts.outfit(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w600,
+                                          fontFeatures: isExpressive
+                                              ? const [
+                                                  FontFeature.tabularFigures(),
+                                                ]
+                                              : null,
                                           color: cs.onSurfaceVariant.withValues(
                                             alpha: 0.54,
                                           ),
@@ -3934,6 +4068,18 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                 builder: (context, constraints) {
                                   return Stack(
                                     children: [
+                                      if (isExpressive &&
+                                          dayIndex == todayIndex)
+                                        Positioned.fill(
+                                          child: DecoratedBox(
+                                            decoration: BoxDecoration(
+                                              color: cs.primaryContainer
+                                                  .withValues(alpha: 0.12),
+                                              borderRadius:
+                                                  BorderRadius.circular(20),
+                                            ),
+                                          ),
+                                        ),
                                       ...ticks.map((tick) {
                                         final top =
                                             (tick - globalMin) *
@@ -3945,7 +4091,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                           child: Container(
                                             height: 0.45,
                                             color: cs.outlineVariant.withValues(
-                                              alpha: 0.28,
+                                              alpha: isExpressive ? 0.14 : 0.28,
                                             ),
                                           ),
                                         );
@@ -4131,18 +4277,18 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                       cancelledColor2
                                                           .withValues(
                                                             alpha: isDark2
-                                                                ? 0.14
+                                                                ? 0.18
                                                                 : 0.10,
                                                           ),
-                                                      cs.surfaceContainerHighest,
+                                                      untisCardSurfaceColor(cs),
                                                     )
                                                   : Color.alphaBlend(
                                                       fgColor.withValues(
                                                         alpha: isDark2
-                                                            ? 0.14
+                                                            ? 0.18
                                                             : 0.10,
                                                       ),
-                                                      cs.surfaceContainerHighest,
+                                                      untisCardSurfaceColor(cs),
                                                     );
                                               final isCurrent =
                                                   (dayIndex == todayIndex) &&
@@ -4215,6 +4361,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                         ? sk2
                                                         : subject,
                                                   ),
+                                                  subjectShort: sk2,
                                                   subjectIcon:
                                                       _customSubjectIcon(sk2) ??
                                                       _subjectIconFor(
@@ -4545,6 +4692,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       });
       currentWeekDataNotifier.value = cachedWeek;
       unawaited(_updateHomeWidgets(cachedWeek));
+      unawaited(refreshNextLessonRoomNotificationsFromCache());
       // Populate the carousel from disk straight away. This avoids showing
       // stale lesson state during the first swipe while the online refresh is
       // still in flight (notably for already cached cancellations).
@@ -5367,8 +5515,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                       const SizedBox(height: 20),
                       Card(
                         elevation: 0,
-                        color: cs.surfaceContainerHighest.withValues(
-                          alpha: blurEnabledNotifier.value ? 0.88 : 0.94,
+                        color: untisCardSurfaceColor(cs).withValues(
+                          alpha: blurEnabledNotifier.value ? 0.94 : 1.0,
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(
@@ -5494,10 +5642,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   padding: const EdgeInsets.only(bottom: 8),
                                   child: Card(
                                     elevation: 0,
-                                    color: cs.surfaceContainerHigh.withValues(
+                                    color: untisCardSurfaceColor(cs).withValues(
                                       alpha: blurEnabledNotifier.value
-                                          ? 0.86
-                                          : 0.92,
+                                          ? 0.94
+                                          : 1.0,
                                     ),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(
@@ -5826,56 +5974,58 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         ],
         bottom: PreferredSize(
           preferredSize: Size.fromHeight(_dayTabsHeight),
-          child: SizedBox(
-            height: _dayTabsHeight,
-            child: Stack(
-              fit: StackFit.expand,
-              clipBehavior: Clip.none,
-              children: [
-                IgnorePointer(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final tabWidth = constraints.maxWidth / 5;
-                      return Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          AnimatedPositioned(
-                            duration: const Duration(milliseconds: 300),
-                            curve: Curves.easeOutCubic,
-                            left:
-                                (tabWidth * dayIndicatorIndex) +
-                                ((tabWidth - 38) / 2),
-                            top: 2,
-                            width: 38,
-                            height: 32,
-                            child: _DayTabGlowIndicator(
-                              color: Theme.of(context).colorScheme.primary,
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-                AbsorbPointer(
-                  absorbing:
-                      _isDayCarouselAnimating || _isWeekCarouselAnimating,
-                  child: TabBar(
-                    controller: _tabController,
-                    onTap: _onDayTabBarTap,
-                    indicator: const BoxDecoration(),
-                    indicatorWeight: 0,
-                    labelPadding: const EdgeInsets.symmetric(horizontal: 2),
-                    labelStyle: untisThemeTextStyle(
-                      context,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+          child: Builder(
+            builder: (context) {
+              final cs = Theme.of(context).colorScheme;
+              final reduceMotion = MediaQuery.disableAnimationsOf(context);
+              return SizedBox(
+                height: _dayTabsHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    IgnorePointer(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final tabWidth = constraints.maxWidth / 5;
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              AnimatedPositioned(
+                                duration: reduceMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 300),
+                                curve: Curves.easeOutCubic,
+                                left:
+                                    (tabWidth * dayIndicatorIndex) +
+                                    ((tabWidth - 38) / 2),
+                                top: 2,
+                                width: 38,
+                                height: 32,
+                                child: _DayTabGlowIndicator(color: cs.primary),
+                              ),
+                            ],
+                          );
+                        },
+                      ),
                     ),
-                    labelColor: Theme.of(context).colorScheme.primary,
-                    unselectedLabelColor: Theme.of(
-                      context,
-                    ).colorScheme.onSurfaceVariant,
-                    dividerColor: Colors.transparent,
+                    AbsorbPointer(
+                      absorbing:
+                          _isDayCarouselAnimating || _isWeekCarouselAnimating,
+                      child: TabBar(
+                        controller: _tabController,
+                        onTap: _onDayTabBarTap,
+                        indicator: const BoxDecoration(),
+                        indicatorWeight: 0,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                        labelStyle: untisThemeTextStyle(
+                          context,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                        labelColor: cs.primary,
+                        unselectedLabelColor: cs.onSurfaceVariant,
+                        dividerColor: Colors.transparent,
                     tabs: List.generate(5, (i) {
                       final dayDate = _currentMonday.add(Duration(days: i));
                       final dayOverride =
@@ -5980,7 +6130,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                 ),
               ],
             ),
-          ),
+          );
+          },
+        ),
         ),
       ),
       body:
@@ -6095,10 +6247,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 4),
       decoration: BoxDecoration(
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.7),
-        borderRadius: BorderRadius.circular(10),
+        color: untisCardSurfaceColor(colorScheme),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: colorScheme.outlineVariant.withValues(alpha: 0.35),
+          color: colorScheme.outlineVariant.withValues(alpha: 0.22),
         ),
       ),
       child: Row(
@@ -6237,6 +6389,7 @@ class TimetableLessonCard extends StatelessWidget {
   final Color fgColor;
   final Color bgColor;
   final String subject;
+  final String? subjectShort;
   final String teacher;
   final String room;
   final bool isNow;
@@ -6265,6 +6418,7 @@ class TimetableLessonCard extends StatelessWidget {
     required this.fgColor,
     required this.bgColor,
     required this.subject,
+    this.subjectShort,
     required this.teacher,
     required this.room,
     required this.isNow,
@@ -6298,7 +6452,9 @@ class TimetableLessonCard extends StatelessWidget {
       );
       return ExpressiveLessonCard(
         subject: subject,
+        subjectShort: subjectShort,
         teacher: teacher,
+        originalTeacher: originalTeacher,
         room: room,
         isCancelled: isCancelled,
         isNow: isNow,

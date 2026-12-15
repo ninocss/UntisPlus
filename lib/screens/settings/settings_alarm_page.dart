@@ -414,7 +414,11 @@ class _SettingsAlarmPageState extends State<SettingsAlarmPage>
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
     if (_loading) {
-      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+      return const UntisPageScaffold(
+        showAppBar: false,
+        withAnimatedBackground: true,
+        body: UntisLoadingState(topPadding: 0),
+      );
     }
     final readiness = _readiness!;
     final hasConfiguredAlarm =
