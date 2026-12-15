@@ -158,6 +158,17 @@ class WelcomeHeroStep extends StatelessWidget {
                   onPressed: onTryDemo,
                 ),
               ],
+              const SizedBox(height: 4),
+              TextButton.icon(
+                icon: const Icon(Icons.settings_backup_restore_rounded),
+                label: Text(
+                  l.settingsBackupImportAllTitle,
+                  style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                ),
+                onPressed: () => Navigator.of(context).push(
+                  _buildBouncyRoute(const SettingsBackupPage()),
+                ),
+              ),
             ],
           ),
         );
