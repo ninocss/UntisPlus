@@ -378,15 +378,16 @@ jobs:
               with urlopen(request, timeout=90) as response:
                   result = json.load(response)
           except HTTPError as error:
-              detail = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Gemini API returned HTTP {error.code}: {detail[:1000]}")
-          except URLError as error:
-              raise SystemExit(f"Could not reach the Gemini API: {error.reason}")
-
-          parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-          notes = "\n".join(part.get("text", "") for part in parts).strip()
+              print(f"::warning::Gemini API returned HTTP {error.code}; using commit titles for release notes.")
+              notes = ""
+          except (URLError, TimeoutError):
+              print("::warning::Gemini API is unavailable; using commit titles for release notes.")
+              notes = ""
+          else:
+              parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+              notes = "\n".join(part.get("text", "") for part in parts).strip()
           if not notes:
-              raise SystemExit("Gemini returned no release notes.")
+              notes = f"## Änderungen\n\n{commits}"
           Path("release-notes.md").write_text(notes + "\n", encoding="utf-8")
           PY
 
