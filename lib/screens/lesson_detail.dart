@@ -197,7 +197,7 @@ class LessonDetailSheet extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: Theme.of(
@@ -208,7 +208,7 @@ class LessonDetailSheet extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     fontSize: 17,
                     fontWeight: FontWeight.w700,
                   ),
@@ -269,7 +269,7 @@ class LessonDetailSheet extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           l.detailCancelled,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: cancelledColor,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
@@ -299,7 +299,7 @@ class LessonDetailSheet extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           l.timetableSubstitution,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: cs.onTertiaryContainer,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
@@ -329,7 +329,7 @@ class LessonDetailSheet extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           l.detailRegular,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: cs.tertiary,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
@@ -359,7 +359,7 @@ class LessonDetailSheet extends StatelessWidget {
                 Expanded(
                   child: Text(
                     subject,
-                    style: GoogleFonts.outfit(
+                    style: untisOutfit(
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -1,
@@ -371,7 +371,7 @@ class LessonDetailSheet extends StatelessWidget {
             if (subjectShort.isNotEmpty)
               Text(
                 subjectShort,
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: cs.primary.withValues(alpha: 0.7),
@@ -409,7 +409,7 @@ class LessonDetailSheet extends StatelessWidget {
                         children: [
                           Text(
                             l.detailOriginalTeacher,
-                            style: GoogleFonts.outfit(
+                            style: untisOutfit(
                               fontSize: 12,
                               fontWeight: FontWeight.w600,
                               color: cs.onSurface.withValues(alpha: 0.5),
@@ -418,7 +418,7 @@ class LessonDetailSheet extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             originalTeacher,
-                            style: GoogleFonts.outfit(
+                            style: untisOutfit(
                               fontSize: 17,
                               fontWeight: FontWeight.w600,
                               color: cs.onSurfaceVariant,
@@ -566,7 +566,7 @@ class StudentNotesPage extends StatelessWidget {
                     const SizedBox(height: UntisSpacing.xl),
                     Text(
                       notes,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 17.5,
                         height: 1.7,
                         fontWeight: FontWeight.w500,
@@ -586,7 +586,7 @@ class StudentNotesPage extends StatelessWidget {
                     const SizedBox(height: UntisSpacing.xl),
                     Text(
                       registerNotes,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 17.5,
                         height: 1.7,
                         fontWeight: FontWeight.w500,
@@ -778,7 +778,7 @@ class LessonCard extends StatelessWidget {
                     children: [
                       Text(
                         time,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           color: isCancelled ? cancelledColor : cs.primary,
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
@@ -789,7 +789,7 @@ class LessonCard extends StatelessWidget {
                         subject,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.5,
@@ -807,7 +807,7 @@ class LessonCard extends StatelessWidget {
                           subjectShort,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: isCancelled
                                 ? cancelledColor.withValues(alpha: 0.7)
                                 : cs.primary.withValues(alpha: 0.7),
@@ -835,7 +835,7 @@ class LessonCard extends StatelessWidget {
                                     room,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.outfit(
+                                    style: untisOutfit(
                                       color: cs.onSurface,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
@@ -859,7 +859,7 @@ class LessonCard extends StatelessWidget {
                                     teacher,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.outfit(
+                                    style: untisOutfit(
                                       color: cs.onSurface,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,

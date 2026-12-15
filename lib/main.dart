@@ -7,6 +7,7 @@ import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/physics.dart';
@@ -97,6 +98,7 @@ import 'platform/native_ui_gateway.dart';
 import 'core/sync_state.dart';
 import 'core/school_models.dart';
 import 'core/design_tokens.dart';
+import 'core/ui/untis_fonts.dart';
 import 'core/api_keys.dart';
 
 export 'features/accounts/domain/untis_account.dart';
@@ -447,8 +449,8 @@ void main() async {
   final previousAppVersion = prefs.getString('installedAppVersion');
   if (previousAppVersion == null || previousAppVersion != appVersion) {
     await prefs.setBool('showChangelogPending', true);
+    await prefs.setString('installedAppVersion', appVersion);
   }
-  await prefs.setString('installedAppVersion', appVersion);
   showChangelogOnStartup = prefs.getBool('showChangelogPending') ?? false;
   aiEnabledNotifier.value = prefs.getBool('aiEnabled') ?? true;
   demoModeNotifier.value = prefs.getBool('demoMode') ?? false;
@@ -576,7 +578,8 @@ void main() async {
       .clamp(0.25, 2.0)
       .toDouble();
   unawaited(nativeUiGateway.setWindowBlur(blurEnabledNotifier.value));
-  await loadAccountPersonalData();
+  final personalDataFuture = loadAccountPersonalData();
+  final customBackgroundsFuture = loadCustomBackgroundsFromPrefs(prefs);
   mainTabFadeUpEnabledNotifier.value =
       prefs.getBool('mainTabFadeUpEnabled') ?? false;
   useMaterialYouNotifier.value = prefs.getBool('useMaterialYou') ?? true;
@@ -625,8 +628,8 @@ void main() async {
   nextLessonRoom5MinNotifier.value =
       prefs.getBool('nextLessonRoom5Min') ?? true;
 
-  await loadCustomBackgroundsFromPrefs(prefs);
-  await loadAiPreferences(prefs, preloadedKeys: await aiKeysFuture);
+  await Future.wait([personalDataFuture, customBackgroundsFuture]);
+  loadAiSyncPreferences(prefs);
 
   if (devModeNotifier.value) {
     unawaited(checkDevServerReachable());
@@ -644,6 +647,13 @@ void main() async {
       ),
     ),
   );
+
+  final aiHydrationFuture = () async {
+    final keys = await aiKeysFuture;
+    await loadAiPreferences(prefs, preloadedKeys: keys);
+  }();
+  registerPendingAiHydration(aiHydrationFuture);
+  unawaited(aiHydrationFuture);
 
   unawaited(_initializeDeferredNativeServices());
   unawaited(_initializeDeferredAccountData());
