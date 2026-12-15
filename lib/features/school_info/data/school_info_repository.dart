@@ -74,6 +74,7 @@ class SchoolInfoRepository {
     required String sessionId,
     required String attachmentId,
     String? messageId,
+    String? attachmentUrl,
     Future<String?> Function()? reauthenticate,
   }) async {
     var activeSession = sessionId;
@@ -85,6 +86,7 @@ class SchoolInfoRepository {
           sessionId: activeSession,
           attachmentId: attachmentId,
           messageId: messageId,
+          attachmentUrl: attachmentUrl,
         );
       } on WebUntisFailure catch (failure) {
         final canRetry =
@@ -110,9 +112,37 @@ class SchoolInfoRepository {
     required String sessionId,
     required String attachmentId,
     String? messageId,
+    String? attachmentUrl,
   }) async {
     WebUntisFailure? lastFailure;
     final cookies = WebUntisMessageContextResolver.schoolCookies(schoolName);
+
+    if (attachmentUrl != null && attachmentUrl.isNotEmpty) {
+      final rawUrl = attachmentUrl.trim();
+      final uri = rawUrl.startsWith('/')
+          ? Uri.parse('${untisBaseUrl(schoolUrl: schoolUrl)}$rawUrl')
+          : Uri.tryParse(rawUrl);
+      final schoolUri = Uri.parse(untisBaseUrl(schoolUrl: schoolUrl));
+      if (uri != null &&
+          (uri.hasScheme
+              ? (uri.scheme == 'https' &&
+                    uri.host.toLowerCase() == schoolUri.host.toLowerCase())
+              : uri.hasAbsolutePath)) {
+        for (final cookie in cookies) {
+          try {
+            return await _client.getBytes(
+              uri: uri,
+              headers: {
+                'Cookie': 'JSESSIONID=$sessionId; schoolname=$cookie',
+                'Accept': 'application/octet-stream, application/json, */*',
+              },
+            );
+          } on WebUntisFailure catch (failure) {
+            lastFailure = failure;
+          } catch (_) {}
+        }
+      }
+    }
 
     if (messageId != null && messageId.isNotEmpty) {
       final restPaths = [
@@ -371,61 +401,61 @@ class SchoolInfoRepository {
           for (final rawAttachment in value) {
             if (rawAttachment is! Map) continue;
             final attachment = asStringDynamicMap(rawAttachment);
-            final id = (attachment['fileId'] ??
-                    attachment['attachmentId'] ??
-                    attachment['fileAttachmentId'] ??
-                    attachment['id'] ??
-                    attachment['uuid'] ??
-                    attachment['storageId'] ??
-                    '')
-                .toString()
-                .trim();
-            final name = (attachment['fileRegularName'] ??
-                    attachment['fileName'] ??
-                    attachment['filename'] ??
-                    attachment['regularName'] ??
-                    attachment['name'] ??
-                    attachment['displayName'] ??
-                    attachment['title'] ??
-                    attachment['originalName'] ??
-                    attachment['originalFileName'] ??
-                    '')
-                .toString()
-                .trim();
+            final id =
+                (attachment['fileId'] ??
+                        attachment['attachmentId'] ??
+                        attachment['fileAttachmentId'] ??
+                        attachment['id'] ??
+                        attachment['uuid'] ??
+                        attachment['storageId'] ??
+                        '')
+                    .toString()
+                    .trim();
+            final name =
+                (attachment['fileRegularName'] ??
+                        attachment['fileName'] ??
+                        attachment['filename'] ??
+                        attachment['regularName'] ??
+                        attachment['name'] ??
+                        attachment['displayName'] ??
+                        attachment['title'] ??
+                        attachment['originalName'] ??
+                        attachment['originalFileName'] ??
+                        '')
+                    .toString()
+                    .trim();
             if (id.isEmpty && name.isEmpty) continue;
             if (id.isEmpty || seen.add(id)) attachments.add(attachment);
           }
         }
       }
-      for (final key in const [
-        'attachment',
-        'fileAttachment',
-        'file',
-      ]) {
+      for (final key in const ['attachment', 'fileAttachment', 'file']) {
         final value = source[key];
         if (value is Map) {
           final attachment = asStringDynamicMap(value);
-          final id = (attachment['fileId'] ??
-                  attachment['attachmentId'] ??
-                  attachment['fileAttachmentId'] ??
-                  attachment['id'] ??
-                  attachment['uuid'] ??
-                  attachment['storageId'] ??
-                  '')
-              .toString()
-              .trim();
-          final name = (attachment['fileRegularName'] ??
-                  attachment['fileName'] ??
-                  attachment['filename'] ??
-                  attachment['regularName'] ??
-                  attachment['name'] ??
-                  attachment['displayName'] ??
-                  attachment['title'] ??
-                  attachment['originalName'] ??
-                  attachment['originalFileName'] ??
-                  '')
-              .toString()
-              .trim();
+          final id =
+              (attachment['fileId'] ??
+                      attachment['attachmentId'] ??
+                      attachment['fileAttachmentId'] ??
+                      attachment['id'] ??
+                      attachment['uuid'] ??
+                      attachment['storageId'] ??
+                      '')
+                  .toString()
+                  .trim();
+          final name =
+              (attachment['fileRegularName'] ??
+                      attachment['fileName'] ??
+                      attachment['filename'] ??
+                      attachment['regularName'] ??
+                      attachment['name'] ??
+                      attachment['displayName'] ??
+                      attachment['title'] ??
+                      attachment['originalName'] ??
+                      attachment['originalFileName'] ??
+                      '')
+                  .toString()
+                  .trim();
           if (id.isEmpty && name.isEmpty) continue;
           if (id.isEmpty || seen.add(id)) attachments.add(attachment);
         }

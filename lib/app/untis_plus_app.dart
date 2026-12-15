@@ -1,5 +1,39 @@
 part of '../main.dart';
 
+class _CachedThemeEntry {
+  const _CachedThemeEntry({
+    required this.scheme,
+    required this.isAmoled,
+    required this.blurEnabled,
+    required this.glowEffectsEnabled,
+    required this.visualTheme,
+    required this.themeData,
+  });
+
+  final ColorScheme scheme;
+  final bool isAmoled;
+  final bool blurEnabled;
+  final bool glowEffectsEnabled;
+  final AppThemeId visualTheme;
+  final ThemeData themeData;
+
+  bool matches(
+    ColorScheme scheme,
+    bool isAmoled,
+    bool blurEnabled,
+    bool glowEffectsEnabled,
+    AppThemeId visualTheme,
+  ) =>
+      this.scheme == scheme &&
+      this.isAmoled == isAmoled &&
+      this.blurEnabled == blurEnabled &&
+      this.glowEffectsEnabled == glowEffectsEnabled &&
+      this.visualTheme == visualTheme;
+}
+
+_CachedThemeEntry? _cachedLightThemeEntry;
+_CachedThemeEntry? _cachedDarkThemeEntry;
+
 class UntisPlusApp extends StatelessWidget {
   final Widget startScreen;
   const UntisPlusApp({super.key, required this.startScreen});
@@ -11,6 +45,19 @@ class UntisPlusApp extends StatelessWidget {
     bool glowEffectsEnabled,
     AppThemeId visualTheme,
   ) {
+    final cached = scheme.brightness == Brightness.dark
+        ? _cachedDarkThemeEntry
+        : _cachedLightThemeEntry;
+    if (cached != null &&
+        cached.matches(
+          scheme,
+          isAmoled,
+          blurEnabled,
+          glowEffectsEnabled,
+          visualTheme,
+        )) {
+      return cached.themeData;
+    }
     final tokens = UntisThemeTokens.forTheme(
       visualTheme,
       scheme.brightness,
@@ -72,7 +119,7 @@ class UntisPlusApp extends StatelessWidget {
       );
     }
 
-    return ThemeData(
+    final built = ThemeData(
       useMaterial3: true,
       colorScheme: scheme,
       extensions: [tokens],
@@ -346,6 +393,20 @@ class UntisPlusApp extends StatelessWidget {
         behavior: SnackBarBehavior.floating,
       ),
     );
+    final entry = _CachedThemeEntry(
+      scheme: scheme,
+      isAmoled: isAmoled,
+      blurEnabled: blurEnabled,
+      glowEffectsEnabled: glowEffectsEnabled,
+      visualTheme: visualTheme,
+      themeData: built,
+    );
+    if (scheme.brightness == Brightness.dark) {
+      _cachedDarkThemeEntry = entry;
+    } else {
+      _cachedLightThemeEntry = entry;
+    }
+    return built;
   }
 
   static final Listenable _appConfigListenable = Listenable.merge([

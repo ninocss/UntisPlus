@@ -1,21 +1,20 @@
 <div align="center">
-  <img src="assets/icon.png" alt="UntisPlus icon" width="128" />
+  <img src="assets/icon_foreground.png" alt="UntisPlus icon" width="128" style="border-radius: 28px;" />
 
   # UntisPlus
 
   **A modern, private-by-default WebUntis companion for everyday school life.**
 
   <p>
-    <a href="https://github.com/ninocss/UntisPlus/releases"><img src="https://img.shields.io/github/v/release/ninocss/UntisPlus?display_name=tag&style=flat-square&logo=github&label=release" alt="Latest release"></a>
+    <a href="https://github.com/ninocss/UntisPlus/releases"><img src="https://img.shields.io/badge/release-v6.0.0-BA3D00?style=flat-square&logo=github" alt="Release v6.0.0"></a>
     <a href="https://github.com/ninocss/UntisPlus/stargazers"><img src="https://img.shields.io/github/stars/ninocss/UntisPlus?style=flat-square&logo=github" alt="GitHub stars"></a>
     <a href="https://github.com/ninocss/UntisPlus/network/members"><img src="https://img.shields.io/github/forks/ninocss/UntisPlus?style=flat-square&logo=github" alt="GitHub forks"></a>
     <a href="https://github.com/ninocss/UntisPlus/issues"><img src="https://img.shields.io/github/issues/ninocss/UntisPlus?style=flat-square&logo=github" alt="Open issues"></a>
+    <a href="https://github.com/ninocss/UntisPlus/releases"><img src="https://img.shields.io/github/downloads/ninocss/UntisPlus/total?color=6750A4" alt="Downloads"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/ninocss/UntisPlus?style=flat-square" alt="MIT license"></a>
   </p>
 
   <p>
-    <a href="https://github.com/ninocss/UntisPlus/releases">Download</a>
-    &nbsp;&bull;&nbsp;
     <a href="https://github.com/ninocss/UntisPlus/issues/new/choose">Report a bug</a>
     &nbsp;&bull;&nbsp;
     <a href="https://github.com/ninocss/UntisPlus/discussions">Discussions</a>
@@ -36,7 +35,7 @@ The app is **private by default**: credentials, schedules, and local caches are 
 |---|---|
 | **Platforms** | Android & iOS |
 | **Languages** | English, German, Spanish, French |
-| **Latest release** | [v5.7.1](https://github.com/ninocss/UntisPlus/releases/tag/v5.7.1) |
+| **Latest release** | [v6.0.0](https://github.com/ninocss/UntisPlus/releases/tag/v6.0.0) |
 | **License** | [MIT](LICENSE) |
 
 ## What you can do
@@ -55,24 +54,24 @@ The app is **private by default**: credentials, schedules, and local caches are 
 <div align="center">
   <table>
     <tr>
-      <td align="center"><img src="assets/github/welcome.png" width="220" alt="UntisPlus welcome screen"></td>
-      <td align="center"><img src="assets/github/timetable.png" width="220" alt="UntisPlus timetable"></td>
-      <td align="center"><img src="assets/github/lesson_inspect.png" width="220" alt="Lesson details"></td>
+      <td align="center"><img src="assets/github/timetable-week.png" width="220" alt="Weekly timetable"></td>
+      <td align="center"><img src="assets/github/ai-assistant.png" width="220" alt="AI assistant"></td>
+      <td align="center"><img src="assets/github/school-info.png" width="220" alt="School announcements"></td>
     </tr>
     <tr>
-      <td align="center"><sub>Welcome</sub></td>
-      <td align="center"><sub>Timetable</sub></td>
-      <td align="center"><sub>Lesson details</sub></td>
-    </tr>
-    <tr>
-      <td align="center"><img src="assets/github/AI_assistant.png" width="220" alt="AI assistant"></td>
-      <td align="center"><img src="assets/github/Appearance.png" width="220" alt="Appearance settings"></td>
-      <td align="center"><img src="assets/github/Ready_to_go.png" width="220" alt="UntisPlus setup complete"></td>
-    </tr>
-    <tr>
+      <td align="center"><sub>Weekly timetable</sub></td>
       <td align="center"><sub>AI assistant</sub></td>
-      <td align="center"><sub>Appearance</sub></td>
-      <td align="center"><sub>Ready to go</sub></td>
+      <td align="center"><sub>School info</sub></td>
+    </tr>
+    <tr>
+      <td align="center"><img src="assets/github/settings.png" width="220" alt="Settings"></td>
+      <td align="center"><img src="assets/github/lesson-details.png" width="220" alt="Lesson details"></td>
+      <td align="center"><img src="assets/github/timetable-day.png" width="220" alt="Daily timetable"></td>
+    </tr>
+    <tr>
+      <td align="center"><sub>Settings</sub></td>
+      <td align="center"><sub>Lesson details</sub></td>
+      <td align="center"><sub>Daily timetable</sub></td>
     </tr>
   </table>
 </div>

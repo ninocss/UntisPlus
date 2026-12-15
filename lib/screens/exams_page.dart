@@ -119,8 +119,6 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
               personId: account.personId,
               personType: account.personType,
             ),
-      // Renews an expired session of the profile once.
-      sessions: _schoolProfileSessions,
     );
     _apiExams = results;
     apiExamsNotifier.value = results;

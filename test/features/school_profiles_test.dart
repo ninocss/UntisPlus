@@ -327,7 +327,10 @@ void main() {
         ),
         writeCredentials: (_, _) async {},
       );
-      final exams = await WebUntisExamRepository(client: webUntis).fetch(
+      final exams = await WebUntisExamRepository(
+        client: webUntis,
+        sessions: sessions,
+      ).fetch(
         context: const WebUntisRequestContext(
           schoolUrl: 'alpha.webuntis.com',
           schoolName: 'Alpha',
@@ -337,7 +340,6 @@ void main() {
         start: DateTime(2026, 12, 1),
         end: DateTime(2026, 12, 31),
         account: schoolProfileLogin(alpha),
-        sessions: sessions,
       );
       expect(exams.single['subject'], 'Chemie');
       expect(cookies.first, contains('stale'));

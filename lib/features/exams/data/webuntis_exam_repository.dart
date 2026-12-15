@@ -1,14 +1,28 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/sync_state.dart';
 import '../../../core/time_utils.dart';
 import '../../../data/webuntis/untis_endpoint.dart';
 import '../../../data/webuntis/webuntis_client.dart';
 import '../../../data/webuntis/webuntis_session_manager.dart';
+import 'webuntis_timetable_exam_source.dart';
 
 class WebUntisExamRepository {
-  WebUntisExamRepository({WebUntisClient? client})
-    : _client = client ?? WebUntisClient();
+  WebUntisExamRepository({
+    WebUntisClient? client,
+    WebUntisSessionManager? sessions,
+    WebUntisTimetableExamSource? timetableExams,
+  }) : _client = client ?? WebUntisClient(),
+       _sessions = sessions,
+       _timetableExams = timetableExams;
 
   final WebUntisClient _client;
+  WebUntisSessionManager? _sessions;
+  WebUntisTimetableExamSource? _timetableExams;
+  WebUntisSessionManager get _sessionManager =>
+      _sessions ??= WebUntisSessionManager(client: _client);
+  WebUntisTimetableExamSource get _examPeriods =>
+      _timetableExams ??= WebUntisTimetableExamSource(client: _client);
 
   Future<List<Map<String, dynamic>>> fetch({
     required WebUntisRequestContext context,
@@ -16,11 +30,11 @@ class WebUntisExamRepository {
     required DateTime start,
     required DateTime end,
     WebUntisAccountLogin? account,
-    WebUntisSessionManager? sessions,
   }) async {
     final query =
         'startDate=${formatUntisDate(start)}&endDate=${formatUntisDate(end)}';
     final paths = <String>[
+      '/WebUntis/api/exams?klasseId=-1&withGrades=true',
       '/WebUntis/api/exams',
       '/WebUntis/api/classreg/exams',
       '/WebUntis/api/rest/view/v1/exams',
@@ -34,7 +48,10 @@ class WebUntisExamRepository {
       for (final path in paths) {
         try {
           final decoded = await _client.getJson(
-            uri: Uri.parse('${untisBaseUrl(schoolUrl: requestContext.schoolUrl)}$path?$query'),
+            uri: Uri.parse(
+              '${untisBaseUrl(schoolUrl: requestContext.schoolUrl)}$path'
+              '${path.contains('?') ? '&' : '?'}$query',
+            ),
             headers: {
               'Accept': 'application/json',
               if (requestContext.sessionId.isNotEmpty)
@@ -55,17 +72,63 @@ class WebUntisExamRepository {
       return const [];
     }
 
-    // With a session manager an expired session is renewed once for this
-    // account. Endpoints a school does not offer are skipped by [request];
-    // they must not hide the exams of the endpoint that does work.
-    if (account != null && sessions != null) {
-      return sessions.runAuthenticated(
-        account: account,
-        currentSessionId: context.sessionId,
-        request: request,
-      );
+    Future<List<Map<String, dynamic>>> serverExams() => account == null
+        ? request(context)
+        : _sessionManager.runAuthenticated(
+            account: account,
+            currentSessionId: context.sessionId,
+            request: request,
+          );
+    if (account == null) return serverExams();
+
+    Object? serverError;
+    var listed = const <Map<String, dynamic>>[];
+    try {
+      listed = await serverExams();
+    } catch (error) {
+      serverError = error;
     }
-    return request(context);
+    var periods = const <Map<String, dynamic>>[];
+    try {
+      periods = await _examPeriods.fetch(
+        context: context.copyWith(
+          sessionId:
+              _sessionManager.latestSessionId(account.accountId) ??
+              context.sessionId,
+        ),
+        account: account,
+        start: start,
+        end: end,
+      );
+    } catch (error) {
+      debugPrint('WebUntis timetable exam lookup failed: $error');
+    }
+    if (serverError != null && periods.isEmpty) throw serverError;
+    return mergeExamLists(listed, periods);
+  }
+
+  static List<Map<String, dynamic>> mergeExamLists(
+    List<Map<String, dynamic>> listed,
+    List<Map<String, dynamic>> periods,
+  ) {
+    if (periods.isEmpty) return listed;
+    String slot(Map<String, dynamic> exam) =>
+        '${normalizeUntisDateInt(exam['examDate'] ?? exam['date'])}|'
+        '${exam['startTime']}|${exam['endTime']}';
+    final merged = [for (final exam in listed) Map<String, dynamic>.from(exam)];
+    for (final period in periods) {
+      final index = merged.indexWhere(
+        (exam) =>
+            (exam['id'] != null && '${exam['id']}' == '${period['id']}') ||
+            slot(exam) == slot(period),
+      );
+      if (index < 0) {
+        merged.add(period);
+      } else {
+        merged[index].putIfAbsent('_periodId', () => period['_periodId']);
+      }
+    }
+    return merged;
   }
 
   List<Map<String, dynamic>> _decodeExamList(dynamic decoded) {
@@ -90,15 +153,19 @@ class WebUntisExamRepository {
 
     final raw = findList(decoded);
     if (raw is! List) return const [];
-    return raw.whereType<Map>().map((value) {
-      final exam = Map<String, dynamic>.from(value);
-      final date = exam['date'] ?? exam['examDate'] ?? exam['startDate'];
-      if (date != null) {
-        exam.putIfAbsent('date', () => date.toString().replaceAll('-', ''));
-      }
-      final subject = exam['subject'] ?? exam['subjectName'] ?? exam['name'];
-      if (subject != null) exam.putIfAbsent('subject', () => subject);
-      return exam;
-    }).toList(growable: false);
+    return raw
+        .whereType<Map>()
+        .map((value) {
+          final exam = Map<String, dynamic>.from(value);
+          final date = exam['date'] ?? exam['examDate'] ?? exam['startDate'];
+          if (date != null) {
+            exam.putIfAbsent('date', () => date.toString().replaceAll('-', ''));
+          }
+          final subject =
+              exam['subject'] ?? exam['subjectName'] ?? exam['name'];
+          if (subject != null) exam.putIfAbsent('subject', () => subject);
+          return exam;
+        })
+        .toList(growable: false);
   }
 }

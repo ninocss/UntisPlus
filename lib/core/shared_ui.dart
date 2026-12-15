@@ -2350,7 +2350,7 @@ Widget _m3SelectionMenu({
           ),
           child: Text(
             value,
-            style: GoogleFonts.outfit(
+            style: untisOutfit(
               fontWeight: FontWeight.w700,
               color: cs.onSurface,
               fontSize: 16,
@@ -2543,7 +2543,7 @@ Future<T?> _showUnifiedOptionSheet<T>({
                         children: [
                           Text(
                             opt.title,
-                            style: GoogleFonts.outfit(
+                            style: untisOutfit(
                               fontSize: 15,
                               fontWeight: opt.selected
                                   ? FontWeight.w800
@@ -2556,7 +2556,7 @@ Future<T?> _showUnifiedOptionSheet<T>({
                             const SizedBox(height: 2),
                             Text(
                               opt.subtitle!,
-                              style: GoogleFonts.outfit(
+                              style: untisOutfit(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w500,
                                 color: opt.destructive
@@ -2610,7 +2610,7 @@ Future<T?> _showUnifiedOptionSheet<T>({
                     Text(
                       title,
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 20,
                         fontWeight: FontWeight.w900,
                         color: cs.onSurface,
@@ -2621,7 +2621,7 @@ Future<T?> _showUnifiedOptionSheet<T>({
                       Text(
                         subtitle,
                         textAlign: TextAlign.center,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                           color: cs.onSurfaceVariant,
@@ -2644,7 +2644,7 @@ Widget _sheetSectionLabel(BuildContext context, String label) {
   final cs = Theme.of(context).colorScheme;
   return Text(
     label.toUpperCase(),
-    style: GoogleFonts.outfit(
+    style: untisOutfit(
       fontSize: 11,
       fontWeight: FontWeight.w800,
       color: cs.primary,
@@ -2690,7 +2690,7 @@ Widget _untisSheetSubjectSelector({
   }
   return TextField(
     controller: fallbackController,
-    style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+    style: untisOutfit(fontWeight: FontWeight.w700),
     decoration: _untisSheetInputDecoration(
       context,
       prefixIcon: Icons.book_rounded,
@@ -2733,7 +2733,7 @@ Widget _untisSheetDatePickerField({
               'dd. MMMM yyyy',
               _icuLocale(appLocaleNotifier.value),
             ).format(selectedDate),
-            style: GoogleFonts.outfit(
+            style: untisOutfit(
               fontWeight: FontWeight.w700,
               fontSize: 16,
             ),
@@ -2784,7 +2784,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
               if (title != null && title.isNotEmpty) ...[
                 Text(
                   title,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     fontWeight: FontWeight.w800,
                     fontSize: 18,
                   ),
@@ -2806,7 +2806,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
                 if (swatchesTitle != null && swatchesTitle.isNotEmpty) ...[
                   Text(
                     swatchesTitle,
-                    style: GoogleFonts.outfit(
+                    style: untisOutfit(
                       fontWeight: FontWeight.w700,
                       color: cs.onSurfaceVariant,
                     ),
@@ -2858,7 +2858,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
               const SizedBox(height: 16),
               Text(
                 '${l.settingsColorRed}: ${red.round()}',
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+                style: untisOutfit(fontWeight: FontWeight.w600),
               ),
               HapticSlider(
                 value: red,
@@ -2869,7 +2869,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
               ),
               Text(
                 '${l.settingsColorGreen}: ${green.round()}',
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+                style: untisOutfit(fontWeight: FontWeight.w600),
               ),
               HapticSlider(
                 value: green,
@@ -2880,7 +2880,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
               ),
               Text(
                 '${l.settingsColorBlue}: ${blue.round()}',
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+                style: untisOutfit(fontWeight: FontWeight.w600),
               ),
               HapticSlider(
                 value: blue,
@@ -2898,7 +2898,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
                     onPressed: () => Navigator.pop(ctx),
                     child: Text(
                       l.cancel,
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w600),
+                      style: untisOutfit(fontWeight: FontWeight.w600),
                     ),
                   ),
                   if (onReset != null)
@@ -2913,7 +2913,7 @@ Future<Color?> _showUntisRgbColorPickerSheet({
                     onPressed: () => Navigator.pop(ctx, preview),
                     child: Text(
                       applyLabel ?? l.settingsColorApply,
-                      style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                      style: untisOutfit(fontWeight: FontWeight.w700),
                     ),
                   ),
                 ],
@@ -3058,7 +3058,7 @@ class SettingsGroup extends StatelessWidget {
               child: Text(
                 title!,
                 style: isExpressive
-                    ? GoogleFonts.outfit(
+                    ? untisOutfit(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w700,
                         color: cs.primary,
@@ -3341,7 +3341,7 @@ class SettingsTile extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: isExpressive
-                          ? GoogleFonts.outfit(
+                          ? untisOutfit(
                               fontWeight: FontWeight.w600,
                               fontSize: 15.5,
                               color: effectiveTitleColor,
@@ -3359,7 +3359,7 @@ class SettingsTile extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: isExpressive
-                            ? GoogleFonts.outfit(
+                            ? untisOutfit(
                                 fontSize: 13,
                                 color: effectiveSubtitleColor,
                                 height: 1.25,

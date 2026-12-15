@@ -1,7 +1,9 @@
 import 'dart:async';
-import 'dart:convert';
+import 'dart:collection';
 
 import 'package:hive_ce_flutter/hive_flutter.dart';
+
+import '../../core/json_isolate.dart';
 
 class CachedDocument {
   const CachedDocument({required this.savedAt, required this.value});
@@ -10,13 +12,18 @@ class CachedDocument {
   final Map<String, dynamic> value;
 }
 
-/// Versioned, lazy local storage for larger offline documents.
+/// Versioned, lazy local storage for larger offline documents, fronted by a
+/// bounded write-through in-memory LRU cache to avoid redundant JSON decoding.
 class OfflineCacheStore {
   OfflineCacheStore._();
 
   static final OfflineCacheStore instance = OfflineCacheStore._();
   static const String _boxName = 'offline_documents_v1';
+  static const int _maxMemoryEntries = 64;
+
   Future<Box<String>>? _boxFuture;
+  final LinkedHashMap<String, CachedDocument> _memoryCache =
+      LinkedHashMap<String, CachedDocument>();
 
   /// Incremented on every mutation made through this store instance. Callers
   /// can use it to know whether previously decoded documents are still valid.
@@ -34,16 +41,56 @@ class OfflineCacheStore {
     await _box();
   }
 
+  /// Drops all in-memory cached documents without modifying persisted storage.
+  /// Called on app resume so writes made by background isolates become visible.
+  void invalidateMemoryCache() {
+    _memoryCache.clear();
+  }
+
+  CachedDocument? _getFromMemory(String key) {
+    final hit = _memoryCache.remove(key);
+    if (hit == null) return null;
+    _memoryCache[key] = hit;
+    return _cloneDocument(hit);
+  }
+
+  void _putInMemory(String key, CachedDocument doc) {
+    _memoryCache.remove(key);
+    _memoryCache[key] = doc;
+    while (_memoryCache.length > _maxMemoryEntries) {
+      _memoryCache.remove(_memoryCache.keys.first);
+    }
+  }
+
+  static CachedDocument _cloneDocument(CachedDocument doc) => CachedDocument(
+    savedAt: doc.savedAt,
+    value: Map<String, dynamic>.from(doc.value),
+  );
+
   String scopedKey({
     required String accountId,
     required String dataset,
     required String entityKey,
   }) => '${accountId.trim()}|${dataset.trim()}|${entityKey.trim()}';
 
+  Future<CachedDocument?> _readFromBox(Box<String> box, String key) async {
+    final memoryHit = _getFromMemory(key);
+    if (memoryHit != null) return memoryHit;
+    final raw = box.get(key);
+    final decoded = await _decode(raw);
+    if (decoded != null) {
+      _putInMemory(key, decoded);
+      return _cloneDocument(decoded);
+    }
+    return null;
+  }
+
   Future<CachedDocument?> read(String key) async {
     try {
-      final raw = (await _box()).get(key);
-      return _decode(raw);
+      final memoryHit = _getFromMemory(key);
+      if (memoryHit != null) return memoryHit;
+      final box = await _box();
+      return await _readFromBox(box, key);
     } catch (_) {
       return null;
     }
@@ -55,7 +102,7 @@ class OfflineCacheStore {
       CachedDocument? latest;
       for (final key in box.keys.whereType<String>()) {
         if (!key.startsWith(prefix)) continue;
-        final candidate = _decode(box.get(key));
+        final candidate = await _readFromBox(box, key);
         if (candidate != null &&
             (latest == null || candidate.savedAt.isAfter(latest.savedAt))) {
           latest = candidate;
@@ -92,7 +139,7 @@ class OfflineCacheStore {
       for (final key in box.keys.whereType<String>()) {
         if (!key.startsWith(prefix)) continue;
         if (keyFilter != null && !keyFilter(key)) continue;
-        final candidate = _decode(box.get(key));
+        final candidate = await _readFromBox(box, key);
         if (candidate != null) {
           docs.add(candidate);
         }
@@ -110,7 +157,7 @@ class OfflineCacheStore {
       final result = <String, CachedDocument>{};
       for (final key in box.keys.whereType<String>()) {
         if (!key.startsWith(prefix)) continue;
-        final document = _decode(box.get(key));
+        final document = await _readFromBox(box, key);
         if (document != null) result[key] = document;
       }
       return result;
@@ -120,27 +167,42 @@ class OfflineCacheStore {
   }
 
   Future<void> write(String key, Map<String, dynamic> value) async {
-    final payload = jsonEncode({
-      'schemaVersion': 1,
-      'savedAt': DateTime.now().toUtc().toIso8601String(),
-      'value': value,
-    });
+    final now = DateTime.now().toUtc();
+    final snapshot = Map<String, dynamic>.from(value);
+    final payload = await encodeJsonOffMain(
+      {
+        'schemaVersion': 1,
+        'savedAt': now.toIso8601String(),
+        'value': snapshot,
+      },
+      preferIsolate: key.contains('|timetableWeek|') ||
+          key.contains('|masterData|') ||
+          snapshot.length >= 6,
+    );
     await (await _box()).put(key, payload);
+    _putInMemory(key, CachedDocument(savedAt: now, value: snapshot));
     _revision++;
   }
 
   Future<void> deletePrefix(String prefix) async {
     final box = await _box();
-    final keys = box.keys.whereType<String>().where(
-      (key) => key.startsWith(prefix),
-    );
-    await box.deleteAll(keys);
+    final keys = box.keys
+        .whereType<String>()
+        .where((key) => key.startsWith(prefix))
+        .toList(growable: false);
+    if (keys.isNotEmpty) {
+      await box.deleteAll(keys);
+      for (final key in keys) {
+        _memoryCache.remove(key);
+      }
+    }
+    _memoryCache.removeWhere((key, _) => key.startsWith(prefix));
     _revision++;
   }
 
-  CachedDocument? _decode(String? raw) {
+  Future<CachedDocument?> _decode(String? raw) async {
     if (raw == null || raw.isEmpty) return null;
-    final decoded = jsonDecode(raw);
+    final decoded = await decodeJsonOffMain(raw);
     if (decoded is! Map) return null;
     final map = Map<String, dynamic>.from(decoded);
     final value = map['value'];
