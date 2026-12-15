@@ -10,6 +10,7 @@
     <a href="https://github.com/ninocss/UntisPlus/stargazers"><img src="https://img.shields.io/github/stars/ninocss/UntisPlus?style=flat-square&logo=github" alt="GitHub stars"></a>
     <a href="https://github.com/ninocss/UntisPlus/network/members"><img src="https://img.shields.io/github/forks/ninocss/UntisPlus?style=flat-square&logo=github" alt="GitHub forks"></a>
     <a href="https://github.com/ninocss/UntisPlus/issues"><img src="https://img.shields.io/github/issues/ninocss/UntisPlus?style=flat-square&logo=github" alt="Open issues"></a>
+    <a href="https://github.com/ninocss/UntisPlus/releases"><img src="https://img.shields.io/github/downloads/ninocss/UntisPlus/total?color=6750A4" alt="Downloads"></a>
     <a href="LICENSE"><img src="https://img.shields.io/github/license/ninocss/UntisPlus?style=flat-square" alt="MIT license"></a>
   </p>
 
