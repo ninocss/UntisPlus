@@ -3,7 +3,7 @@ description: "A Flutter application for managing and viewing school schedules, h
 
 publish_to: 'none'
 
-version: 5.7.1
+version: 6.0.0
 
 environment:
   sdk: ^3.11.0
@@ -27,7 +27,7 @@ dependencies:
   path_provider: ^2.1.5
   
   cupertino_icons: ^1.0.8
-  home_widget: 0.10.0
+  home_widget: 0.11.0
   flutter_local_notifications: ^22.3.2
   timezone: ^0.11.2
   workmanager: 0.10.10
