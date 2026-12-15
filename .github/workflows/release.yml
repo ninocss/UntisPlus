@@ -57,6 +57,7 @@ jobs:
         with:
           channel: stable
           cache: true
+          pub-cache: true
 
       - name: Validate release tag
         id: version
@@ -205,6 +206,7 @@ jobs:
         with:
           channel: stable
           cache: true
+          pub-cache: true
 
       - name: Validate release tag
         id: version
@@ -380,13 +382,15 @@ jobs:
           except HTTPError as error:
               detail = error.read().decode("utf-8", errors="replace")
               raise SystemExit(f"Gemini API returned HTTP {error.code}: {detail[:1000]}")
-          except URLError as error:
-              raise SystemExit(f"Could not reach the Gemini API: {error.reason}")
-
-          parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
-          notes = "\n".join(part.get("text", "") for part in parts).strip()
-          if not notes:
-              raise SystemExit("Gemini returned no release notes.")
+          except (TimeoutError, URLError) as error:
+              reason = getattr(error, "reason", error)
+              print(f"::warning::Gemini API unavailable ({reason}); using commit titles.")
+              notes = f"## Änderungen\n\n{commits}"
+          else:
+              parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
+              notes = "\n".join(part.get("text", "") for part in parts).strip()
+              if not notes:
+                  raise SystemExit("Gemini returned no release notes.")
           Path("release-notes.md").write_text(notes + "\n", encoding="utf-8")
           PY
 
