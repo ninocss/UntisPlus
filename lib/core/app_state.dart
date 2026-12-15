@@ -359,7 +359,8 @@ Future<void> _migrateAiPromptSettingsV2(SharedPreferences prefs) async {
   final stored = aiSystemPromptTemplate.trim();
   if (stored.isNotEmpty) {
     final isLegacyDefault = ['de', 'en', 'es', 'fr'].any(
-      (code) => _legacyDefaultAiPromptTemplate(appL10nFor(code)).trim() == stored,
+      (code) =>
+          _legacyDefaultAiPromptTemplate(appL10nFor(code)).trim() == stored,
     );
     if (isLegacyDefault) {
       aiSystemPromptTemplate = '';
@@ -1159,11 +1160,53 @@ bool _isLessonSubjectHidden(Object? lesson) {
 }
 
 List<String> _visibleKnownSubjects() {
-  final subjects = knownSubjectsNotifier.value
+  final subjects = <String>{...knownSubjectsNotifier.value};
+
+  for (final week in currentWeekDataNotifier.value.values) {
+    for (final lesson in week) {
+      if (lesson is! Map) continue;
+      for (final key in const [
+        '_subjectShort',
+        '_subjectLong',
+        'subject',
+        'subjectName',
+        'name',
+      ]) {
+        final value = lesson[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) subjects.add(value);
+      }
+    }
+  }
+
+  for (final item in [
+    ...homeworksNotifier.value,
+    ...customHomeworkNotifier.value,
+  ]) {
+    for (final key in const ['subject', 'subjectName', 'name']) {
+      final value = item[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) subjects.add(value);
+    }
+  }
+  for (final item in [
+    ...apiExamsNotifier.value,
+    ...customExamsNotifier.value,
+  ]) {
+    for (final key in const ['subject', 'subjectName', 'name']) {
+      final value = item[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) subjects.add(value);
+    }
+  }
+  for (final item in customGradesNotifier.value) {
+    final value = item['subject']?.toString().trim() ?? '';
+    if (value.isNotEmpty) subjects.add(value);
+  }
+
+  final visible = subjects
+      .where((subject) => subject.isNotEmpty)
       .where((subject) => !_isSubjectHidden(subject))
       .toList();
-  subjects.sort();
-  return subjects;
+  visible.sort();
+  return visible;
 }
 
 Future<void> _updateHiddenSubjects(

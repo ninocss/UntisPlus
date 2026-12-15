@@ -61,6 +61,7 @@ import 'features/changes/domain/timetable_change.dart';
 import 'features/exams/data/webuntis_exam_repository.dart';
 import 'features/timetable/data/timetable_repository.dart';
 import 'features/timetable/data/teacher_search_index_service.dart';
+import 'features/timetable/domain/timetable_exam.dart';
 import 'features/timetable/domain/teacher_schedule.dart';
 import 'features/timetable/data/room_search_service.dart';
 import 'features/timetable/domain/room_schedule.dart';
@@ -237,7 +238,8 @@ AiGenerationSettings _currentAiGenerationSettings() {
 
 LocalModelRuntime _currentLocalModelRuntime({AiGenerationSettings? settings}) {
   final l = appL10nFor(appLocaleNotifier.value);
-  final effectiveSettings = settings ??
+  final effectiveSettings =
+      settings ??
       AiGenerationSettings(
         temperature: aiTemperature,
         maxTokens: effectiveLocalMaxTokens(
@@ -396,16 +398,14 @@ void main() async {
   // API key is injected at build time via GitHub Actions (WISHKIT_API_KEY secret).
   // If the key is missing or placeholder, we skip WishKit initialization gracefully.
   final String wishKitApiKey = wishkitapikey;
-  final bool wishKitEnabled = wishKitApiKey.isNotEmpty &&
+  final bool wishKitEnabled =
+      wishKitApiKey.isNotEmpty &&
       wishKitApiKey != '...' &&
       !wishKitApiKey.contains('YOUR_API_KEY');
 
   if (wishKitEnabled) {
     try {
-      WishKit.configure(
-        apiKey: wishKitApiKey,
-        appId: 'com.ninocss.untisplus',
-      );
+      WishKit.configure(apiKey: wishKitApiKey, appId: 'com.ninocss.untisplus');
       WishKit.theme = WishKitTheme(
         primaryColor: null, // Uses system primary
       );
@@ -422,7 +422,9 @@ void main() async {
       debugPrintStack(stackTrace: stack);
     }
   } else {
-    debugPrint('⚠️ WishKit disabled: API key not configured or placeholder detected');
+    debugPrint(
+      '⚠️ WishKit disabled: API key not configured or placeholder detected',
+    );
   }
 
   unawaited(OfflineCacheStore.instance.preWarm());
@@ -457,10 +459,7 @@ void main() async {
   // Demo mode is an explicit temporary choice; do not silently replace it
   // with the last saved account during startup.
   if (!demoModeNotifier.value) {
-    await Future.wait([
-      dateFormattingFuture,
-      initializeUntisAccounts(prefs),
-    ]);
+    await Future.wait([dateFormattingFuture, initializeUntisAccounts(prefs)]);
   } else {
     untisAccountsNotifier.value = List.unmodifiable(_readUntisAccounts(prefs));
     await dateFormattingFuture;
@@ -516,6 +515,7 @@ void main() async {
     'gradiant',
     'marmor',
     'paper',
+    'uplus',
   };
   final savedAppIcon = prefs.getString('appIcon') ?? 'default';
   appIconNotifier.value = supportedAppIcons.contains(savedAppIcon)

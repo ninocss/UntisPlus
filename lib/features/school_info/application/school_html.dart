@@ -14,18 +14,21 @@ String _preprocessHtmlForLineBreaks(String source) {
   // If the source already contains HTML tags, don't modify it
   if (source.contains('<') && source.contains('>')) {
     // Check if it looks like real HTML (has known tags)
-    final htmlTagRegex = RegExp(r'</?(p|div|br|span|strong|b|em|i|ul|ol|li|h[1-6]|table|blockquote)[^>]*>');
+    final htmlTagRegex = RegExp(
+      r'</?(p|div|br|span|strong|b|em|i|ul|ol|li|h[1-6]|table|blockquote)[^>]*>',
+    );
     if (htmlTagRegex.hasMatch(source)) {
       return source;
     }
   }
   // Convert plain text line breaks to <br> tags
-  return source
+  final withBreaks = source
       .replaceAll('\r\n', '\n')
       .replaceAll('\r', '\n')
       .split('\n')
       .map((line) => line.trimRight())
       .join('<br>');
+  return '<div>$withBreaks</div>';
 }
 
 html_dom.Document sanitizeSchoolHtml(String source) {

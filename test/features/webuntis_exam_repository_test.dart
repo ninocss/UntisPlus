@@ -39,8 +39,10 @@ void main() {
     );
 
     expect(result.single['id'], 7);
-    expect(requests, hasLength(2));
+    expect(requests, hasLength(3));
     expect(requests.first.url.queryParameters, {
+      'klasseId': '-1',
+      'withGrades': 'true',
       'startDate': '20260902',
       'endDate': '20261003',
     });

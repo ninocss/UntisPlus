@@ -73,3 +73,15 @@ flutter_launcher_icons:
   adaptive_icon_foreground: "assets/icon_foreground.png"
   adaptive_icon_foreground_inset: 16
   min_sdk_android: 21
+  web:
+    generate: true
+    image_path: "assets/icon.png"
+    background_color: "#38062B"
+    theme_color: "#38062B"
+  windows:
+    generate: true
+    image_path: "assets/icon.png"
+    icon_size: 256
+  macos:
+    generate: true
+    image_path: "assets/icon.png"

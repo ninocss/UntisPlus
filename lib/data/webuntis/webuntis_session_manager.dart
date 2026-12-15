@@ -62,6 +62,9 @@ class WebUntisSessionManager {
   final Map<String, Future<WebUntisSession>> _renewals = {};
   final Map<String, WebUntisSession> _latestSessions = {};
 
+  String? latestSessionId(String accountId) =>
+      _latestSessions[accountId]?.sessionId;
+
   Future<T> runAuthenticated<T>({
     required WebUntisAccountLogin account,
     required String currentSessionId,

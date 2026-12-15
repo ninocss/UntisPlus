@@ -103,6 +103,7 @@ internal class UiChannelHandler(
             "gradiant" to ".IconGradiant",
             "marmor" to ".IconMarmor",
             "paper" to ".IconPaper",
+            "uplus" to ".IconUplus",
         )
         val target = aliases[icon] ?: return false
         aliases.values.forEach { alias ->
