@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:untisplus/core/settings_store.dart';
 import 'package:untisplus/l10n.dart';
 import 'package:untisplus/main.dart';
+import 'package:untisplus/widgets/progressive_edge_blur.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -57,7 +58,7 @@ void main() {
   });
 
   testWidgets(
-    'Floating nav bar highlights Timetable identically to other tabs and animates with spring physics',
+    'Floating nav bar renders separate Week button on right, sits lower, and has progressive blur underneath',
     (tester) async {
       for (final size in [const Size(390, 844), const Size(360, 800)]) {
         tester.view.physicalSize = size;
@@ -71,29 +72,50 @@ void main() {
         await tester.pump(const Duration(milliseconds: 700));
 
         final navBar = find.byKey(const ValueKey('main-floating-nav-bar'));
+        final navBarBlur = find.byKey(
+          const ValueKey('main-floating-nav-bar-blur'),
+        );
+        final weekButton = find.byKey(const ValueKey('main-week-nav-button'));
         expect(navBar, findsOneWidget);
+        expect(navBarBlur, findsOneWidget);
+        expect(weekButton, findsOneWidget);
+
+        final edgeBlur = tester.widget<ProgressiveEdgeBlur>(
+          find.descendant(
+            of: navBarBlur,
+            matching: find.byType(ProgressiveEdgeBlur),
+          ),
+        );
+        expect(edgeBlur.strongAtTop, isFalse);
+
+        // Lowered bar sits close to the bottom edge when padding.bottom == 0
+        expect(size.height - tester.getBottomRight(navBar).dy, lessThanOrEqualTo(20));
 
         final l = appL10nFor('de');
-        // Timetable tab is integrated inside the nav bar and selected initially
+        // Week button is rendered separately to the right of the pill bar
+        final infoIcon = find.descendant(
+          of: navBar,
+          matching: find.byIcon(Icons.campaign_outlined),
+        );
+        expect(infoIcon, findsOneWidget);
+        expect(
+          tester.getCenter(weekButton).dx,
+          greaterThan(tester.getCenter(infoIcon).dx),
+        );
         expect(
           find.descendant(
-            of: navBar,
+            of: weekButton,
             matching: find.byIcon(Icons.watch_later_rounded),
           ),
           findsOneWidget,
         );
         expect(
           find.descendant(of: navBar, matching: find.text(l.navWeek)),
-          findsOneWidget,
+          findsNothing,
         );
 
         // Switch to Info tab
-        await tester.tap(
-          find.descendant(
-            of: navBar,
-            matching: find.byIcon(Icons.campaign_outlined),
-          ),
-        );
+        await tester.tap(infoIcon);
         await tester.pump(const Duration(milliseconds: 80));
         expect(tester.hasRunningAnimations, isTrue);
 
@@ -107,33 +129,28 @@ void main() {
         );
         expect(
           find.descendant(
-            of: navBar,
+            of: weekButton,
             matching: find.byIcon(Icons.watch_later_outlined),
           ),
           findsOneWidget,
         );
 
-        // Switch back to Timetable tab — highlights and animates identically
-        await tester.tap(
-          find.descendant(
-            of: navBar,
-            matching: find.byIcon(Icons.watch_later_outlined),
-          ),
-        );
+        // Switch back to Timetable via the separate Week button
+        await tester.tap(weekButton);
         await tester.pump(const Duration(milliseconds: 80));
         expect(tester.hasRunningAnimations, isTrue);
 
         await tester.pumpAndSettle();
         expect(
           find.descendant(
-            of: navBar,
+            of: weekButton,
             matching: find.byIcon(Icons.watch_later_rounded),
           ),
           findsOneWidget,
         );
         expect(
           find.descendant(of: navBar, matching: find.text(l.navWeek)),
-          findsOneWidget,
+          findsNothing,
         );
         expect(tester.takeException(), isNull);
       }

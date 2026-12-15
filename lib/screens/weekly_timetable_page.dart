@@ -5786,7 +5786,6 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           child: Builder(
             builder: (context) {
               final cs = Theme.of(context).colorScheme;
-              final isExpressive = lessonExpressiveDesignNotifier.value;
               final reduceMotion = MediaQuery.disableAnimationsOf(context);
               return SizedBox(
                 height: _dayTabsHeight,
@@ -5798,40 +5797,21 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                       child: LayoutBuilder(
                         builder: (context, constraints) {
                           final tabWidth = constraints.maxWidth / 5;
-                          final pillWidth =
-                              isExpressive ? (tabWidth - 8).clamp(44.0, 68.0) : 38.0;
                           return Stack(
                             clipBehavior: Clip.none,
                             children: [
                               AnimatedPositioned(
                                 duration: reduceMotion
                                     ? Duration.zero
-                                    : Duration(
-                                        milliseconds: isExpressive ? 340 : 300,
-                                      ),
-                                curve: isExpressive
-                                    ? Curves.easeOutBack
-                                    : Curves.easeOutCubic,
+                                    : const Duration(milliseconds: 300),
+                                curve: Curves.easeOutCubic,
                                 left:
                                     (tabWidth * dayIndicatorIndex) +
-                                    ((tabWidth - pillWidth) / 2),
-                                top: isExpressive ? 3 : 2,
-                                width: pillWidth,
-                                height: isExpressive ? _dayTabsHeight - 6 : 32,
-                                child: isExpressive
-                                    ? DecoratedBox(
-                                        decoration: BoxDecoration(
-                                          color: cs.primaryContainer,
-                                          borderRadius:
-                                              BorderRadius.circular(18),
-                                          border: Border.all(
-                                            color: cs.primary.withValues(
-                                              alpha: 0.22,
-                                            ),
-                                          ),
-                                        ),
-                                      )
-                                    : _DayTabGlowIndicator(color: cs.primary),
+                                    ((tabWidth - 38) / 2),
+                                top: 2,
+                                width: 38,
+                                height: 32,
+                                child: _DayTabGlowIndicator(color: cs.primary),
                               ),
                             ],
                           );
@@ -5849,12 +5829,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                         labelPadding: const EdgeInsets.symmetric(horizontal: 2),
                         labelStyle: untisThemeTextStyle(
                           context,
-                          fontWeight:
-                              isExpressive ? FontWeight.w800 : FontWeight.bold,
+                          fontWeight: FontWeight.bold,
                           fontSize: 14,
                         ),
-                        labelColor:
-                            isExpressive ? cs.onPrimaryContainer : cs.primary,
+                        labelColor: cs.primary,
                         unselectedLabelColor: cs.onSurfaceVariant,
                         dividerColor: Colors.transparent,
                     tabs: List.generate(5, (i) {

@@ -2217,7 +2217,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                       padding: mq.padding.copyWith(
                         bottom: isTablet
                             ? mq.padding.bottom
-                            : mq.padding.bottom + 104,
+                            : mq.padding.bottom + 88,
                       ),
                     ),
                     child: isTablet
@@ -2299,13 +2299,32 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
                 ),
               ],
             ),
+            // Progressive blur underneath the floating nav bar
+            if (!isTablet)
+              Positioned(
+                key: const ValueKey('main-floating-nav-bar-blur'),
+                left: 0,
+                right: 0,
+                bottom: 0,
+                height:
+                    mq.padding.bottom + _ExpressiveNavBarState._barHeight + 36,
+                child: _ChromeEdge(
+                  strongAtTop: false,
+                  transitionExtent: ProgressiveEdgeBlur.chromeExtent,
+                  tint: Theme.of(context).scaffoldBackgroundColor.withValues(
+                    alpha: untisThemeTokensOf(context).id == AppThemeId.glass
+                        ? 0.24
+                        : 0.54,
+                  ),
+                ),
+              ),
             // Floating nav bar
             if (!isTablet)
               Positioned(
                 key: const ValueKey('main-floating-nav-bar'),
                 left: 16,
                 right: 16,
-                bottom: mq.padding.bottom + 16,
+                bottom: mq.padding.bottom + 14,
                 child: ValueListenableBuilder<String>(
                   valueListenable: appLocaleNotifier,
                   builder: (context, locale, _) {
@@ -2364,6 +2383,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   }
 
   Widget _buildFloatingNavBar(BuildContext context, ColorScheme cs) {
+    final timetableSelected = _selectedIndex == 0;
     final l = appL10nFor(appLocaleNotifier.value);
 
     final items = [
@@ -2405,45 +2425,192 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           tutorialLabelKey: _tutorialNavLabelKeys[4],
           tutorialHighlight: _isTutorialTarget(4),
         ),
-      _NavItem(
-        icon: Icons.watch_later_outlined,
-        selectedIcon: Icons.watch_later_rounded,
-        label: l.navWeek,
-        pageIndex: 0,
-        tutorialKey: _tutorialNavKeys[0],
-        tutorialLabelKey: _tutorialNavLabelKeys[0],
-        tutorialHighlight: _isTutorialTarget(0),
-        badgeCount: unreadTimetableChangesNotifier.value,
-      ),
     ];
 
+    // Which item in the secondary bar is selected? -1 = none (timetable active)
     final selectedBarIndex = items.indexWhere(
       (item) => item.pageIndex == _selectedIndex,
     );
+    final unreadTimetableChanges = unreadTimetableChangesNotifier.value;
 
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.only(bottom: 24),
-        child: LayoutBuilder(
-          builder: (context, bounds) => TweenAnimationBuilder<double>(
-            tween: Tween(begin: 0.0, end: 1.0),
-            duration: const Duration(milliseconds: 560),
-            curve: _kSmoothBounce,
-            builder: (context, val, child) {
-              return Transform.translate(
-                offset: Offset(0, (1 - val) * 26),
-                child: Opacity(opacity: val.clamp(0, 1), child: child),
-              );
-            },
-            child: _ExpressiveNavBar(
-              maxWidth: bounds.maxWidth,
-              items: items,
-              selectedIndex: selectedBarIndex,
-              colorScheme: cs,
-              onTap: (pageIndex) => _onNavTap(pageIndex),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          Flexible(
+            child: LayoutBuilder(
+              builder: (context, bounds) => TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 560),
+                curve: _kSmoothBounce,
+                builder: (context, val, child) {
+                  return Transform.translate(
+                    offset: Offset(0, (1 - val) * 26),
+                    child: Opacity(opacity: val.clamp(0, 1), child: child),
+                  );
+                },
+                child: _ExpressiveNavBar(
+                  maxWidth: bounds.maxWidth,
+                  items: items,
+                  selectedIndex: selectedBarIndex,
+                  colorScheme: cs,
+                  onTap: (pageIndex) => _onNavTap(pageIndex),
+                ),
+              ),
             ),
           ),
-        ),
+
+          const SizedBox(width: 12),
+
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0.0, end: 1.0),
+            duration: const Duration(milliseconds: 620),
+            curve: _kSmoothBounce,
+            builder: (context, value, child) {
+              return Transform.translate(
+                offset: Offset(0, (1 - value) * 20),
+                child: Transform.scale(
+                  scale: 0.92 + (value * 0.08),
+                  child: Opacity(opacity: value.clamp(0, 1), child: child),
+                ),
+              );
+            },
+            child: Semantics(
+              button: true,
+              selected: timetableSelected,
+              label: l.navWeek,
+              value: unreadTimetableChanges > 0
+                  ? '$unreadTimetableChanges'
+                  : null,
+              child: KeyedSubtree(
+                key: _tutorialNavKeys[0],
+                child: _BouncyButton(
+                  key: const ValueKey('main-week-nav-button'),
+                  onTap: () => _onNavTap(0),
+                  scaleTarget: 0.88,
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: blurEnabledNotifier,
+                    builder: (context, blurEnabled, _) {
+                      final badgeBorderColor = timetableSelected
+                          ? cs.primary
+                          : cs.surfaceContainerHigh;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 480),
+                        curve: _kSoftBounce,
+                        height: _ExpressiveNavBarState._barHeight,
+                        width: _ExpressiveNavBarState._barHeight,
+                        child: ThemedSurface(
+                          blur: !timetableSelected,
+                          respectSurfaceBlurPreference: false,
+                          respectSurfaceCornerPreference: false,
+                          color: timetableSelected
+                              ? cs.primary
+                              : cs.surfaceContainerHigh.withValues(
+                                  alpha: blurEnabled ? 0.72 : 1,
+                                ),
+                          borderRadius: BorderRadius.circular(
+                            timetableSelected ? 22 : 18,
+                          ),
+                          border: Border.all(
+                            color: _isTutorialTarget(0)
+                                ? cs.tertiary
+                                : timetableSelected
+                                ? cs.primary.withValues(alpha: 0.38)
+                                : cs.outlineVariant.withValues(alpha: 0.30),
+                            width: _isTutorialTarget(0) ? 2.0 : 0.8,
+                          ),
+                          child: Center(
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 420),
+                                  switchInCurve: _kSmoothBounce,
+                                  switchOutCurve: _kSoftBounce,
+                                  transitionBuilder: (child, anim) {
+                                    final slide = Tween<Offset>(
+                                      begin: const Offset(0, 0.15),
+                                      end: Offset.zero,
+                                    ).animate(anim);
+                                    return FadeTransition(
+                                      opacity: anim,
+                                      child: SlideTransition(
+                                        position: slide,
+                                        child: ScaleTransition(
+                                          scale: Tween<double>(
+                                            begin: 0.85,
+                                            end: 1.0,
+                                          ).animate(anim),
+                                          child: child,
+                                        ),
+                                      ),
+                                    );
+                                  },
+                                  child: AnimatedRotation(
+                                    turns: timetableSelected ? 0 : -0.03,
+                                    duration: const Duration(milliseconds: 400),
+                                    curve: _kSmoothBounce,
+                                    child: Icon(
+                                      timetableSelected
+                                          ? Icons.watch_later_rounded
+                                          : Icons.watch_later_outlined,
+                                      key: ValueKey(
+                                        'timetable_$timetableSelected',
+                                      ),
+                                      color: timetableSelected
+                                          ? cs.onPrimary
+                                          : cs.onSurfaceVariant,
+                                      size: timetableSelected ? 34 : 28,
+                                    ),
+                                  ),
+                                ),
+                                if (unreadTimetableChanges > 0)
+                                  Positioned(
+                                    right: -6,
+                                    top: -5,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 3.5,
+                                        vertical: 1,
+                                      ),
+                                      constraints: const BoxConstraints(
+                                        minWidth: 13,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: cs.error,
+                                        borderRadius: BorderRadius.circular(9),
+                                        border: Border.all(
+                                          color: badgeBorderColor,
+                                          width: 1.5,
+                                        ),
+                                      ),
+                                      child: Text(
+                                        unreadTimetableChanges > 99
+                                            ? '99+'
+                                            : '$unreadTimetableChanges',
+                                        style: TextStyle(
+                                          color: cs.onError,
+                                          fontSize: 8.5,
+                                          fontWeight: FontWeight.w800,
+                                          height: 1,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -3492,6 +3659,81 @@ class _ExpressiveNavBarState extends State<_ExpressiveNavBar>
           ),
         ),
       ),
+    );
+  }
+}
+
+class _BouncyButton extends StatefulWidget {
+  final Widget child;
+  final VoidCallback onTap;
+  final double scaleTarget;
+
+  const _BouncyButton({
+    super.key,
+    required this.child,
+    required this.onTap,
+    this.scaleTarget = 0.9,
+  });
+
+  @override
+  State<_BouncyButton> createState() => _BouncyButtonState();
+}
+
+class _BouncyButtonState extends State<_BouncyButton>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _scaleAnimation;
+  bool _tapLocked = false;
+  Timer? _tapLockTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 120),
+      reverseDuration: const Duration(milliseconds: 320),
+    );
+    _scaleAnimation = Tween<double>(begin: 1.0, end: widget.scaleTarget)
+        .animate(
+          CurvedAnimation(
+            parent: _controller,
+            curve: _kSoftBounce,
+            reverseCurve: _kSmoothBounce,
+          ),
+        );
+  }
+
+  @override
+  void dispose() {
+    _tapLockTimer?.cancel();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) {
+        if (_tapLocked) return;
+        if (AppMotion.enabled(context)) _controller.forward();
+        unawaited(AppHaptics.lightImpact());
+      },
+      onTap: () {
+        if (_tapLocked) return;
+        _tapLocked = true;
+        widget.onTap();
+        if (AppMotion.enabled(context)) _controller.reverse();
+        _tapLockTimer?.cancel();
+        _tapLockTimer = Timer(const Duration(milliseconds: 140), () {
+          if (!mounted) return;
+          _tapLocked = false;
+        });
+      },
+      onTapCancel: () {
+        if (AppMotion.enabled(context)) _controller.reverse();
+      },
+      child: ScaleTransition(scale: _scaleAnimation, child: widget.child),
     );
   }
 }

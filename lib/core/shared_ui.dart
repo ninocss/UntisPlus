@@ -996,10 +996,15 @@ class _SpringEntryState extends State<_SpringEntry>
 }
 
 class _ChromeEdge extends StatelessWidget {
-  const _ChromeEdge({required this.strongAtTop, required this.tint});
+  const _ChromeEdge({
+    required this.strongAtTop,
+    required this.tint,
+    this.transitionExtent,
+  });
 
   final bool strongAtTop;
   final Color tint;
+  final double? transitionExtent;
 
   @override
   Widget build(BuildContext context) {
@@ -1011,7 +1016,9 @@ class _ChromeEdge extends StatelessWidget {
         final cs = Theme.of(context).colorScheme;
         return ProgressiveEdgeBlur(
           strongAtTop: strongAtTop,
-          transitionExtent: strongAtTop ? ProgressiveEdgeBlur.chromeExtent : 32,
+          transitionExtent:
+              transitionExtent ??
+              (strongAtTop ? ProgressiveEdgeBlur.chromeExtent : 32),
           sigma: active ? _resolvedBlurSigma(tokens.blurSigma) : 0,
           tint: active ? tint : Color.alphaBlend(tint, cs.surface),
         );

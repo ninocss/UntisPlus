@@ -1058,7 +1058,7 @@ extension AppL10nCollections on AppL10n {
       'detailHideSubject': 'Fach dauerhaft ausblenden',
       'detailCancelledBadge': 'FÄLLT AUS',
 
-      'examsTitle': 'Yours',
+      'examsTitle': 'Prüfungen',
       'examsReload': 'Neu laden',
       'examsNone': 'Keine Prüfungen gefunden',
       'examsNoneHint': 'Tippe auf + um eine Prüfung hinzuzufügen.',
@@ -2296,7 +2296,7 @@ Use "useThemeColors": true unless the prompt asks for specific colors.
       'detailHideSubject': 'Permanently hide subject',
       'detailCancelledBadge': 'CANCELLED',
 
-      'examsTitle': 'Yours',
+      'examsTitle': 'Exams',
       'examsReload': 'Reload',
       'examsNone': 'No exams found',
       'examsNoneHint': 'Tap + to add an exam.',
@@ -3529,7 +3529,7 @@ Use "useThemeColors": true unless the prompt asks for specific colors.
       'detailHideSubject': 'Masquer la matière définitivement',
       'detailCancelledBadge': 'ANNULÉ',
 
-      'examsTitle': 'Yours',
+      'examsTitle': 'Examens',
       'examsReload': 'Recharger',
       'examsNone': 'Aucun examen trouvé',
       'examsNoneHint': 'Appuie sur + pour ajouter un examen.',
@@ -4782,7 +4782,7 @@ Use "useThemeColors": true unless the prompt asks for specific colors.
       'detailHideSubject': 'Ocultar asignatura permanentemente',
       'detailCancelledBadge': 'CANCELADO',
 
-      'examsTitle': 'Yours',
+      'examsTitle': 'Exámenes',
       'examsReload': 'Recargar',
       'examsNone': 'No se encontraron exámenes',
       'examsNoneHint': 'Toca + para añadir un examen.',

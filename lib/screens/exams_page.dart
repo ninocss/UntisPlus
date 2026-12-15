@@ -322,7 +322,7 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
         items: [
           UntisPageTab(
             icon: Icons.assignment_late_rounded,
-            label: l.navExams,
+            label: l.examsTitle,
           ),
           UntisPageTab(
             icon: Icons.assignment_rounded,

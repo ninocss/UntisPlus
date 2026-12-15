@@ -227,7 +227,7 @@ class _TabletGlassSidebarState extends State<TabletGlassSidebar> {
           _buildDestinationItem(
             context: context,
             index: 1,
-            title: l.examsTitle,
+            title: l.navExams,
             unselectedIcon: Icons.assignment_outlined,
             selectedIcon: Icons.assignment_rounded,
             cs: cs,
