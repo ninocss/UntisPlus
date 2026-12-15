@@ -51,7 +51,7 @@ Widget _buildSuggestedSubjectDatesBar({
                   'E, dd.MM.',
                   _icuLocale(appLocaleNotifier.value),
                 ).format(d),
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: 12,
                   fontWeight: FontWeight.w700,
                 ),
@@ -134,7 +134,7 @@ Future<void> _showAddHomeworkDialog(
                           existing == null
                               ? l.homeworkAddTitle
                               : l.homeworkEditTitle,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             fontSize: 24,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -0.5,
@@ -142,7 +142,7 @@ Future<void> _showAddHomeworkDialog(
                         ),
                         Text(
                           l.homeworkAddDesc,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: cs.onSurfaceVariant.withValues(alpha: 0.7),
@@ -185,7 +185,7 @@ Future<void> _showAddHomeworkDialog(
               TextField(
                 controller: taskCtrl,
                 maxLines: 3,
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                style: untisOutfit(fontWeight: FontWeight.w700),
                 decoration:
                     _untisSheetInputDecoration(
                       ctx,
@@ -279,7 +279,7 @@ Future<void> _showAddHomeworkDialog(
                       ),
                       child: Text(
                         l.save,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontWeight: FontWeight.w800,
                           fontSize: 16,
                         ),
@@ -526,7 +526,7 @@ class _HomeworkViewState extends State<_HomeworkView> {
                         icon: const Icon(Icons.add_rounded, size: 18),
                         label: Text(
                           l.homeworkAddTitle,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             fontWeight: FontWeight.w800,
                             fontSize: 15,
                           ),
@@ -811,7 +811,7 @@ class _HomeworkViewState extends State<_HomeworkView> {
               ),
               child: Text(
                 text,
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w600,
                   height: 1.38,
@@ -885,7 +885,7 @@ Future<void> _showAddExamDialog(
                       children: [
                         Text(
                           existing == null ? l.examsAddTitle : l.examsEditTitle,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             fontSize: 24,
                             fontWeight: FontWeight.w900,
                             letterSpacing: -0.5,
@@ -893,7 +893,7 @@ Future<void> _showAddExamDialog(
                         ),
                         Text(
                           l.examsAddDesc,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
                             color: cs.onSurfaceVariant.withValues(alpha: 0.7),
@@ -942,7 +942,7 @@ Future<void> _showAddExamDialog(
               const SizedBox(height: 12),
               TextField(
                 controller: typeCtrl,
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                style: untisOutfit(fontWeight: FontWeight.w700),
                 decoration: _untisSheetInputDecoration(
                   ctx,
                   prefixIcon: Icons.label_important_rounded,
@@ -979,7 +979,7 @@ Future<void> _showAddExamDialog(
                       ),
                       label: Text(
                         t,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontSize: 12,
                           fontWeight: typeCtrl.text == t
                               ? FontWeight.w800
@@ -1014,7 +1014,7 @@ Future<void> _showAddExamDialog(
               TextField(
                 controller: descCtrl,
                 maxLines: 3,
-                style: GoogleFonts.outfit(fontWeight: FontWeight.w700),
+                style: untisOutfit(fontWeight: FontWeight.w700),
                 decoration:
                     _untisSheetInputDecoration(
                       ctx,
@@ -1091,7 +1091,7 @@ Future<void> _showAddExamDialog(
                       ),
                       child: Text(
                         l.save,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontWeight: FontWeight.w800,
                           fontSize: 16,
                         ),

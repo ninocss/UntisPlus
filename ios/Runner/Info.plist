@@ -68,6 +68,13 @@
 					<string>IconPaper</string>
 				</array>
 			</dict>
+			<key>IconUplus</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>IconUplus</string>
+				</array>
+			</dict>
 		</dict>
 	</dict>
 	<key>CFBundleIcons~ipad</key>
@@ -114,6 +121,13 @@
 				<key>CFBundleIconFiles</key>
 				<array>
 					<string>IconPaper</string>
+				</array>
+			</dict>
+			<key>IconUplus</key>
+			<dict>
+				<key>CFBundleIconFiles</key>
+				<array>
+					<string>IconUplus</string>
 				</array>
 			</dict>
 		</dict>

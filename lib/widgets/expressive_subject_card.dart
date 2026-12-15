@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
-import 'package:google_fonts/google_fonts.dart';
 
+import '../core/ui/untis_fonts.dart';
 import 'expressive_lesson_card.dart';
 
 /// Shared Material 3 Expressive card container used across Exams, Homework,
@@ -49,17 +49,24 @@ class ExpressiveSubjectCard extends StatefulWidget {
 
 class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _pressController;
+  static final RegExp _monogramSplitPattern = RegExp(r'[\s\-/]+');
+  AnimationController? _pressController;
 
-  @override
-  void initState() {
-    super.initState();
-    _pressController = AnimationController.unbounded(vsync: this, value: 0.0);
+  AnimationController _ensurePressController() {
+    var controller = _pressController;
+    if (controller == null) {
+      controller = AnimationController.unbounded(vsync: this, value: 0.0);
+      _pressController = controller;
+      if (mounted) {
+        setState(() {});
+      }
+    }
+    return controller;
   }
 
   @override
   void dispose() {
-    _pressController.dispose();
+    _pressController?.dispose();
     super.dispose();
   }
 
@@ -67,8 +74,9 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
 
   void _handlePointerDown() {
     if (!_isInteractive) return;
+    final controller = _ensurePressController();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pressController.value = 1.0;
+      controller.value = 1.0;
       return;
     }
     final spring = SpringDescription.withDampingRatio(
@@ -76,15 +84,17 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
       stiffness: 750.0,
       ratio: 0.75,
     );
-    _pressController.animateWith(
-      SpringSimulation(spring, _pressController.value, 1.0, 0.0),
+    controller.animateWith(
+      SpringSimulation(spring, controller.value, 1.0, 0.0),
     );
   }
 
   void _handlePointerUp() {
     if (!_isInteractive) return;
+    final controller = _pressController;
+    if (controller == null) return;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pressController.value = 0.0;
+      controller.value = 0.0;
       return;
     }
     final spring = SpringDescription.withDampingRatio(
@@ -92,8 +102,8 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
       stiffness: 580.0,
       ratio: 0.62,
     );
-    _pressController.animateWith(
-      SpringSimulation(spring, _pressController.value, 0.0, 0.0),
+    controller.animateWith(
+      SpringSimulation(spring, controller.value, 0.0, 0.0),
     );
   }
 
@@ -102,7 +112,7 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
     if (trimmed.isEmpty) return '?';
     if (trimmed.length <= 2) return trimmed.toUpperCase();
     final parts = trimmed
-        .split(RegExp(r'[\s\-/]+'))
+        .split(_monogramSplitPattern)
         .where((p) => p.isNotEmpty)
         .toList(growable: false);
     if (parts.length >= 2) {
@@ -232,7 +242,7 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
               : Text(
                   _resolveMonogram(widget.displayTitle),
                   maxLines: 1,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     color: badgeFgColor,
                     fontWeight: FontWeight.w900,
                     fontSize: 15,
@@ -250,7 +260,7 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
                 widget.displayTitle,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: 17.5,
                   fontWeight: FontWeight.w800,
                   height: 1.18,
@@ -287,55 +297,59 @@ class _ExpressiveSubjectCardState extends State<ExpressiveSubjectCard>
       ),
     );
 
-    Widget buildAnimatedCard() {
-      return AnimatedBuilder(
-        animation: _pressController,
-        builder: (context, _) {
-          final pressT = _pressController.value;
-          final morphT = pressT.clamp(0.0, 1.0);
-          final scale = _isInteractive
-              ? (1.0 - (pressT * 0.025)).clamp(0.95, 1.02)
-              : 1.0;
-          final effectiveRadius = _isInteractive
-              ? BorderRadius.lerp(
-                  baseRadius,
-                  BorderRadius.circular(20),
-                  morphT,
-                )!
-              : baseRadius;
+    Widget buildCardAt(double pressT) {
+      final morphT = pressT.clamp(0.0, 1.0);
+      final scale = _isInteractive
+          ? (1.0 - (pressT * 0.025)).clamp(0.95, 1.02)
+          : 1.0;
+      final effectiveRadius = (_isInteractive && morphT != 0.0)
+          ? BorderRadius.lerp(baseRadius, BorderRadius.circular(20), morphT)!
+          : baseRadius;
 
-          return Transform.scale(
-            scale: scale,
-            alignment: Alignment.center,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: cardBackgroundColor,
-                borderRadius: effectiveRadius,
-                border: border,
-                boxShadow: shadows,
-              ),
-              child: ClipRRect(
-                borderRadius: effectiveRadius,
-                child: Stack(
-                  children: [
-                    if (morphT > 0.01)
-                      Positioned.fill(
-                        child: IgnorePointer(
-                          child: ColoredBox(
-                            color: cardInkColor.withValues(alpha: 0.06 * morphT),
-                          ),
-                        ),
-                      ),
-                    DefaultTextStyle.merge(
-                      style: TextStyle(color: cardInkColor),
-                      child: cardInner,
+      final card = DecoratedBox(
+        decoration: BoxDecoration(
+          color: cardBackgroundColor,
+          borderRadius: effectiveRadius,
+          border: border,
+          boxShadow: shadows,
+        ),
+        child: ClipRRect(
+          borderRadius: effectiveRadius,
+          child: Stack(
+            children: [
+              if (morphT > 0.01)
+                Positioned.fill(
+                  child: IgnorePointer(
+                    child: ColoredBox(
+                      color: cardInkColor.withValues(alpha: 0.06 * morphT),
                     ),
-                  ],
+                  ),
                 ),
+              DefaultTextStyle.merge(
+                style: TextStyle(color: cardInkColor),
+                child: cardInner,
               ),
-            ),
-          );
-        },
+            ],
+          ),
+        ),
+      );
+
+      if (scale == 1.0) return card;
+      return Transform.scale(
+        scale: scale,
+        alignment: Alignment.center,
+        child: card,
+      );
+    }
+
+    Widget buildAnimatedCard() {
+      final pressController = _pressController;
+      if (pressController == null) {
+        return buildCardAt(0.0);
+      }
+      return AnimatedBuilder(
+        animation: pressController,
+        builder: (context, _) => buildCardAt(pressController.value),
       );
     }
 
@@ -401,7 +415,7 @@ class ExpressiveTonalChip extends StatelessWidget {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: GoogleFonts.outfit(
+              style: untisOutfit(
                 fontSize: 12,
                 fontWeight: FontWeight.w700,
                 color: effectiveInk,

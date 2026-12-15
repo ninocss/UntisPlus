@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart';
+
 import '../../../core/sync_state.dart';
 import '../../../core/time_utils.dart';
 import '../../../data/webuntis/untis_endpoint.dart';
@@ -8,13 +10,17 @@ import 'webuntis_timetable_exam_source.dart';
 class WebUntisExamRepository {
   WebUntisExamRepository({
     WebUntisClient? client,
+    WebUntisSessionManager? sessions,
     WebUntisTimetableExamSource? timetableExams,
   }) : _client = client ?? WebUntisClient(),
+       _sessions = sessions,
        _timetableExams = timetableExams;
 
   final WebUntisClient _client;
+  WebUntisSessionManager? _sessions;
   WebUntisTimetableExamSource? _timetableExams;
-
+  WebUntisSessionManager get _sessionManager =>
+      _sessions ??= WebUntisSessionManager(client: _client);
   WebUntisTimetableExamSource get _examPeriods =>
       _timetableExams ??= WebUntisTimetableExamSource(client: _client);
 
@@ -24,7 +30,6 @@ class WebUntisExamRepository {
     required DateTime start,
     required DateTime end,
     WebUntisAccountLogin? account,
-    WebUntisSessionManager? sessions,
   }) async {
     final query =
         'startDate=${formatUntisDate(start)}&endDate=${formatUntisDate(end)}';
@@ -69,17 +74,16 @@ class WebUntisExamRepository {
       return const [];
     }
 
-    // With a session manager an expired session is renewed once for this
-    // account. Endpoints a school does not offer are skipped by [request];
-    // they must not hide the exams of the endpoint that does work.
-    Future<List<Map<String, dynamic>>> serverExams() =>
-        account != null && sessions != null
-        ? sessions.runAuthenticated(
+    // With an account an expired session is renewed once. Endpoints a school
+    // does not offer are skipped by [request]; they must not hide the exams
+    // of the endpoint that does work.
+    Future<List<Map<String, dynamic>>> serverExams() => account == null
+        ? request(context)
+        : _sessionManager.runAuthenticated(
             account: account,
             currentSessionId: context.sessionId,
             request: request,
-          )
-        : request(context);
+          );
     if (account == null) return serverExams();
 
     // Exams scheduled as timetable periods are only visible through the
@@ -95,15 +99,16 @@ class WebUntisExamRepository {
     try {
       periods = await _examPeriods.fetch(
         context: context.copyWith(
-          sessionId: sessions?.latestSessionId(account.accountId) ??
+          sessionId:
+              _sessionManager.latestSessionId(account.accountId) ??
               context.sessionId,
         ),
         account: account,
         start: start,
         end: end,
       );
-    } catch (_) {
-      // Schools without the mobile API keep the web client list.
+    } catch (error) {
+      debugPrint('WebUntis timetable exam lookup failed: $error');
     }
     if (serverError != null && periods.isEmpty) throw serverError;
     return mergeExamLists(listed, periods);
@@ -157,15 +162,19 @@ class WebUntisExamRepository {
 
     final raw = findList(decoded);
     if (raw is! List) return const [];
-    return raw.whereType<Map>().map((value) {
-      final exam = Map<String, dynamic>.from(value);
-      final date = exam['date'] ?? exam['examDate'] ?? exam['startDate'];
-      if (date != null) {
-        exam.putIfAbsent('date', () => date.toString().replaceAll('-', ''));
-      }
-      final subject = exam['subject'] ?? exam['subjectName'] ?? exam['name'];
-      if (subject != null) exam.putIfAbsent('subject', () => subject);
-      return exam;
-    }).toList(growable: false);
+    return raw
+        .whereType<Map>()
+        .map((value) {
+          final exam = Map<String, dynamic>.from(value);
+          final date = exam['date'] ?? exam['examDate'] ?? exam['startDate'];
+          if (date != null) {
+            exam.putIfAbsent('date', () => date.toString().replaceAll('-', ''));
+          }
+          final subject =
+              exam['subject'] ?? exam['subjectName'] ?? exam['name'];
+          if (subject != null) exam.putIfAbsent('subject', () => subject);
+          return exam;
+        })
+        .toList(growable: false);
   }
 }

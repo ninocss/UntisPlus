@@ -8,10 +8,14 @@ part of '../main.dart';
 /// "full teacher names" setting takes effect immediately instead of waiting for
 /// the next sync.
 String displayTeacherForLesson(Map<Object?, Object?> lesson) {
-  final full = (lesson['_teacher'] ?? '').toString().trim();
-  if (showFullTeacherNamesNotifier.value || full.isEmpty) return full;
+  final current = (lesson['_teacher'] ?? '').toString().trim();
+  final full = (lesson['_teacherFull'] ?? '').toString().trim();
   final short = (lesson['_teacherShort'] ?? '').toString().trim();
-  return short.isEmpty ? full : short;
+  if (showFullTeacherNamesNotifier.value) {
+    return full.isNotEmpty ? full : current;
+  }
+  if (short.isEmpty) return current;
+  return short;
 }
 
 void _showLessonDetail(
@@ -25,12 +29,12 @@ void _showLessonDetail(
   unawaited(AppHaptics.confirmation());
   final originalSubject =
       (lesson['_subjectLong']?.toString().trim().isNotEmpty == true &&
-              lesson['_subjectLong'] != '?')
-          ? lesson['_subjectLong'].toString().trim()
-          : ((lesson['_subjectShort']?.toString().trim().isNotEmpty == true &&
-                  lesson['_subjectShort'] != '?')
-              ? lesson['_subjectShort'].toString().trim()
-              : '---');
+          lesson['_subjectLong'] != '?')
+      ? lesson['_subjectLong'].toString().trim()
+      : ((lesson['_subjectShort']?.toString().trim().isNotEmpty == true &&
+                lesson['_subjectShort'] != '?')
+            ? lesson['_subjectShort'].toString().trim()
+            : '---');
   final subjectKey = lesson['_subjectShort']?.toString() ?? '';
   final customPresentation = _subjectPresentation(
     subjectKey.trim().isNotEmpty && subjectKey.trim() != '?'
@@ -89,7 +93,10 @@ void _showLessonDetail(
               plainSubjectShort == title)
       ? ''
       : plainSubjectShort;
-  final info = (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
+  final info =
+      (lesson['info'] ?? lesson['substText'] ?? lesson['_lessonInfo'] ?? '')
+          .toString()
+          .trim();
   final lessonNr = lesson['lsnumber']?.toString() ?? '';
   final studentNotes = (lesson['lsText'] ?? lesson['lstext'] ?? '')
       .toString()
@@ -185,8 +192,8 @@ void _showLessonDetail(
         Navigator.of(context).pop();
         final keyToHide =
             (subjectKey.trim().isNotEmpty && subjectKey.trim() != '?')
-                ? subjectKey.trim()
-                : (originalSubject != '---' ? originalSubject : '');
+            ? subjectKey.trim()
+            : (originalSubject != '---' ? originalSubject : '');
         if (keyToHide.isNotEmpty) {
           _hideSubject(keyToHide);
         }
@@ -287,7 +294,7 @@ class LessonDetailSheet extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: Theme.of(
@@ -298,10 +305,7 @@ class LessonDetailSheet extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: GoogleFonts.outfit(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: untisOutfit(fontSize: 17, fontWeight: FontWeight.w700),
                 ),
               ],
             ),
@@ -341,7 +345,7 @@ class LessonDetailSheet extends StatelessWidget {
               children: [
                 Text(
                   label,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                     color: cs.onSurface.withValues(alpha: 0.5),
@@ -350,7 +354,7 @@ class LessonDetailSheet extends StatelessWidget {
                 const SizedBox(height: 2),
                 Text(
                   value,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     fontSize: 17,
                     fontWeight: FontWeight.w600,
                     color: cs.onSurfaceVariant,
@@ -423,7 +427,7 @@ class LessonDetailSheet extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           l.detailCancelled,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: cancelledColor,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
@@ -458,7 +462,7 @@ class LessonDetailSheet extends StatelessWidget {
                               examType.isNotEmpty ? examType : l.detailExam,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: GoogleFonts.outfit(
+                              style: untisOutfit(
                                 color: examColor,
                                 fontWeight: FontWeight.w800,
                                 fontSize: 13,
@@ -491,7 +495,7 @@ class LessonDetailSheet extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           l.timetableSubstitution,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: changedInk,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
@@ -521,7 +525,7 @@ class LessonDetailSheet extends StatelessWidget {
                         const SizedBox(width: 6),
                         Text(
                           l.detailRegular,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: cs.tertiary,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
@@ -563,7 +567,7 @@ class LessonDetailSheet extends StatelessWidget {
                 Expanded(
                   child: Text(
                     subject,
-                    style: GoogleFonts.outfit(
+                    style: untisOutfit(
                       fontSize: 32,
                       fontWeight: FontWeight.w900,
                       letterSpacing: -1,
@@ -575,7 +579,7 @@ class LessonDetailSheet extends StatelessWidget {
             if (subjectShort.isNotEmpty)
               Text(
                 subjectShort,
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: 15,
                   fontWeight: FontWeight.w600,
                   color: cs.primary.withValues(alpha: 0.7),
@@ -757,7 +761,7 @@ class StudentNotesPage extends StatelessWidget {
                     const SizedBox(height: UntisSpacing.xl),
                     Text(
                       notes,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 17.5,
                         height: 1.7,
                         fontWeight: FontWeight.w500,
@@ -777,7 +781,7 @@ class StudentNotesPage extends StatelessWidget {
                     const SizedBox(height: UntisSpacing.xl),
                     Text(
                       registerNotes,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 17.5,
                         height: 1.7,
                         fontWeight: FontWeight.w500,
@@ -895,9 +899,7 @@ class LessonCard extends StatelessWidget {
       );
     } else {
       surfaceColor = (isDefault ? cardSurface : cs.surfaceContainerLow)
-          .withValues(
-            alpha: cardOpacity.clamp(isDefault ? 0.75 : 0.4, 1.0),
-          );
+          .withValues(alpha: cardOpacity.clamp(isDefault ? 0.75 : 0.4, 1.0));
       border = Border.all(
         color: cs.outlineVariant.withValues(alpha: isDefault ? 0.18 : 0.35),
         width: 1.5,
@@ -969,7 +971,7 @@ class LessonCard extends StatelessWidget {
                     children: [
                       Text(
                         time,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           color: isCancelled ? cancelledColor : cs.primary,
                           fontWeight: FontWeight.w800,
                           fontSize: 13,
@@ -980,7 +982,7 @@ class LessonCard extends StatelessWidget {
                         subject,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontSize: 22,
                           fontWeight: FontWeight.w900,
                           letterSpacing: -0.5,
@@ -998,7 +1000,7 @@ class LessonCard extends StatelessWidget {
                           subjectShort,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: GoogleFonts.outfit(
+                          style: untisOutfit(
                             color: isCancelled
                                 ? cancelledColor.withValues(alpha: 0.7)
                                 : cs.primary.withValues(alpha: 0.7),
@@ -1026,7 +1028,7 @@ class LessonCard extends StatelessWidget {
                                     room,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.outfit(
+                                    style: untisOutfit(
                                       color: cs.onSurface,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
@@ -1050,7 +1052,7 @@ class LessonCard extends StatelessWidget {
                                     teacher,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: GoogleFonts.outfit(
+                                    style: untisOutfit(
                                       color: cs.onSurface,
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,

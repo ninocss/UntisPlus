@@ -44,8 +44,11 @@ class _SchoolNotificationDetailPage extends StatelessWidget {
 
   /// The full detail surface is intentionally reusable inside the tablet
   /// master-detail pane. On phones the ordinary route still owns the Scaffold.
-  Widget buildEmbedded(BuildContext context) =>
-      _SchoolNotificationDetailPage(item: item, isInbox: isInbox, embedded: true);
+  Widget buildEmbedded(BuildContext context) => _SchoolNotificationDetailPage(
+    item: item,
+    isInbox: isInbox,
+    embedded: true,
+  );
 
   String _copyLabel() {
     return appL10nFor(appLocaleNotifier.value).copyMessage;
@@ -89,6 +92,7 @@ class _SchoolNotificationDetailPage extends StatelessWidget {
               sessionId: _schoolProfileSession(profile),
               attachmentId: attachment.id,
               messageId: attachment.messageId ?? item.remoteId,
+              attachmentUrl: attachment.url,
               reauthenticate: () => _renewSchoolProfileSession(profile),
             )
           : await SchoolInfoRepository().downloadAttachment(
@@ -97,6 +101,7 @@ class _SchoolNotificationDetailPage extends StatelessWidget {
               sessionId: sessionID,
               attachmentId: attachment.id,
               messageId: attachment.messageId ?? item.remoteId,
+              attachmentUrl: attachment.url,
               reauthenticate: () async =>
                   await _reAuthenticate() ? sessionID : null,
             );

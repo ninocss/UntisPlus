@@ -102,13 +102,21 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   // Carousel state for week switching
-  double _carouselOffset = 0.0;
+  final ValueNotifier<double> _carouselOffsetNotifier = ValueNotifier<double>(
+    0.0,
+  );
+  double get _carouselOffset => _carouselOffsetNotifier.value;
+  set _carouselOffset(double value) => _carouselOffsetNotifier.value = value;
   AnimationController? _carouselAnimController;
   final Map<String, Map<int, List<dynamic>>> _adjacentWeekCache = {};
   bool _adjacentWeekRefreshScheduled = false;
   // The day view has its own carousel so its page follows the finger instead
   // of only changing the selected tab after a drag has finished.
-  double _dayCarouselOffset = 0.0;
+  final ValueNotifier<double> _dayCarouselOffsetNotifier =
+      ValueNotifier<double>(0.0);
+  double get _dayCarouselOffset => _dayCarouselOffsetNotifier.value;
+  set _dayCarouselOffset(double value) =>
+      _dayCarouselOffsetNotifier.value = value;
   // When a date tab is tapped, the incoming page may be farther than the
   // adjacent day. Keep it explicit until the carousel has completed.
   int? _dayCarouselTargetDay;
@@ -271,11 +279,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     final allSubjects = <String>{};
     for (final list in weekData.values) {
       for (final l in list) {
-        final s = l['_subjectShort']?.toString() ?? '';
-        if (s.isNotEmpty) allSubjects.add(s);
+        if (l is! Map) continue;
+        for (final key in const ['_subjectShort', '_subjectLong']) {
+          final value = l[key]?.toString().trim() ?? '';
+          if (value.isNotEmpty) allSubjects.add(value);
+        }
       }
     }
-    knownSubjectsNotifier.value = Set<String>.from(knownSubjectsNotifier.value)..addAll(allSubjects);
+    knownSubjectsNotifier.value = Set<String>.from(knownSubjectsNotifier.value)
+      ..addAll(allSubjects);
   }
 
   Future<Map<int, List<dynamic>>?> _loadWeekFromCache({
@@ -478,11 +490,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   String _displayTeacher(Map<dynamic, dynamic> lesson) {
-    final display = lessonTeacherDisplayName(lesson);
-    if (!lessonFullTeacherNamesNotifier.value ||
-        (lesson['_teacherFull']?.toString().trim().isNotEmpty ?? false)) {
+    final display = displayTeacherForLesson(lesson);
+    if (!showFullTeacherNamesNotifier.value &&
+        !lessonFullTeacherNamesNotifier.value) {
       return display;
     }
+    final full = lesson['_teacherFull']?.toString().trim() ?? '';
+    if (full.isNotEmpty) return full;
     final fromEntries = _extractTeacherNamesFromLesson(lesson, full: true);
     return fromEntries.isNotEmpty ? fromEntries : display;
   }
@@ -620,7 +634,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         dataset: 'masterData',
         entityKey: '$schoolUrl|$schoolName',
       );
-      final stored = await OfflineCacheStore.instance.read(storeKey);
+      final stored = await OfflineCacheStore.instance
+          .read(storeKey)
+          .timeout(const Duration(milliseconds: 800), onTimeout: () => null);
       if (stored == null) return;
       final val = stored.value;
       if (val['subjectsLong'] is Map) {
@@ -728,13 +744,23 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       for (final subject in data.subjects) {
         final id = subject['id'] as int?;
         if (id == null) continue;
-        _subjectLong[id] =
+        final longName =
             (subject['longName'] ??
                     subject['longname'] ??
                     subject['name'] ??
                     '')
-                .toString();
-        _subjectShortMap[id] = (subject['name'] ?? '').toString();
+                .toString()
+                .trim();
+        final shortName = (subject['name'] ?? '').toString().trim();
+        if (longName.isNotEmpty) _subjectLong[id] = longName;
+        if (shortName.isNotEmpty) _subjectShortMap[id] = shortName;
+        for (final name in [shortName, longName]) {
+          if (name.isNotEmpty) {
+            knownSubjectsNotifier.value = Set<String>.from(
+              knownSubjectsNotifier.value,
+            )..add(name);
+          }
+        }
       }
       for (final teacher in data.teachers) {
         final id = teacher['id'] as int?;
@@ -837,7 +863,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       _fetchFullWeek();
     }
     unawaited(_loadStoredTeacherChanges());
-    _loadViewPref();
+    final viewPrefs = SettingsStore.instance.preferences;
+    final savedViewMode = viewPrefs.getInt('timetableViewModeV2');
+    final legacyViewMode = viewPrefs.getInt('viewMode') ?? 0;
+    _viewMode = (savedViewMode ?? (legacyViewMode == 1 ? 2 : 0)).clamp(0, 2);
     _loadAlarmConfig();
 
     // Start foreground timer to keep the progressive notification fresh.
@@ -891,7 +920,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             children: [
               Text(
                 l.alarmDateActions(dateLabel),
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: 22,
                   fontWeight: FontWeight.w900,
                 ),
@@ -899,7 +928,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
               const SizedBox(height: 4),
               Text(
                 l.alarmDateActionsDesc,
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
                   fontWeight: FontWeight.w600,
                 ),
@@ -1116,17 +1145,6 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       },
       child: child,
     );
-  }
-
-  Future<void> _loadViewPref() async {
-    final prefs = SettingsStore.instance.preferences;
-    if (mounted) {
-      final savedMode = prefs.getInt('timetableViewModeV2');
-      final legacyMode = prefs.getInt('viewMode') ?? 0;
-      setState(() {
-        _viewMode = (savedMode ?? (legacyMode == 1 ? 2 : 0)).clamp(0, 2);
-      });
-    }
   }
 
   bool _isNoAllowedDateError(String message) {
@@ -2058,7 +2076,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           const SizedBox(height: 8),
           Text(
             '${l.timetableTitle} …',
-            style: GoogleFonts.outfit(
+            style: untisOutfit(
               fontSize: 13,
               color: cs.onSurfaceVariant.withValues(alpha: 0.6),
             ),
@@ -2389,34 +2407,57 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   Widget _buildDepthWeekCarousel(double width) {
-    final offset = _carouselOffset.clamp(-width, width).toDouble();
-    final progress = width <= 0 ? 0.0 : (offset.abs() / width).clamp(0.0, 1.0);
+    final currentPage = RepaintBoundary(
+      child: SizedBox(width: width, child: _buildWeekView()),
+    );
+    Widget? prevPage;
+    Widget? nextPage;
 
-    final carousel = ClipRect(
-      child: Stack(
-        children: [
-          if (offset > 0)
-            _depthPage(
-              x: -width + offset,
-              scale: 0.92 + (0.08 * progress),
-              opacity: 0.32 + (0.68 * progress),
-              child: SizedBox(width: width, child: _buildAdjacentWeekView(-1)),
-            ),
-          if (offset < 0)
-            _depthPage(
-              x: width + offset,
-              scale: 0.92 + (0.08 * progress),
-              opacity: 0.32 + (0.68 * progress),
-              child: SizedBox(width: width, child: _buildAdjacentWeekView(1)),
-            ),
-          _depthPage(
-            x: offset,
-            scale: 1.0 - (0.04 * progress),
-            opacity: 1.0 - (0.18 * progress),
-            child: SizedBox(width: width, child: _buildWeekView()),
+    final carousel = ValueListenableBuilder<double>(
+      valueListenable: _carouselOffsetNotifier,
+      builder: (context, rawOffset, _) {
+        final offset = rawOffset.clamp(-width, width).toDouble();
+        final progress = width <= 0
+            ? 0.0
+            : (offset.abs() / width).clamp(0.0, 1.0);
+
+        return ClipRect(
+          child: Stack(
+            children: [
+              if (offset > 0)
+                _depthPage(
+                  x: -width + offset,
+                  scale: 0.92 + (0.08 * progress),
+                  opacity: 0.32 + (0.68 * progress),
+                  child: prevPage ??= RepaintBoundary(
+                    child: SizedBox(
+                      width: width,
+                      child: _buildAdjacentWeekView(-1),
+                    ),
+                  ),
+                ),
+              if (offset < 0)
+                _depthPage(
+                  x: width + offset,
+                  scale: 0.92 + (0.08 * progress),
+                  opacity: 0.32 + (0.68 * progress),
+                  child: nextPage ??= RepaintBoundary(
+                    child: SizedBox(
+                      width: width,
+                      child: _buildAdjacentWeekView(1),
+                    ),
+                  ),
+                ),
+              _depthPage(
+                x: offset,
+                scale: 1.0 - (0.04 * progress),
+                opacity: 1.0 - (0.18 * progress),
+                child: currentPage,
+              ),
+            ],
           ),
-        ],
-      ),
+        );
+      },
     );
 
     return GestureDetector(
@@ -2454,13 +2495,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         ? targetDay
         : dayIndex + 1;
 
-    final currentPage = SizedBox(width: width, child: dayAt(dayIndex));
-    final previousPage = targetDay == null || targetDay < dayIndex
-        ? SizedBox(width: width, child: dayAt(previousIndex))
-        : null;
-    final nextPage = targetDay == null || targetDay > dayIndex
-        ? SizedBox(width: width, child: dayAt(nextIndex))
-        : null;
+    final currentPage = RepaintBoundary(
+      child: SizedBox(width: width, child: dayAt(dayIndex)),
+    );
+    Widget? previousPage;
+    Widget? nextPage;
 
     Widget buildPages(double rawOffset) {
       final offset = rawOffset.clamp(-width, width).toDouble();
@@ -2470,19 +2509,23 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       return ClipRect(
         child: Stack(
           children: [
-            if (offset > 0 && previousPage != null)
+            if (offset > 0 && (targetDay == null || targetDay < dayIndex))
               _depthPage(
                 x: -width + offset,
                 scale: 0.92 + (0.08 * progress),
                 opacity: 0.32 + (0.68 * progress),
-                child: previousPage,
+                child: previousPage ??= RepaintBoundary(
+                  child: SizedBox(width: width, child: dayAt(previousIndex)),
+                ),
               ),
-            if (offset < 0 && nextPage != null)
+            if (offset < 0 && (targetDay == null || targetDay > dayIndex))
               _depthPage(
                 x: width + offset,
                 scale: 0.92 + (0.08 * progress),
                 opacity: 0.32 + (0.68 * progress),
-                child: nextPage,
+                child: nextPage ??= RepaintBoundary(
+                  child: SizedBox(width: width, child: dayAt(nextIndex)),
+                ),
               ),
             _depthPage(
               x: offset,
@@ -2501,7 +2544,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             animation: animation,
             builder: (context, _) => buildPages(animation.value),
           )
-        : buildPages(_dayCarouselOffset);
+        : ValueListenableBuilder<double>(
+            valueListenable: _dayCarouselOffsetNotifier,
+            builder: (context, rawOffset, _) => buildPages(rawOffset),
+          );
 
     return GestureDetector(
       key: const ValueKey('day-timetable-carousel'),
@@ -2519,40 +2565,60 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     final carousel = LayoutBuilder(
       builder: (context, constraints) {
         final w = constraints.maxWidth;
-        final offset = _carouselOffset.clamp(-w, w);
-
-        return ClipRect(
-          child: Stack(
-            children: [
-              if (offset > 0)
-                Transform.translate(
-                  // Keep the adjacent week exactly one viewport away.  This
-                  // lets it meet the current week without a visible jump
-                  // when the animation hands over to the new data.
-                  offset: Offset(-w + offset, 0),
-                  child: SizedBox(width: w, child: _buildAdjacentWeekView(-1)),
-                ),
-              if (offset < 0)
-                Transform.translate(
-                  offset: Offset(w + offset, 0),
-                  child: SizedBox(width: w, child: _buildAdjacentWeekView(1)),
-                ),
-              Transform.translate(
-                offset: Offset(offset, 0),
-                child: SizedBox(
-                  width: w,
-                  child: KeyedSubtree(
-                    key: ValueKey(
-                      'carousel-${untisDateString(_currentMonday)}',
-                    ),
-                    child: _isDailyView
-                        ? _buildDayCarousel(w)
-                        : _buildWeekView(visibleDays: _visibleGridDays),
-                  ),
-                ),
+        final currentPage = RepaintBoundary(
+          child: SizedBox(
+            width: w,
+            child: KeyedSubtree(
+              key: ValueKey(
+                'carousel-${untisDateString(_currentMonday)}',
               ),
-            ],
+              child: _isDailyView
+                  ? _buildDayCarousel(w)
+                  : _buildWeekView(visibleDays: _visibleGridDays),
+            ),
           ),
+        );
+        Widget? prevWeekPage;
+        Widget? nextWeekPage;
+
+        return ValueListenableBuilder<double>(
+          valueListenable: _carouselOffsetNotifier,
+          builder: (context, rawOffset, _) {
+            final offset = rawOffset.clamp(-w, w).toDouble();
+            return ClipRect(
+              child: Stack(
+                children: [
+                  if (offset > 0)
+                    Transform.translate(
+                      // Keep the adjacent week exactly one viewport away.  This
+                      // lets it meet the current week without a visible jump
+                      // when the animation hands over to the new data.
+                      offset: Offset(-w + offset, 0),
+                      child: prevWeekPage ??= RepaintBoundary(
+                        child: SizedBox(
+                          width: w,
+                          child: _buildAdjacentWeekView(-1),
+                        ),
+                      ),
+                    ),
+                  if (offset < 0)
+                    Transform.translate(
+                      offset: Offset(w + offset, 0),
+                      child: nextWeekPage ??= RepaintBoundary(
+                        child: SizedBox(
+                          width: w,
+                          child: _buildAdjacentWeekView(1),
+                        ),
+                      ),
+                    ),
+                  Transform.translate(
+                    offset: Offset(offset, 0),
+                    child: currentPage,
+                  ),
+                ],
+              ),
+            );
+          },
         );
       },
     );
@@ -2596,30 +2662,32 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         ? targetDay
         : dayIndex + 1;
 
-    // Build the expensive timetable grids once. During a programmatic date-tab
-    // animation only the cheap Transform widgets below are rebuilt.
-    final currentPage = SizedBox(width: width, child: dayAt(dayIndex));
-    final previousPage = targetDay == null || targetDay < dayIndex
-        ? SizedBox(width: width, child: dayAt(previousIndex))
-        : null;
-    final nextPage = targetDay == null || targetDay > dayIndex
-        ? SizedBox(width: width, child: dayAt(nextIndex))
-        : null;
+    // Build the expensive timetable grids lazily on first swipe frame and
+    // isolate them in RepaintBoundary layers during horizontal movement.
+    final currentPage = RepaintBoundary(
+      child: SizedBox(width: width, child: dayAt(dayIndex)),
+    );
+    Widget? previousPage;
+    Widget? nextPage;
 
     Widget buildPages(double rawOffset) {
       final offset = rawOffset.clamp(-width, width).toDouble();
       return ClipRect(
         child: Stack(
           children: [
-            if (offset > 0 && previousPage != null)
+            if (offset > 0 && (targetDay == null || targetDay < dayIndex))
               Transform.translate(
                 offset: Offset(-width + offset, 0),
-                child: previousPage,
+                child: previousPage ??= RepaintBoundary(
+                  child: SizedBox(width: width, child: dayAt(previousIndex)),
+                ),
               ),
-            if (offset < 0 && nextPage != null)
+            if (offset < 0 && (targetDay == null || targetDay > dayIndex))
               Transform.translate(
                 offset: Offset(width + offset, 0),
-                child: nextPage,
+                child: nextPage ??= RepaintBoundary(
+                  child: SizedBox(width: width, child: dayAt(nextIndex)),
+                ),
               ),
             Transform.translate(offset: Offset(offset, 0), child: currentPage),
           ],
@@ -2633,7 +2701,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             animation: animation,
             builder: (context, _) => buildPages(animation.value),
           )
-        : buildPages(_dayCarouselOffset);
+        : ValueListenableBuilder<double>(
+            valueListenable: _dayCarouselOffsetNotifier,
+            builder: (context, rawOffset, _) => buildPages(rawOffset),
+          );
 
     return GestureDetector(
       key: const ValueKey('day-timetable-carousel'),
@@ -2647,10 +2718,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   void _onDayCarouselDragStart(DragStartDetails details) {
     if (_isDayCarouselAnimating || _isWeekCarouselAnimating) return;
-    setState(() {
-      _dayCarouselOffset = 0;
-      _dayCarouselTargetDay = null;
-    });
+    _dayCarouselOffset = 0;
+    if (_dayCarouselTargetDay != null) {
+      setState(() => _dayCarouselTargetDay = null);
+    }
     unawaited(
       _prefetchAdjacentWeeks(allowNetwork: false, refreshFromDisk: true),
     );
@@ -2658,12 +2729,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   void _onDayCarouselDragUpdate(DragUpdateDetails details) {
     if (_isDayCarouselAnimating || _isWeekCarouselAnimating) return;
-    final maxOffset = MediaQuery.of(context).size.width * 0.92;
-    setState(() {
-      _dayCarouselOffset = (_dayCarouselOffset + details.delta.dx)
-          .clamp(-maxOffset, maxOffset)
-          .toDouble();
-    });
+    final maxOffset = MediaQuery.sizeOf(context).width * 0.92;
+    _dayCarouselOffset = (_dayCarouselOffset + details.delta.dx)
+        .clamp(-maxOffset, maxOffset)
+        .toDouble();
   }
 
   void _onDayCarouselDragEnd(DragEndDetails details) {
@@ -2780,40 +2849,51 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     _dayCarouselAnimController!.addStatusListener((status) {
       if (status != AnimationStatus.completed || !mounted) return;
 
+      DateTime? newMonday;
+      Map<int, List<dynamic>>? cachedNextWeek;
+      var crossedWeek = false;
       if (direction != 0) {
         if (resolvedTargetDay >= 0 && resolvedTargetDay < 5) {
           _tabController.animateTo(resolvedTargetDay, duration: Duration.zero);
         } else {
           final weekDirection = resolvedTargetDay < 0 ? -1 : 1;
-          final newMonday = mondayBeforeAnimation.add(
+          newMonday = mondayBeforeAnimation.add(
             Duration(days: 7 * weekDirection),
           );
-          final cached = _adjacentWeekCache[_mondayKey(newMonday)];
-          setState(() {
-            _stageWeekTarget(newMonday, cached);
-          });
-          _tabController.animateTo(
-            resolvedTargetDay < 0 ? 4 : 0,
-            duration: Duration.zero,
-          );
-          _fetchFullWeek();
-          _prefetchAdjacentWeeks();
+          cachedNextWeek = _adjacentWeekCache[_mondayKey(newMonday)];
+          crossedWeek = true;
+          _suppressDayTabControllerRebuild = true;
+          try {
+            _tabController.animateTo(
+              resolvedTargetDay < 0 ? 4 : 0,
+              duration: Duration.zero,
+            );
+          } finally {
+            _suppressDayTabControllerRebuild = false;
+          }
         }
         AppHaptics.selection();
       }
       setState(() {
+        if (crossedWeek && newMonday != null) {
+          _stageWeekTarget(newMonday, cachedNextWeek);
+        }
         _dayCarouselOffset = 0;
         _dayCarouselTargetDay = null;
         _dayCarouselAnimation = null;
         _isDayCarouselAnimating = false;
       });
+      if (crossedWeek) {
+        _fetchFullWeek();
+        _prefetchAdjacentWeeks();
+      }
     });
     _dayCarouselAnimController!.forward();
   }
 
   void _onWeekCarouselDragStart(DragStartDetails details) {
     if (_isWeekCarouselAnimating || _isDayCarouselAnimating) return;
-    setState(() => _carouselOffset = 0);
+    _carouselOffset = 0;
     unawaited(
       _prefetchAdjacentWeeks(allowNetwork: false, refreshFromDisk: true),
     );
@@ -2821,12 +2901,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   void _onWeekCarouselDragUpdate(DragUpdateDetails details) {
     if (_isWeekCarouselAnimating || _isDayCarouselAnimating) return;
-    final maxOffset = MediaQuery.of(context).size.width * 0.92;
-    setState(() {
-      _carouselOffset = (_carouselOffset + details.delta.dx)
-          .clamp(-maxOffset, maxOffset)
-          .toDouble();
-    });
+    final maxOffset = MediaQuery.sizeOf(context).width * 0.92;
+    _carouselOffset = (_carouselOffset + details.delta.dx)
+        .clamp(-maxOffset, maxOffset)
+        .toDouble();
   }
 
   void _onWeekCarouselDragEnd(DragEndDetails details) {
@@ -2864,13 +2942,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       );
       _carouselAnimController!.addListener(() {
         if (!mounted) return;
-        setState(() => _carouselOffset = anim.value);
+        _carouselOffset = anim.value;
       });
       _carouselAnimController!.addStatusListener((status) {
         if (status == AnimationStatus.completed && mounted) {
-          setState(() {
-            _carouselOffset = 0;
-          });
+          _carouselOffset = 0;
           _isWeekCarouselAnimating = false;
         }
       });
@@ -2894,7 +2970,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     );
     _carouselAnimController!.addListener(() {
       if (!mounted) return;
-      setState(() => _carouselOffset = anim.value);
+      _carouselOffset = anim.value;
     });
     _carouselAnimController!.addStatusListener((status) {
       if (status == AnimationStatus.completed && mounted) {
@@ -2963,6 +3039,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       ..dispose();
     _carouselAnimController?.dispose();
     _dayCarouselAnimController?.dispose();
+    _carouselOffsetNotifier.dispose();
+    _dayCarouselOffsetNotifier.dispose();
     _materialDayCarouselController?.dispose();
     _materialWeekCarouselController?.dispose();
     _highlightTimer?.cancel();
@@ -3636,7 +3714,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                             Text(
                               _formatMinutes(slot.startMin),
                               textAlign: TextAlign.right,
-                              style: GoogleFonts.outfit(
+                              style: untisOutfit(
                                 fontSize: 12,
                                 fontWeight: isSlotNow
                                     ? FontWeight.w800
@@ -3655,7 +3733,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                               Text(
                                 _formatMinutes(slot.endMin),
                                 textAlign: TextAlign.right,
-                                style: GoogleFonts.outfit(
+                                style: untisOutfit(
                                   fontSize: 9.5,
                                   fontWeight: FontWeight.w600,
                                   height: 1.0,
@@ -3705,7 +3783,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                           child: Text(
                             _formatMinutes(value),
                             textAlign: TextAlign.right,
-                            style: GoogleFonts.outfit(
+                            style: untisOutfit(
                               fontSize: 10,
                               fontWeight: FontWeight.w600,
                               color: csG.onSurfaceVariant.withValues(
@@ -3724,7 +3802,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                           child: Text(
                             _formatMinutes(tick),
                             textAlign: TextAlign.right,
-                            style: GoogleFonts.outfit(
+                            style: untisOutfit(
                               fontSize: 11,
                               fontWeight: FontWeight.w500,
                               color: csG.onSurfaceVariant.withValues(
@@ -3845,7 +3923,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                     const SizedBox(height: 4),
                                     Text(
                                       holidayName,
-                                      style: GoogleFonts.outfit(
+                                      style: untisOutfit(
                                         fontSize: 13,
                                         fontWeight: FontWeight.w800,
                                         color: csG.onTertiaryContainer,
@@ -4081,7 +4159,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       l10nGrid.noLesson,
                                       maxLines: 2,
                                       overflow: TextOverflow.ellipsis,
-                                      style: GoogleFonts.outfit(
+                                      style: untisOutfit(
                                         fontSize: 15,
                                         fontWeight: FontWeight.w700,
                                         color: csG.onSurfaceVariant,
@@ -4258,7 +4336,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       child: Text(
                                         _formatMinutes(value),
                                         textAlign: TextAlign.right,
-                                        style: GoogleFonts.outfit(
+                                        style: untisOutfit(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w600,
                                           fontFeatures: isExpressive
@@ -4284,7 +4362,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       child: Text(
                                         _formatMinutes(tick),
                                         textAlign: TextAlign.right,
-                                        style: GoogleFonts.outfit(
+                                        style: untisOutfit(
                                           fontSize: 10,
                                           fontWeight: FontWeight.w600,
                                           color: cs.onSurfaceVariant.withValues(
@@ -4419,7 +4497,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                 Expanded(
                                                   child: Text(
                                                     holidayName,
-                                                    style: GoogleFonts.outfit(
+                                                    style: untisOutfit(
                                                       fontSize: 10,
                                                       fontWeight:
                                                           FontWeight.w800,
@@ -4937,13 +5015,21 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     final hasExistingWeek =
         _displayedMonday == requestedMonday &&
         _weekData.values.any((l) => l.isNotEmpty);
-    final cachedWeek = (!silent || !hasExistingWeek)
-        ? await _loadWeekFromCache(
+    // Names of merged lessons are resolved per school by the repository.
+    final needsMasterCache =
+        !isMerged &&
+        (_subjectShortMap.isEmpty || _teacherMap.isEmpty || _roomMap.isEmpty);
+    final weekCacheFuture = (!silent || !hasExistingWeek)
+        ? _loadWeekFromCache(
             requestPersonId: requestPersonId,
             requestPersonType: requestPersonType,
             monday: requestedMonday,
           )
-        : null;
+        : Future<Map<int, List<dynamic>>?>.value(null);
+    final masterCacheFuture = needsMasterCache
+        ? _loadMasterDataFromCache()
+        : Future<void>.value();
+    final cachedWeek = await weekCacheFuture;
     if (!isCurrentRequest()) return;
     final hasCachedWeek =
         hasExistingWeek ||
@@ -4975,11 +5061,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         _loadError = null;
       });
     }
-
-    if (!isMerged &&
-        (_subjectShortMap.isEmpty || _teacherMap.isEmpty || _roomMap.isEmpty)) {
-      await _loadMasterDataFromCache();
-    }
+    await masterCacheFuture;
 
     // Merged accounts renew the session of every source on demand inside the
     // merged repository.
@@ -5788,7 +5870,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                       const SizedBox(height: 14),
                       Text(
                         l.timetableSelectClass,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontSize: 24,
                           fontWeight: FontWeight.w900,
                           color: cs.onSurface,
@@ -5797,7 +5879,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                       const SizedBox(height: 8),
                       Text(
                         l.classPickerHeaderDesc,
-                        style: GoogleFonts.outfit(
+                        style: untisOutfit(
                           fontSize: 14,
                           fontWeight: FontWeight.w400,
                           color: cs.onSurfaceVariant.withValues(alpha: 0.96),
@@ -5831,7 +5913,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                               Expanded(
                                 child: Text(
                                   l.timetableMyTimetable,
-                                  style: GoogleFonts.outfit(
+                                  style: untisOutfit(
                                     fontWeight: FontWeight.w600,
                                     fontSize: 16,
                                     color: cs.onSurface.withValues(alpha: 0.99),
@@ -5851,7 +5933,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   ),
                                   child: Text(
                                     l.classPickerDefaultBadge,
-                                    style: GoogleFonts.outfit(
+                                    style: untisOutfit(
                                       fontSize: 10,
                                       fontWeight: FontWeight.bold,
                                       color: cs.onPrimaryContainer,
@@ -5900,7 +5982,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                             const SizedBox(height: 16),
                             Text(
                               l.classPickerOtherClasses,
-                              style: GoogleFonts.outfit(
+                              style: untisOutfit(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
                                 color: cs.onSurfaceVariant.withValues(
@@ -5968,7 +6050,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                           Expanded(
                                             child: Text(
                                               name,
-                                              style: GoogleFonts.outfit(
+                                              style: untisOutfit(
                                                 fontWeight: isFavorite
                                                     ? FontWeight.bold
                                                     : FontWeight.w500,
@@ -5994,7 +6076,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                               ),
                                               child: Text(
                                                 l.classPickerDefaultBadge,
-                                                style: GoogleFonts.outfit(
+                                                style: untisOutfit(
                                                   fontSize: 10,
                                                   fontWeight: FontWeight.bold,
                                                   color: cs.onPrimaryContainer,
@@ -6111,7 +6193,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                           padding: const EdgeInsets.all(16.0),
                           child: Text(
                             l.timetableNoClassesFound,
-                            style: GoogleFonts.outfit(
+                            style: untisOutfit(
                               fontSize: 14,
                               color: Theme.of(
                                 context,
@@ -6458,7 +6540,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                     Text(
                       l.timetableNotLoaded,
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 22,
                         fontWeight: FontWeight.w900,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -6468,7 +6550,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                     Text(
                       _loadError!,
                       textAlign: TextAlign.center,
-                      style: GoogleFonts.outfit(
+                      style: untisOutfit(
                         fontSize: 14,
                         fontWeight: FontWeight.w600,
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -6563,7 +6645,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           Expanded(
             child: Text(
               l.timetableOfflineNotice,
-              style: GoogleFonts.outfit(
+              style: untisOutfit(
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: colorScheme.onSurfaceVariant,

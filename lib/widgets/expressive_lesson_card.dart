@@ -302,23 +302,31 @@ class ExpressiveLessonCard extends StatefulWidget {
 
 class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _pressController;
+  static final RegExp _badgeSplitPattern = RegExp(r'[\s\-/]+');
+  AnimationController? _pressController;
 
-  @override
-  void initState() {
-    super.initState();
-    _pressController = AnimationController.unbounded(vsync: this, value: 0.0);
+  AnimationController _ensurePressController() {
+    var controller = _pressController;
+    if (controller == null) {
+      controller = AnimationController.unbounded(vsync: this, value: 0.0);
+      _pressController = controller;
+      if (mounted) {
+        setState(() {});
+      }
+    }
+    return controller;
   }
 
   @override
   void dispose() {
-    _pressController.dispose();
+    _pressController?.dispose();
     super.dispose();
   }
 
   void _handlePointerDown() {
+    final controller = _ensurePressController();
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pressController.value = 1.0;
+      controller.value = 1.0;
       return;
     }
     final spring = SpringDescription.withDampingRatio(
@@ -326,14 +334,16 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
       stiffness: 750.0,
       ratio: 0.75,
     );
-    _pressController.animateWith(
-      SpringSimulation(spring, _pressController.value, 1.0, 0.0),
+    controller.animateWith(
+      SpringSimulation(spring, controller.value, 1.0, 0.0),
     );
   }
 
   void _handlePointerUp() {
+    final controller = _pressController;
+    if (controller == null) return;
     if (MediaQuery.disableAnimationsOf(context)) {
-      _pressController.value = 0.0;
+      controller.value = 0.0;
       return;
     }
     final spring = SpringDescription.withDampingRatio(
@@ -341,8 +351,8 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
       stiffness: 580.0,
       ratio: 0.62,
     );
-    _pressController.animateWith(
-      SpringSimulation(spring, _pressController.value, 0.0, 0.0),
+    controller.animateWith(
+      SpringSimulation(spring, controller.value, 0.0, 0.0),
     );
   }
 
@@ -356,7 +366,7 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
       return trimmedSubject;
     }
     final parts = trimmedSubject
-        .split(RegExp(r'[\s\-/]+'))
+        .split(_badgeSplitPattern)
         .where((p) => p.isNotEmpty)
         .toList(growable: false);
     if (parts.length >= 2) {
@@ -465,6 +475,164 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
     final teacherChanged = _teacherChanged;
     final roomChanged = _roomChanged;
 
+    Widget buildAnimatedBody(double pressT) {
+      final morphT = pressT.clamp(0.0, 1.0);
+      final scale = (1.0 - (pressT * 0.032)).clamp(0.94, 1.03);
+      final effectiveRadius = morphT == 0.0
+          ? widget.shapeVariant.cardRadius
+          : BorderRadius.lerp(
+              widget.shapeVariant.cardRadius,
+              BorderRadius.circular(20),
+              morphT,
+            )!;
+
+      final card = DecoratedBox(
+        decoration: BoxDecoration(
+          color: backgroundColor,
+          borderRadius: effectiveRadius,
+          border: Border.all(
+            color: widget.isCancelled
+                ? const Color(0xFF633B48).withValues(alpha: 0.30)
+                : widget.isChanged
+                ? primaryColor.withValues(alpha: isDark ? 0.95 : 0.85)
+                : widget.isNow
+                ? primaryColor.withValues(alpha: isDark ? 0.72 : 0.55)
+                : primaryColor.withValues(alpha: isDark ? 0.32 : 0.18),
+            width: widget.isChanged && !widget.isCancelled
+                ? 2.0
+                : (widget.isNow ? 1.8 : 1.0),
+          ),
+          boxShadow: widget.isNow
+              ? [
+                  BoxShadow(
+                    color: primaryColor.withValues(
+                      alpha: isDark ? 0.28 : 0.18,
+                    ),
+                    blurRadius: 12,
+                    spreadRadius: 0.5,
+                    offset: const Offset(0, 2),
+                  ),
+                ]
+              : [
+                  BoxShadow(
+                    color: Colors.black.withValues(
+                      alpha: isDark ? 0.20 : 0.05,
+                    ),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+        ),
+        child: ClipRRect(
+          borderRadius: effectiveRadius,
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final effectiveWidth = constraints.hasBoundedWidth
+                  ? constraints.maxWidth
+                  : (widget.availableWidth ?? 240.0);
+              final effectiveHeight = constraints.hasBoundedHeight
+                  ? constraints.maxHeight
+                  : (widget.availableHeight ?? 80.0);
+
+              final isHeightMinimal = effectiveHeight < 42;
+              final isHeightCompact = effectiveHeight < 60;
+              final isHeightTall = effectiveHeight >= 80;
+              final isWidthNarrow = effectiveWidth < 96;
+
+              final badgeSize = isHeightMinimal
+                  ? 24.0
+                  : (isHeightCompact ? 30.0 : 40.0);
+              final badgeFontSize = isHeightMinimal
+                  ? 9.5
+                  : (isHeightCompact ? 11.0 : 13.0);
+
+              final effectivePadding = isHeightMinimal
+                  ? const EdgeInsets.symmetric(horizontal: 6, vertical: 2)
+                  : (isHeightCompact
+                        ? const EdgeInsets.symmetric(horizontal: 8, vertical: 4)
+                        : const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 7,
+                          ));
+
+              final content = _buildResponsiveContent(
+                context: context,
+                cs: cs,
+                isDark: isDark,
+                effectiveWidth: effectiveWidth,
+                effectiveHeight: effectiveHeight,
+                isHeightMinimal: isHeightMinimal,
+                isHeightCompact: isHeightCompact,
+                isHeightTall: isHeightTall,
+                isWidthNarrow: isWidthNarrow,
+                hasLongSubject: hasLongSubject,
+                badgeSize: badgeSize,
+                badgeFontSize: badgeFontSize,
+                badgeLabel: badgeLabel,
+                showIconInBadge: showIconInBadge,
+                badgeBgColor: badgeBgColor,
+                badgeTextColor: badgeTextColor,
+                cardInkColor: cardInkColor,
+                morphT: morphT,
+              );
+
+              return Stack(
+                children: [
+                  if (widget.isCancelled)
+                    Positioned.fill(
+                      child: CustomPaint(
+                        key: const ValueKey('expressive-lesson-hatch-pattern'),
+                        painter: _ExpressiveHatchPainter(
+                          color: (isDark ? Colors.white : Colors.black)
+                              .withValues(alpha: 0.07),
+                        ),
+                      ),
+                    ),
+                  if (morphT > 0.01)
+                    Positioned.fill(
+                      child: IgnorePointer(
+                        child: ColoredBox(
+                          color: cardInkColor.withValues(alpha: 0.08 * morphT),
+                        ),
+                      ),
+                    ),
+                  Padding(padding: effectivePadding, child: content),
+                  if (showExam)
+                    Positioned.fill(
+                      child: LessonExamOutline(
+                        borderRadius: effectiveRadius,
+                        isDark: isDark,
+                      ),
+                    ),
+                  if (showExam &&
+                      widget.examLabel.isNotEmpty &&
+                      !isWidthNarrow &&
+                      effectiveHeight >= 76)
+                    Positioned(
+                      right: 10,
+                      top: 8,
+                      child: LessonExamTag(
+                        label: widget.examLabel,
+                        isDark: isDark,
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      );
+
+      if (scale == 1.0) return card;
+      return Transform.scale(
+        scale: scale,
+        alignment: Alignment.center,
+        child: card,
+      );
+    }
+
+    final pressController = _pressController;
+
     return Semantics(
       button: true,
       label: [
@@ -483,173 +651,13 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
           behavior: HitTestBehavior.translucent,
           onTap: widget.onTap,
           onLongPress: widget.onLongPress,
-          child: AnimatedBuilder(
-            animation: _pressController,
-            builder: (context, _) {
-              final pressT = _pressController.value;
-              final morphT = pressT.clamp(0.0, 1.0);
-              final scale = (1.0 - (pressT * 0.032)).clamp(0.94, 1.03);
-              final effectiveRadius = BorderRadius.lerp(
-                widget.shapeVariant.cardRadius,
-                BorderRadius.circular(20),
-                morphT,
-              )!;
-
-              return Transform.scale(
-                scale: scale,
-                alignment: Alignment.center,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: backgroundColor,
-                    borderRadius: effectiveRadius,
-                    border: Border.all(
-                      color: widget.isCancelled
-                          ? const Color(0xFF633B48).withValues(alpha: 0.30)
-                          : widget.isChanged
-                          ? primaryColor.withValues(alpha: isDark ? 0.95 : 0.85)
-                          : widget.isNow
-                          ? primaryColor.withValues(alpha: isDark ? 0.72 : 0.55)
-                          : primaryColor.withValues(
-                              alpha: isDark ? 0.32 : 0.18,
-                            ),
-                      width: widget.isChanged && !widget.isCancelled
-                          ? 2.0
-                          : (widget.isNow ? 1.8 : 1.0),
-                    ),
-                    boxShadow: widget.isNow
-                        ? [
-                            BoxShadow(
-                              color: primaryColor.withValues(
-                                alpha: isDark ? 0.28 : 0.18,
-                              ),
-                              blurRadius: 12,
-                              spreadRadius: 0.5,
-                              offset: const Offset(0, 2),
-                            ),
-                          ]
-                        : [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isDark ? 0.20 : 0.05,
-                              ),
-                              blurRadius: 6,
-                              offset: const Offset(0, 2),
-                            ),
-                          ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: effectiveRadius,
-                    child: LayoutBuilder(
-                      builder: (context, constraints) {
-                        final effectiveWidth = constraints.hasBoundedWidth
-                            ? constraints.maxWidth
-                            : (widget.availableWidth ?? 240.0);
-                        final effectiveHeight = constraints.hasBoundedHeight
-                            ? constraints.maxHeight
-                            : (widget.availableHeight ?? 80.0);
-
-                        final isHeightMinimal = effectiveHeight < 42;
-                        final isHeightCompact = effectiveHeight < 60;
-                        final isHeightTall = effectiveHeight >= 80;
-                        final isWidthNarrow = effectiveWidth < 96;
-
-                        final badgeSize = isHeightMinimal
-                            ? 24.0
-                            : (isHeightCompact ? 30.0 : 40.0);
-                        final badgeFontSize = isHeightMinimal
-                            ? 9.5
-                            : (isHeightCompact ? 11.0 : 13.0);
-
-                        final effectivePadding = isHeightMinimal
-                            ? const EdgeInsets.symmetric(
-                                horizontal: 6,
-                                vertical: 2,
-                              )
-                            : (isHeightCompact
-                                  ? const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    )
-                                  : const EdgeInsets.symmetric(
-                                      horizontal: 11,
-                                      vertical: 7,
-                                    ));
-
-                        final content = _buildResponsiveContent(
-                          context: context,
-                          cs: cs,
-                          isDark: isDark,
-                          effectiveWidth: effectiveWidth,
-                          effectiveHeight: effectiveHeight,
-                          isHeightMinimal: isHeightMinimal,
-                          isHeightCompact: isHeightCompact,
-                          isHeightTall: isHeightTall,
-                          isWidthNarrow: isWidthNarrow,
-                          hasLongSubject: hasLongSubject,
-                          badgeSize: badgeSize,
-                          badgeFontSize: badgeFontSize,
-                          badgeLabel: badgeLabel,
-                          showIconInBadge: showIconInBadge,
-                          badgeBgColor: badgeBgColor,
-                          badgeTextColor: badgeTextColor,
-                          cardInkColor: cardInkColor,
-                          morphT: morphT,
-                        );
-
-                        return Stack(
-                          children: [
-                            if (widget.isCancelled)
-                              Positioned.fill(
-                                child: CustomPaint(
-                                  key: const ValueKey(
-                                    'expressive-lesson-hatch-pattern',
-                                  ),
-                                  painter: _ExpressiveHatchPainter(
-                                    color:
-                                        (isDark ? Colors.white : Colors.black)
-                                            .withValues(alpha: 0.07),
-                                  ),
-                                ),
-                              ),
-                            if (morphT > 0.01)
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: ColoredBox(
-                                    color: cardInkColor.withValues(
-                                      alpha: 0.08 * morphT,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            Padding(padding: effectivePadding, child: content),
-                            if (showExam)
-                              Positioned.fill(
-                                child: LessonExamOutline(
-                                  borderRadius: effectiveRadius,
-                                  isDark: isDark,
-                                ),
-                              ),
-                            if (showExam &&
-                                widget.examLabel.isNotEmpty &&
-                                !isWidthNarrow &&
-                                effectiveHeight >= 76)
-                              Positioned(
-                                right: 10,
-                                top: 8,
-                                child: LessonExamTag(
-                                  label: widget.examLabel,
-                                  isDark: isDark,
-                                ),
-                              ),
-                          ],
-                        );
-                      },
-                    ),
-                  ),
+          child: pressController == null
+              ? buildAnimatedBody(0.0)
+              : AnimatedBuilder(
+                  animation: pressController,
+                  builder: (context, _) =>
+                      buildAnimatedBody(pressController.value),
                 ),
-              );
-            },
-          ),
         ),
       ),
     );

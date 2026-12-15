@@ -420,6 +420,7 @@ private class UntisUIPlugin: NSObject, FlutterPlugin {
             "gradiant": "IconGradient",
             "marmor": "IconMarmor",
             "paper": "IconPaper",
+            "uplus": "IconUplus",
         ]
         // "default" restores the primary icon (empty alternate name).
         let target = names[icon]

@@ -72,4 +72,37 @@ void main() {
     expect(store.revision, greaterThan(revisionBeforeDelete));
     expect(await store.hasKeyWithPrefix(prefix), isFalse);
   });
+
+  test('write-through LRU memory cache isolates mutations and invalidates cleanly',
+      () async {
+    final store = OfflineCacheStore.instance;
+    const prefix = 'acc-lru|timetableWeek|';
+    const key = '${prefix}sample';
+    await store.deletePrefix(prefix);
+    store.invalidateMemoryCache();
+
+    await store.write(key, {'count': 1, 'label': 'initial'});
+    final firstRead = await store.read(key);
+    expect(firstRead, isNotNull);
+    expect(firstRead!.value['count'], 1);
+
+    // Mutating the returned top-level map must not corrupt the cached snapshot.
+    firstRead.value['count'] = 999;
+    final secondRead = await store.read(key);
+    expect(secondRead!.value['count'], 1);
+
+    // Overwrite updates both disk and memory cache.
+    await store.write(key, {'count': 2, 'label': 'updated'});
+    final thirdRead = await store.read(key);
+    expect(thirdRead!.value['count'], 2);
+
+    // Invalidating memory cache forces reload from persisted Hive storage.
+    store.invalidateMemoryCache();
+    final fourthRead = await store.read(key);
+    expect(fourthRead!.value['label'], 'updated');
+
+    // deletePrefix evicts both Hive and memory cache.
+    await store.deletePrefix(prefix);
+    expect(await store.read(key), isNull);
+  });
 }

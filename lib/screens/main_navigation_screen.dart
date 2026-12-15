@@ -12,8 +12,14 @@ class MainNavigationScreen extends StatefulWidget {
 class AiAssistantPage extends StatefulWidget {
   final VoidCallback? onBackToTimetable;
   final void Function(Widget)? onOpenDrawer;
+  final bool isActive;
 
-  const AiAssistantPage({super.key, this.onBackToTimetable, this.onOpenDrawer});
+  const AiAssistantPage({
+    super.key,
+    this.onBackToTimetable,
+    this.onOpenDrawer,
+    this.isActive = true,
+  });
 
   @override
   State<AiAssistantPage> createState() => _AiAssistantPageState();
@@ -47,11 +53,17 @@ class _AiAssistantPageState extends State<AiAssistantPage>
   final List<AiChatSession> _chatHistory = [];
   String? _currentChatId;
   int _aiGreetingIndex = math.Random().nextInt(5);
+  bool _contextLoaded = false;
 
   @override
   void initState() {
     super.initState();
-    _loadContext();
+    if (widget.isActive || pendingAssistantPromptNotifier.value != null) {
+      _contextLoaded = true;
+      _loadContext();
+    } else {
+      _loading = false;
+    }
     _loadChatHistory();
     pendingAssistantPromptNotifier.addListener(_consumeNativeAssistantPrompt);
     hiddenSubjectsNotifier.addListener(_reloadContextForHiddenSubjects);
@@ -68,6 +80,15 @@ class _AiAssistantPageState extends State<AiAssistantPage>
 
   /// A prompt received while the schedule/exam context is still loading. It is
   /// delivered as soon as [_loadContext] finishes so the assistant has data.
+  @override
+  void didUpdateWidget(covariant AiAssistantPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.isActive && !_contextLoaded) {
+      _contextLoaded = true;
+      unawaited(_loadContext());
+    }
+  }
+
   String? _deferredAssistantPrompt;
 
   void _consumeNativeAssistantPrompt() {
@@ -75,6 +96,10 @@ class _AiAssistantPageState extends State<AiAssistantPage>
     pendingAssistantPromptNotifier.value = null;
     final prompt = normalizedAssistantPrompt(raw);
     if (!mounted || prompt == null || prompt.isEmpty) return;
+    if (!_contextLoaded) {
+      _contextLoaded = true;
+      unawaited(_loadContext());
+    }
     if (_deferredAssistantPrompt == prompt) return;
     _deferredAssistantPrompt = prompt;
     _deliverDeferredAssistantPrompt();
@@ -91,6 +116,11 @@ class _AiAssistantPageState extends State<AiAssistantPage>
   }
 
   void _reloadContextForHiddenSubjects() {
+    if (!widget.isActive) {
+      _contextLoaded = false;
+      return;
+    }
+    _contextLoaded = true;
     unawaited(_loadContext());
   }
 
@@ -346,6 +376,7 @@ class _AiAssistantPageState extends State<AiAssistantPage>
   }
 
   Future<void> _loadContext() async {
+    _contextLoaded = true;
     final now = DateTime.now();
     final monday = mondayOfWeek(now);
 
@@ -1022,6 +1053,7 @@ $suffix''';
   }
 
   Future<void> _sendChat(String text) async {
+    await ensureAiPreferencesReady();
     final l = appL10nFor(appLocaleNotifier.value);
     final runtime = _currentAiRuntimeConfiguration();
     final provider = _aiRequestCoordinator.normalizeProvider(runtime.provider);
@@ -1590,7 +1622,7 @@ $suffix''';
   }
 }
 
-class _MainTabTransitionLayer extends StatelessWidget {
+class _MainTabTransitionLayer extends StatefulWidget {
   final bool active;
   final int relativePosition;
   final Widget child;
@@ -1603,43 +1635,148 @@ class _MainTabTransitionLayer extends StatelessWidget {
   });
 
   @override
+  State<_MainTabTransitionLayer> createState() =>
+      _MainTabTransitionLayerState();
+}
+
+class _MainTabTransitionLayerState extends State<_MainTabTransitionLayer> {
+  late bool _offstage = !widget.active;
+
+  @override
+  void didUpdateWidget(covariant _MainTabTransitionLayer oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && _offstage) {
+      _offstage = false;
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final reduceMotion = MediaQuery.of(context).disableAnimations;
+    if (reduceMotion) {
+      _offstage = !widget.active;
+    }
     final duration = reduceMotion
         ? Duration.zero
         : const Duration(milliseconds: 280);
-    final direction = relativePosition < 0 ? -1.0 : 1.0;
+    final direction = widget.relativePosition < 0 ? -1.0 : 1.0;
     final hiddenOffset = Offset(0.04 * direction, 0);
     const hiddenScale = 0.985;
     const curve = Curves.easeOutCubic;
 
     Widget content = AnimatedScale(
-      scale: active ? 1 : hiddenScale,
+      scale: widget.active ? 1 : hiddenScale,
       duration: duration,
       curve: curve,
       alignment: Alignment.center,
-      child: child,
+      child: widget.child,
     );
 
     content = AnimatedSlide(
-      offset: active ? Offset.zero : hiddenOffset,
+      offset: widget.active ? Offset.zero : hiddenOffset,
       duration: duration,
       curve: curve,
       child: content,
     );
 
     content = AnimatedOpacity(
-      opacity: active ? 1 : 0,
+      opacity: widget.active ? 1 : 0,
       duration: duration,
       curve: curve,
+      onEnd: () {
+        if (!widget.active && mounted && !_offstage) {
+          setState(() => _offstage = true);
+        }
+      },
       child: content,
     );
 
-    return IgnorePointer(
-      ignoring: !active,
-      child: ExcludeSemantics(
-        excluding: !active,
-        child: content,
+    return Offstage(
+      offstage: _offstage,
+      child: IgnorePointer(
+        ignoring: !widget.active,
+        child: ExcludeSemantics(
+          excluding: !widget.active,
+          child: content,
+        ),
+      ),
+    );
+  }
+}
+
+class _TabletTabTransitionItem extends StatefulWidget {
+  final int index;
+  final bool active;
+  final Offset targetOffset;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  const _TabletTabTransitionItem({
+    required this.index,
+    required this.active,
+    required this.targetOffset,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  @override
+  State<_TabletTabTransitionItem> createState() =>
+      _TabletTabTransitionItemState();
+}
+
+class _TabletTabTransitionItemState extends State<_TabletTabTransitionItem> {
+  late bool _offstage = !widget.active;
+
+  @override
+  void didUpdateWidget(covariant _TabletTabTransitionItem oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.active && _offstage) {
+      _offstage = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.duration == Duration.zero) {
+      _offstage = !widget.active;
+    }
+    return Offstage(
+      offstage: _offstage,
+      child: IgnorePointer(
+        ignoring: !widget.active,
+        child: ExcludeSemantics(
+          excluding: !widget.active,
+          child: AnimatedSlide(
+            key: ValueKey('tablet-tab-slide-${widget.index}'),
+            offset: widget.targetOffset,
+            duration: widget.duration,
+            curve: widget.curve,
+            child: AnimatedScale(
+              key: ValueKey('tablet-tab-scale-${widget.index}'),
+              scale: widget.active ? 1.0 : 0.985,
+              duration: widget.duration,
+              curve: widget.curve,
+              alignment: Alignment.center,
+              child: AnimatedOpacity(
+                key: ValueKey('tablet-tab-opacity-${widget.index}'),
+                opacity: widget.active ? 1.0 : 0.0,
+                duration: widget.duration,
+                curve: Curves.easeOutCubic,
+                onEnd: () {
+                  if (!widget.active && mounted && !_offstage) {
+                    setState(() => _offstage = true);
+                  }
+                },
+                child: TickerMode(
+                  enabled: widget.active,
+                  child: widget.child,
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -1674,41 +1811,17 @@ class _TabletTabTransitionLayer extends StatelessWidget {
         final index = entry.key;
         final active = index == selectedIndex;
         final itemDirection = active ? direction : -direction;
-
         final targetOffset = active
             ? Offset.zero
             : Offset(0, 0.035 * itemDirection);
-        final targetScale = active ? 1.0 : 0.985;
-        final targetOpacity = active ? 1.0 : 0.0;
 
-        return IgnorePointer(
-          ignoring: !active,
-          child: ExcludeSemantics(
-            excluding: !active,
-            child: AnimatedSlide(
-              key: ValueKey('tablet-tab-slide-$index'),
-              offset: targetOffset,
-              duration: duration,
-              curve: curve,
-              child: AnimatedScale(
-                key: ValueKey('tablet-tab-scale-$index'),
-                scale: targetScale,
-                duration: duration,
-                curve: curve,
-                alignment: Alignment.center,
-                child: AnimatedOpacity(
-                  key: ValueKey('tablet-tab-opacity-$index'),
-                  opacity: targetOpacity,
-                  duration: duration,
-                  curve: Curves.easeOutCubic,
-                  child: TickerMode(
-                    enabled: active,
-                    child: entry.value,
-                  ),
-                ),
-              ),
-            ),
-          ),
+        return _TabletTabTransitionItem(
+          index: index,
+          active: active,
+          targetOffset: targetOffset,
+          duration: duration,
+          curve: curve,
+          child: entry.value,
         );
       }).toList(growable: false),
     );
@@ -1742,9 +1855,14 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   List<int> get _tutorialTargets =>
       aiEnabledNotifier.value ? const [0, 1, 2, 4, 3] : const [0, 1, 2, 3];
 
+  late final AppLifecycleListener _lifecycleListener;
+
   @override
   void initState() {
     super.initState();
+    _lifecycleListener = AppLifecycleListener(
+      onResume: OfflineCacheStore.instance.invalidateMemoryCache,
+    );
     _notificationActionSub = NotificationService().actionEvents.listen(
       _handleNotificationAction,
     );
@@ -2084,10 +2202,12 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   Widget? _notificationsPage;
   String? _aiPageAccountId;
   bool? _aiPageEnabled;
+  bool? _aiPageActive;
   Widget? _aiPage;
 
-  /// Builds the remaining tabs one by one shortly after startup so that the
-  /// first visit to them is as instant as before, without delaying launch.
+  /// Builds the remaining tabs one by one between frames shortly after
+  /// startup so the first visit is instant without delaying launch or
+  /// competing with the initial timetable sync.
   void _scheduleTabWarmup() {
     var next = 1;
     _tabWarmupTimer = Timer(const Duration(milliseconds: 1500), () {
@@ -2098,8 +2218,11 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
           timer.cancel();
           return;
         }
-        final index = next++;
-        if (_builtTabs.add(index)) setState(() {});
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (!mounted || next > 4) return;
+          final index = next++;
+          if (_builtTabs.add(index)) setState(() {});
+        });
       });
     });
   }
@@ -2124,15 +2247,19 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   Widget _cachedAiPage() {
     final enabled = aiEnabledNotifier.value;
+    final active = _selectedIndex == 4;
     final accountId = activeUntisAccountId ?? 'active';
     if (_aiPage == null ||
         _aiPageEnabled != enabled ||
+        _aiPageActive != active ||
         _aiPageAccountId != accountId) {
       _aiPageEnabled = enabled;
+      _aiPageActive = active;
       _aiPageAccountId = accountId;
       _aiPage = enabled
           ? AiAssistantPage(
               key: ValueKey(accountId),
+              isActive: active,
               onBackToTimetable: () => _onNavTap(0),
               onOpenDrawer: (drawer) {
                 setState(() => _currentDrawer = drawer);
@@ -2161,6 +2288,7 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
 
   @override
   void dispose() {
+    _lifecycleListener.dispose();
     _tabWarmupTimer?.cancel();
     _notificationActionSub?.cancel();
     pendingAssistantOpenNotifier.removeListener(_openAssistantFromNative);
