@@ -14,8 +14,6 @@
   </p>
 
   <p>
-    <a href="https://github.com/ninocss/UntisPlus/releases"><img src="https://img.shields.io/badge/Download-v6.0.0-BA3D00?style=for-the-badge&logo=github&logoColor=white" alt="Download v6.0.0"></a>
-    &nbsp;&nbsp;
     <a href="https://github.com/ninocss/UntisPlus/issues/new/choose">Report a bug</a>
     &nbsp;&bull;&nbsp;
     <a href="https://github.com/ninocss/UntisPlus/discussions">Discussions</a>
