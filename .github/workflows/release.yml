@@ -10,6 +10,19 @@ on:
         description: "Release-Tag, z. B. v5.8.0 (wird auf dem ausgewählten Branch erstellt)"
         required: true
         type: string
+      release_type:
+        description: "Release-Typ"
+        required: true
+        type: choice
+        options:
+          - stable
+          - prerelease
+        default: stable
+      draft:
+        description: "Release als Entwurf erstellen"
+        required: true
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -33,6 +46,11 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
+          cache-dependency-path: |
+            android/*.gradle*
+            android/**/*.gradle*
+            android/gradle/wrapper/gradle-wrapper.properties
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -147,6 +165,23 @@ jobs:
           path: release-assets/*.apk
           if-no-files-found: error
           retention-days: 1
+          compression-level: 0
+
+      - name: Summarize Android build
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        shell: bash
+        run: |
+          {
+            echo "## Android APKs - $JOB_STATUS"
+            echo
+            if [[ -d release-assets ]]; then
+              for apk in release-assets/*.apk; do
+                [[ -f "$apk" ]] && printf -- '- `%s`\n' "${apk##*/}"
+              done
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   ios:
     name: Build TrollStore IPA
@@ -156,6 +191,14 @@ jobs:
     steps:
       - name: Check out source
         uses: actions/checkout@v4
+
+      - name: Cache CocoaPods
+        uses: actions/cache@v4
+        with:
+          path: |
+            ios/Pods
+            ~/Library/Caches/CocoaPods
+          key: ${{ runner.os }}-${{ runner.arch }}-pods-${{ hashFiles('pubspec.lock', 'ios/Podfile') }}
 
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
@@ -215,6 +258,23 @@ jobs:
           path: release-assets/*.ipa
           if-no-files-found: error
           retention-days: 1
+          compression-level: 0
+
+      - name: Summarize iOS build
+        if: always()
+        env:
+          JOB_STATUS: ${{ job.status }}
+        shell: bash
+        run: |
+          {
+            echo "## iOS IPA - $JOB_STATUS"
+            echo
+            if [[ -d release-assets ]]; then
+              for ipa in release-assets/*.ipa; do
+                [[ -f "$ipa" ]] && printf -- '- `%s`\n' "${ipa##*/}"
+              done
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
 
   publish:
     name: Generate notes and publish release
@@ -227,6 +287,8 @@ jobs:
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
       GEMINI_MODEL: gemini-4-hydrogen
+      IS_PRERELEASE: ${{ inputs.release_type == 'prerelease' || contains(inputs.release_tag || github.ref_name, '-') }}
+      IS_DRAFT: ${{ inputs.draft || false }}
     steps:
       - name: Check out full history
         uses: actions/checkout@v4
@@ -335,11 +397,67 @@ jobs:
         run: |
           set -euo pipefail
           if gh release view "$RELEASE_TAG" >/dev/null 2>&1; then
-            gh release edit "$RELEASE_TAG" --title "$RELEASE_TAG" --notes-file release-notes.md
+            gh release edit "$RELEASE_TAG" \
+              --title "$RELEASE_TAG" \
+              --notes-file release-notes.md \
+              --prerelease="$IS_PRERELEASE" \
+              --draft="$IS_DRAFT"
             gh release upload "$RELEASE_TAG" release-assets/* --clobber
           else
+            release_flags=()
+            if [[ "$IS_PRERELEASE" == "true" ]]; then
+              release_flags+=(--prerelease)
+            fi
+            if [[ "$IS_DRAFT" == "true" ]]; then
+              release_flags+=(--draft)
+            fi
             gh release create "$RELEASE_TAG" release-assets/* \
               --title "$RELEASE_TAG" \
               --notes-file release-notes.md \
+              "${release_flags[@]}" \
               --target "$GITHUB_SHA"
+          fi
+          release_url="$(gh release view "$RELEASE_TAG" --json url --jq .url)"
+          release_type="Stable"
+          if [[ "$IS_PRERELEASE" == "true" ]]; then
+            release_type="Prerelease"
+          fi
+          {
+            echo "## Release"
+            echo
+            echo "- **Tag:** \`$RELEASE_TAG\`"
+            echo "- **Type:** $release_type"
+            echo "- **Draft:** $IS_DRAFT"
+            echo "- **Link:** $release_url"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  status:
+    name: Release status
+    if: always()
+    needs:
+      - android
+      - ios
+      - publish
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_STATUS: ${{ needs.android.result }}
+      IOS_STATUS: ${{ needs.ios.result }}
+      PUBLISH_STATUS: ${{ needs.publish.result }}
+    steps:
+      - name: Summarize workflow status
+        shell: bash
+        run: |
+          {
+            echo "## Release workflow status"
+            echo
+            echo "| Stage | Result |"
+            echo "| --- | --- |"
+            echo "| Android APKs | **$ANDROID_STATUS** |"
+            echo "| iOS IPA | **$IOS_STATUS** |"
+            echo "| GitHub release | **$PUBLISH_STATUS** |"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$ANDROID_STATUS" != "success" || "$IOS_STATUS" != "success" || "$PUBLISH_STATUS" != "success" ]]; then
+            echo "::error::One or more release stages did not succeed."
+            exit 1
           fi

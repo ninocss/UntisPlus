@@ -110,11 +110,6 @@ Download the latest APK from [GitHub Releases](https://github.com/ninocss/UntisP
 > [!WARNING]
 > **Legacy TrollStore IPA:** An older TrollStore build is still available under [Releases](https://github.com/ninocss/UntisPlus/releases), but it is no longer maintained for modern iOS versions and depends on device-specific CoreTrust compatibility.
 
-## Automated releases
-
-In GitHub Actions, run **Release** manually and enter a version tag such as `v5.8.0`, or push a `vX.Y.Z` tag. The workflow publishes a signed universal Android APK, signed ABI-specific APKs, and a TrollStore-compatible IPA. Gemini 4 Hydrogen generates the release notes from commit titles.
-
-The workflow requires the repository secrets `ANDROID_KEYSTORE_BASE64`, `KEY_ALIAS`, `KEY_PASSWORD`, `KEY_STORE_PASSWORD`, `WISHKIT_API_KEY`, and `GEMINI_API_KEY`. The IPA uses the repository's TrollStore packaging script and is not signed for the App Store or AltStore.
 
 ## Build from source
 
