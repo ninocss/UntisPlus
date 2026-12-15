@@ -114,12 +114,6 @@ final _appBgBlurAmountPreference = doublePreference(
   defaultValue: 10.0,
   notifier: appBgBlurAmountNotifier,
 );
-final _pageTransitionPreference = intPreference(
-  key: 'pageTransition',
-  defaultValue: 0,
-  notifier: pageTransitionNotifier,
-  normalize: (value) => value.clamp(0, 8).toInt(),
-);
 final _mainTabFadeUpPreference = boolPreference(
   key: 'mainTabFadeUpEnabled',
   defaultValue: false,
@@ -479,9 +473,6 @@ Future<void> _settingsSetSurfaceCornerRadius(double value) =>
 
 
 
-Future<void> _settingsSetPageTransition(int value) =>
-    SettingsStore.instance.write(_pageTransitionPreference, value);
-
 Future<void> _settingsSetMainTabFadeUpEnabled(bool value) =>
     SettingsStore.instance.write(_mainTabFadeUpPreference, value);
 
@@ -815,7 +806,6 @@ Future<void> _settingsSyncFromPrefs() async {
   await store.load(_surfaceCornerRadiusPreference);
   await store.load(_appBgBlurEnabledPreference);
   await store.load(_appBgBlurAmountPreference);
-  await store.load(_pageTransitionPreference);
   await store.load(_mainTabFadeUpPreference);
   await store.load(_useMaterialYouPreference);
   await store.load(_amoledPreference);

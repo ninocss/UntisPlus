@@ -73,31 +73,6 @@ class SettingsAppearancePage extends StatelessWidget {
     });
   }
 
-  String _transitionLabel(AppL10n l, int index) {
-    switch (index) {
-      case 0:
-        return l.settingsPageTransitionBounce;
-      case 1:
-        return l.settingsPageTransitionFade;
-      case 2:
-        return l.settingsPageTransitionSlide;
-      case 3:
-        return l.settingsPageTransitionZoom;
-      case 4:
-        return l.settingsPageTransitionBlur;
-      case 5:
-        return l.settingsPageTransitionEaseIn;
-      case 6:
-        return l.settingsPageTransitionEaseOut;
-      case 7:
-        return l.settingsPageTransitionExpo;
-      case 8:
-        return l.settingsPageTransitionDefault;
-      default:
-        return l.settingsPageTransitionBounce;
-    }
-  }
-
   String _surfaceCornerModeLabel(AppL10n l, int mode) {
     switch (mode) {
       case 1:
@@ -183,52 +158,6 @@ class SettingsAppearancePage extends StatelessWidget {
           .toList(),
     ).then((value) {
       if (value != null) _settingsSetAppIcon(value);
-    });
-  }
-
-  IconData _transitionIcon(int index) {
-    switch (index) {
-      case 0:
-        return Icons.animation_rounded;
-      case 1:
-        return Icons.opacity_rounded;
-      case 2:
-        return Icons.swipe_rounded;
-      case 3:
-        return Icons.zoom_in_rounded;
-      case 4:
-        return Icons.blur_on_rounded;
-      case 5:
-        return Icons.arrow_upward_rounded;
-      case 6:
-        return Icons.arrow_back_rounded;
-      case 7:
-        return Icons.speed_rounded;
-      case 8:
-        return Icons.android_rounded;
-      default:
-        return Icons.animation_rounded;
-    }
-  }
-
-  void _showTransitionDialog(BuildContext context) {
-    final l = appL10nFor(appLocaleNotifier.value);
-    _showUnifiedOptionSheet<int>(
-      context: context,
-      title: l.settingsPageTransition,
-      subtitle: l.settingsPageTransitionDesc,
-      options: List.generate(9, (index) {
-        return _SheetOption(
-          value: index,
-          title: _transitionLabel(l, index),
-          icon: _transitionIcon(index),
-          selected: pageTransitionNotifier.value == index,
-        );
-      }),
-    ).then((value) {
-      if (value != null) {
-        _settingsSetPageTransition(value);
-      }
     });
   }
 
@@ -846,21 +775,6 @@ class SettingsAppearancePage extends StatelessWidget {
         SettingsGroup(
           title: l.settingsAppearanceMotion,
           children: [
-            ValueListenableBuilder<int>(
-              valueListenable: pageTransitionNotifier,
-              builder: (context, transition, _) {
-                return SettingsTile(
-                  icon: Icons.animation_rounded,
-                  iconBackgroundColor: cs.primaryContainer.withValues(
-                    alpha: 0.7,
-                  ),
-                  iconColor: cs.onPrimaryContainer,
-                  title: l.settingsPageTransition,
-                  subtitle: _transitionLabel(l, transition),
-                  onTap: () => _showTransitionDialog(context),
-                );
-              },
-            ),
             ValueListenableBuilder<bool>(
               valueListenable: mainTabFadeUpEnabledNotifier,
               builder: (context, enabled, _) {

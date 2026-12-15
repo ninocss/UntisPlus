@@ -318,18 +318,22 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
       bottom: buildUntisPageTabBar(
         context,
         controller: _tabController,
+        selectedIndex: _tabController.index,
         onTap: (_) => setState(() {}),
         items: [
           UntisPageTab(
-            icon: Icons.assignment_late_rounded,
+            icon: Icons.assignment_late_outlined,
+            selectedIcon: Icons.assignment_late_rounded,
             label: l.examsTitle,
           ),
           UntisPageTab(
-            icon: Icons.assignment_rounded,
+            icon: Icons.assignment_turned_in_outlined,
+            selectedIcon: Icons.assignment_turned_in_rounded,
             label: l.navHomework,
           ),
           UntisPageTab(
-            icon: Icons.auto_graph_rounded,
+            icon: Icons.auto_graph_outlined,
+            selectedIcon: Icons.auto_graph_rounded,
             label: l.navGrades,
           ),
         ],
@@ -341,25 +345,36 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
             UntisScrollBody(
               isTabPage: true,
               onRefresh: _refreshExams,
+              emptyState: !_loading && exams.isEmpty
+                  ? buildUnifiedEmptyState(
+                      context: context,
+                      icon: Icons.assignment_outlined,
+                      title: l.examsNone,
+                      hint: l.examsNoneHint,
+                      action: FilledButton.icon(
+                        onPressed: _refreshExams,
+                        icon: const Icon(Icons.refresh_rounded, size: 18),
+                        label: Text(
+                          l.reload,
+                          style: GoogleFonts.outfit(
+                            fontWeight: FontWeight.w800,
+                            fontSize: 15,
+                          ),
+                        ),
+                        style: FilledButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: UntisSpacing.xxl,
+                            vertical: UntisSpacing.lg,
+                          ),
+                          shape: _legacyButtonShape(context, 20),
+                        ),
+                      ),
+                    )
+                  : null,
               children: [
                 if (_loading)
                   const UntisLoadingState(topPadding: 140)
-                else if (exams.isEmpty)
-                  buildUnifiedEmptyState(
-                    context: context,
-                    icon: Icons.assignment_outlined,
-                    title: l.examsNone,
-                    hint: l.examsNoneHint,
-                    action: TextButton.icon(
-                      onPressed: _refreshExams,
-                      icon: const Icon(Icons.refresh_rounded, size: 18),
-                      label: Text(
-                        l.reload,
-                        style: untisBadgeTextStyle(context, fontSize: 13),
-                      ),
-                    ),
-                  )
-                else ...[
+                else if (exams.isNotEmpty) ...[
                   if (upcoming.isNotEmpty) ...[
                     buildSectionHeader(
                       context,
@@ -496,6 +511,8 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
           ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
     final accent = isCustom ? cs.tertiary : _autoLessonColor(subject, isDark);
 
     int? customIndex;
@@ -505,27 +522,69 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
       );
     }
 
-    final isDefault = untisThemeTokensOf(context).id == AppThemeId.defaultTheme;
-    final readableInk = isDefault ? untisHighContrastInk(cs, accent) : accent;
-    final chipBg = isDefault
-        ? untisInnerChipColor(cs)
-        : cs.surfaceContainerHighest.withValues(alpha: 0.45);
+    final isMuted = !showCountdown;
+    final isHighlighted = showCountdown && daysUntil != null && daysUntil <= 1;
+    final resolvedTone = ExpressiveTone.resolve(
+      customColor: accent,
+      isDark: isDark,
+      isCancelled: false,
+      subjectKey: subject,
+    );
+    final inkColor = isMuted
+        ? cs.onSurface.withValues(alpha: 0.62)
+        : (isDark
+              ? Color.alphaBlend(accent.withValues(alpha: 0.85), Colors.white)
+              : Color.alphaBlend(
+                  Colors.black.withValues(alpha: 0.65),
+                  accent,
+                ));
+    final pillBg = inkColor.withValues(alpha: isDark ? 0.14 : 0.09);
 
-    return UntisSurfaceCard(
-      borderRadius: UntisRadius.card,
-      color: isDefault
-          ? untisTintedCardColor(cs, accent, lightTint: 0.07, darkTint: 0.16)
-          : accent.withValues(alpha: isDark ? 0.14 : 0.08),
-      border: Border.all(
-        color: accent.withValues(
-          alpha: isDefault ? (isDark ? 0.38 : 0.26) : 0.35,
-        ),
-        width: 1.2,
-      ),
-      showShadow: true,
-      respectSurfaceCornerPreference: true,
-      leftAccentStripWidth: 6,
-      leftAccentStripColor: accent,
+    return ExpressiveSubjectCard(
+      subject: subject,
+      displayTitle: subject.isNotEmpty
+          ? _displaySubject(subject)
+          : l.examsUnknown,
+      subjectIcon: _customSubjectIcon(subject),
+      accentColor: isExpressive ? accent : resolvedTone.inkColor,
+      isMuted: isMuted,
+      isHighlighted: isHighlighted,
+      useExpressiveStyle: isExpressive,
+      fallbackRadius: tokens.surfaceRadius,
+      fallbackSurfaceColor: isExpressive
+          ? null
+          : cs.surfaceContainerLow.withValues(alpha: 0.65),
+      fallbackBorder: isExpressive
+          ? null
+          : Border.all(
+              color: tokens.id == AppThemeId.manga
+                  ? cs.outline
+                  : cs.outlineVariant.withValues(alpha: 0.30),
+              width: tokens.borderWidth,
+            ),
+      subtitle: (type.isNotEmpty || isCustom)
+          ? Wrap(
+              spacing: 6,
+              runSpacing: UntisSpacing.xs,
+              children: [
+                if (type.isNotEmpty)
+                  UntisBadge.tag(
+                    label: type,
+                    color: inkColor,
+                    backgroundColor: pillBg,
+                  ),
+                if (isCustom)
+                  UntisBadge.tag(
+                    label: l.examsOwn,
+                    color: cs.tertiary,
+                    backgroundColor: cs.tertiaryContainer,
+                  ),
+              ],
+            )
+          : null,
+      trailing: showCountdown && daysUntil != null
+          ? _examCountdownBadge(cs, daysUntil)
+          : null,
       onTap: isCustom && customIndex != null
           ? () {
               AppHaptics.selection();
@@ -536,89 +595,39 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
               );
             }
           : null,
-      child: Column(
+      body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Wrap(
-                  spacing: 6,
-                  runSpacing: UntisSpacing.xs,
-                  children: [
-                    if (type.isNotEmpty)
-                      UntisBadge.tag(
-                        label: type,
-                        color: readableInk,
-                        backgroundColor: accent.withValues(alpha: 0.16),
-                      ),
-                    if (isCustom)
-                      UntisBadge.tag(
-                        label: l.examsOwn,
-                        color: cs.tertiary,
-                        backgroundColor: cs.tertiaryContainer,
-                      ),
-                  ],
-                ),
-              ),
-              if (showCountdown && daysUntil != null) ...[
-                const SizedBox(width: UntisSpacing.sm),
-                _examCountdownBadge(cs, daysUntil),
-              ],
-            ],
-          ),
-          const SizedBox(height: UntisSpacing.sm),
-          if (_customSubjectIcon(subject) != null)
-            Icon(_customSubjectIcon(subject), color: readableInk),
-          Text(
-            subject.isNotEmpty ? _displaySubject(subject) : l.examsUnknown,
-            style: GoogleFonts.outfit(
-              fontSize: 19,
-              fontWeight: FontWeight.w900,
-              letterSpacing: -0.4,
-              color: cs.onSurface,
-            ),
-          ),
-          const SizedBox(height: UntisSpacing.sm),
           Wrap(
-            spacing: UntisSpacing.md,
+            spacing: 8,
             runSpacing: 6,
             children: [
-              UntisBadge.meta(
+              ExpressiveTonalChip(
                 icon: Icons.calendar_today_rounded,
                 label: dateStr,
-                iconColor: cs.primary,
-                foregroundColor: cs.onSurface,
-                backgroundColor: chipBg,
-                maxWidth: null,
+                inkColor: inkColor,
+                backgroundColor: pillBg,
               ),
               if (timeStr.isNotEmpty)
-                UntisBadge.meta(
+                ExpressiveTonalChip(
                   icon: Icons.access_time_rounded,
                   label: timeStr,
-                  iconColor: cs.primary,
-                  foregroundColor: cs.onSurface,
-                  backgroundColor: chipBg,
-                  maxWidth: null,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
                 ),
               if (rooms.isNotEmpty)
-                UntisBadge.meta(
+                ExpressiveTonalChip(
                   icon: Icons.meeting_room_rounded,
                   label: rooms,
-                  iconColor: cs.primary,
-                  foregroundColor: cs.onSurface,
-                  backgroundColor: chipBg,
-                  maxWidth: null,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
                 ),
               if (teachers.isNotEmpty)
-                UntisBadge.meta(
+                ExpressiveTonalChip(
                   icon: Icons.person_outline_rounded,
                   label: teachers,
-                  iconColor: cs.primary,
-                  foregroundColor: cs.onSurface,
-                  backgroundColor: chipBg,
-                  maxWidth: null,
+                  inkColor: inkColor,
+                  backgroundColor: pillBg,
                 ),
             ],
           ),
@@ -630,13 +639,8 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
                 vertical: UntisSpacing.sm,
               ),
               decoration: BoxDecoration(
-                color: isDefault
-                    ? untisInnerChipColor(cs)
-                    : cs.surfaceContainerHighest.withValues(alpha: 0.4),
-                borderRadius: BorderRadius.circular(UntisRadius.chip),
-                border: Border.all(
-                  color: cs.outlineVariant.withValues(alpha: 0.2),
-                ),
+                color: inkColor.withValues(alpha: isDark ? 0.11 : 0.06),
+                borderRadius: BorderRadius.circular(16),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -644,7 +648,7 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
                   Icon(
                     Icons.notes_rounded,
                     size: UntisIconSize.badge,
-                    color: cs.onSurfaceVariant,
+                    color: inkColor.withValues(alpha: 0.78),
                   ),
                   const SizedBox(width: UntisSpacing.sm),
                   Expanded(
@@ -653,7 +657,8 @@ class _ExamsPageState extends State<ExamsPage> with TickerProviderStateMixin {
                       style: untisCardBodyStyle(
                         context,
                         fontSize: 12.5,
-                        height: 1.3,
+                        height: 1.35,
+                        color: inkColor.withValues(alpha: 0.88),
                       ),
                     ),
                   ),

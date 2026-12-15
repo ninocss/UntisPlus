@@ -137,7 +137,9 @@ Widget _unwrapHeaderActionPadding(Widget action) {
 }
 
 bool _isIconHeaderAction(Widget action) =>
-    action is IconButton || action is PopupMenuButton<dynamic>;
+    action is IconButton ||
+    action is PopupMenuButton<dynamic> ||
+    action is MenuAnchor;
 
 Widget _headerBubble(
   BuildContext context,

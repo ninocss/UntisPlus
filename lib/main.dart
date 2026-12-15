@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math' as math;
 import 'package:dynamic_color/dynamic_color.dart';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/gestures.dart';
@@ -31,9 +30,11 @@ import 'l10n.dart';
 import 'core/time_utils.dart';
 import 'widgets/progressive_edge_blur.dart';
 import 'widgets/expressive_lesson_card.dart';
+import 'widgets/expressive_subject_card.dart';
 import 'widgets/expressive_now_wave_indicator.dart';
 import 'widgets/tablet_glass_sidebar.dart';
 export 'widgets/expressive_lesson_card.dart';
+export 'widgets/expressive_subject_card.dart';
 export 'widgets/expressive_now_wave_indicator.dart';
 export 'widgets/tablet_glass_sidebar.dart';
 import 'core/settings_store.dart';
@@ -576,10 +577,6 @@ void main() async {
       .toDouble();
   unawaited(nativeUiGateway.setWindowBlur(blurEnabledNotifier.value));
   await loadAccountPersonalData();
-  pageTransitionNotifier.value = (prefs.getInt('pageTransition') ?? 0).clamp(
-    0,
-    8,
-  );
   mainTabFadeUpEnabledNotifier.value =
       prefs.getBool('mainTabFadeUpEnabled') ?? false;
   useMaterialYouNotifier.value = prefs.getBool('useMaterialYou') ?? true;

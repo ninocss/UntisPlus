@@ -15,15 +15,18 @@ Widget buildSectionHeader(
 }) {
   final cs = Theme.of(context).colorScheme;
   final color = accentColor ?? cs.primary;
+  final isExpressive = _usesExpressiveComponents(context);
   return Padding(
     padding: padding,
     child: Row(
       children: [
         Container(
-          padding: const EdgeInsets.all(6),
+          padding: EdgeInsets.all(isExpressive ? 7 : 6),
           decoration: BoxDecoration(
             color: color.withValues(alpha: 0.12),
-            borderRadius: BorderRadius.circular(UntisRadius.badge),
+            borderRadius: BorderRadius.circular(
+              isExpressive ? 12 : UntisRadius.badge,
+            ),
           ),
           child: Icon(icon, size: UntisIconSize.section, color: color),
         ),
@@ -39,10 +42,12 @@ Widget buildSectionHeader(
         if (count != null) ...[
           const SizedBox(width: UntisSpacing.sm),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
             decoration: BoxDecoration(
-              color: cs.primaryContainer.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(UntisRadius.badge),
+              color: cs.primaryContainer.withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(
+                isExpressive ? UntisRadius.full : UntisRadius.badge,
+              ),
             ),
             child: Text(
               '$count',

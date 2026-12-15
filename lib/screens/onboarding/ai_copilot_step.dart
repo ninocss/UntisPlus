@@ -8,7 +8,7 @@ class AiCopilotStep extends StatefulWidget {
   final String initialCustomCompatibility;
   final Map<String, String> initialApiKeys;
   final String initialCustomBaseUrl;
-  final ValueChanged<Map<String, dynamic>> onSave;
+  final FutureOr<void> Function(Map<String, dynamic>) onSave;
   final VoidCallback onNext;
   final VoidCallback onSkip;
 
@@ -29,6 +29,9 @@ class AiCopilotStep extends StatefulWidget {
 }
 
 class _AiCopilotStepState extends State<AiCopilotStep> {
+  final LocalModelDownloadCoordinator _downloadCoordinator =
+      LocalModelDownloadCoordinator.instance;
+
   late String _provider;
   late String _model;
   late String _customCompatibility;
@@ -36,9 +39,8 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
   late final TextEditingController _apiKeyController;
   late final TextEditingController _customBaseUrlController;
 
-  bool _isDownloading = false;
-  double _downloadProgress = 0;
-  CancelToken? _cancelToken;
+  bool _obscureApiKey = true;
+  bool _isSelectedModelInstalled = false;
 
   LocalModelInfo get _selectedLocalModel {
     return kLocalModels.firstWhere(
@@ -58,11 +60,19 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     _customBaseUrlController = TextEditingController(
       text: widget.initialCustomBaseUrl,
     );
+    unawaited(_refreshInstalledState());
+  }
+
+  Future<void> _refreshInstalledState() async {
+    final model = _selectedLocalModel;
+    final installed = await _downloadCoordinator.isInstalled(model);
+    if (mounted && _model == model.id) {
+      setState(() => _isSelectedModelInstalled = installed);
+    }
   }
 
   @override
   void dispose() {
-    _cancelToken?.cancel();
     _apiKeyController.dispose();
     _customBaseUrlController.dispose();
     super.dispose();
@@ -82,18 +92,32 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
         _model = models.first;
       }
     });
+    if (provider == 'local') {
+      unawaited(_refreshInstalledState());
+    }
   }
 
-  void _submit() {
+  Future<void> _submit() async {
     _apiKeys[_provider] = _apiKeyController.text.trim();
-    widget.onSave({
+    final result = widget.onSave({
       'provider': _provider,
       'model': _model,
       'customCompatibility': _customCompatibility,
       'apiKeys': _apiKeys,
       'customBaseUrl': _customBaseUrlController.text.trim(),
     });
-    widget.onNext();
+    if (result is Future) {
+      await result;
+    }
+    if (mounted) widget.onNext();
+  }
+
+  Future<void> _skip() async {
+    final result = widget.onSave({'provider': 'disabled'});
+    if (result is Future) {
+      await result;
+    }
+    if (mounted) widget.onSkip();
   }
 
   String _getLocalModelDescription(LocalModelInfo model, AppL10n l) {
@@ -115,6 +139,12 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     }
   }
 
+  String _apiKeyHintForProvider(String provider) => switch (provider) {
+    'gemini' => 'AIzaSy...',
+    'openai' => 'sk-...',
+    _ => '...',
+  };
+
   Future<void> _showModelPicker(BuildContext context, AppL10n l) async {
     final selected = await _showUnifiedOptionSheet<String>(
       context: context,
@@ -133,7 +163,11 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     );
     if (selected != null && mounted) {
       AppHaptics.selection();
-      setState(() => _model = selected);
+      setState(() {
+        _model = selected;
+        _isSelectedModelInstalled = false;
+      });
+      unawaited(_refreshInstalledState());
     }
   }
 
@@ -143,6 +177,7 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     final l = appL10nFor(appLocaleNotifier.value);
     final isLocal = _provider == 'local';
     final isCustom = _provider == 'custom';
+    final localModel = _selectedLocalModel;
 
     return M3StepContainer(
       content: SingleChildScrollView(
@@ -157,20 +192,19 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
                 children: [
                   Text(
                     l.onboardingFeatureAiTitle,
-                    style: untisThemeTextStyle(
-                      context,
-                      display: true,
+                    style: GoogleFonts.outfit(
                       fontSize: 26,
                       fontWeight: FontWeight.w900,
+                      letterSpacing: -0.5,
                       color: colors.onSurface,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Text(
                     l.onboardingGeminiSubtitle,
-                    style: untisThemeTextStyle(
-                      context,
+                    style: GoogleFonts.outfit(
                       fontSize: 14,
+                      fontWeight: FontWeight.w500,
                       color: colors.onSurfaceVariant,
                     ),
                   ),
@@ -182,7 +216,7 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
               children: [
                 _buildProviderTile(
                   id: 'gemini',
-                  title: 'Google Gemini',
+                  title: l.settingsAiProviderGemini,
                   subtitle: l.onboardingAiGeminiDesc,
                   badge: l.onboardingAiBadgeRecommended,
                   icon: Icons.auto_awesome_rounded,
@@ -198,9 +232,16 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
                 ),
                 _buildProviderTile(
                   id: 'openai',
-                  title: 'OpenAI (ChatGPT)',
+                  title: l.settingsAiProviderOpenAi,
                   subtitle: l.onboardingAiOpenAiDesc,
                   icon: Icons.chat_bubble_outline_rounded,
+                  colors: colors,
+                ),
+                _buildProviderTile(
+                  id: 'mistral',
+                  title: l.settingsAiProviderMistral,
+                  subtitle: l.settingsAiProviderMistralDesc,
+                  icon: Icons.bolt_rounded,
                   colors: colors,
                 ),
                 _buildProviderTile(
@@ -213,38 +254,106 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
               ],
             ),
             if (isLocal)
-              SettingsGroup(
-                title: l.settingsAiLocalModel,
-                children: [
-                  SettingsTile(
-                    icon: Icons.memory_rounded,
-                    title: _selectedLocalModel.name,
-                    subtitle:
-                        '${l.settingsAiLocalModelSize(_selectedLocalModel.sizeGb)} · ${_getLocalModelDescription(_selectedLocalModel, l)}',
-                    trailing: const Icon(Icons.swap_horiz_rounded),
-                    onTap: () => _showModelPicker(context, l),
-                  ),
-                  if (_isDownloading)
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
-                      child: LinearProgressIndicator(
-                        value: _downloadProgress > 0 ? _downloadProgress : null,
-                        borderRadius: BorderRadius.circular(99),
+              ValueListenableBuilder<Map<String, LocalModelDownloadState>>(
+                valueListenable: _downloadCoordinator,
+                builder: (context, states, _) {
+                  final dlState = states[localModel.id] ??
+                      const LocalModelDownloadState();
+                  final isInstalled =
+                      _isSelectedModelInstalled ||
+                      dlState.phase == LocalModelDownloadPhase.completed;
+                  final pct = (dlState.progress * 100).clamp(0, 100).round();
+                  final rem = formatModelRemainingTime(
+                    dlState.estimatedRemainingTime,
+                    l,
+                  );
+
+                  return SettingsGroup(
+                    title: l.settingsAiLocalModel,
+                    children: [
+                      SettingsTile(
+                        icon: Icons.memory_rounded,
+                        title: localModel.name,
+                        subtitle:
+                            '${l.settingsAiLocalModelSize(localModel.sizeGb)} · ${_getLocalModelDescription(localModel, l)}',
+                        trailing: const Icon(Icons.swap_horiz_rounded),
+                        onTap: () => _showModelPicker(context, l),
                       ),
-                    ),
-                  SettingsTile(
-                    icon: Icons.download_rounded,
-                    title: l.settingsAiLocalModelDownload,
-                    trailing: null,
-                    onTap: () {
-                      // Trigger local download simulation or download start
-                      setState(() {
-                        _isDownloading = !_isDownloading;
-                        _downloadProgress = 0.5;
-                      });
-                    },
-                  ),
-                ],
+                      if (dlState.isDownloading) ...[
+                        Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 12, 12, 14),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      rem.isNotEmpty
+                                          ? '${l.settingsAiLocalModelDownloading} $pct% · $rem'
+                                          : '${l.settingsAiLocalModelDownloading} $pct%',
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w600,
+                                        color: colors.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                  TextButton(
+                                    onPressed: () {
+                                      AppHaptics.selection();
+                                      _downloadCoordinator.cancel(
+                                        localModel.id,
+                                      );
+                                    },
+                                    child: Text(l.cancel),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 6),
+                              LinearProgressIndicator(
+                                value: dlState.progress > 0
+                                    ? dlState.progress
+                                    : null,
+                                borderRadius: BorderRadius.circular(99),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ] else if (isInstalled)
+                        SettingsTile(
+                          icon: Icons.check_circle_rounded,
+                          iconColor: colors.primary,
+                          iconBackgroundColor: colors.primaryContainer,
+                          title: l.settingsAiLocalModelInstalled,
+                          trailing: const SizedBox.shrink(),
+                        )
+                      else ...[
+                        if (dlState.hasError)
+                          Padding(
+                            padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
+                            child: UntisStatusBanner(
+                              message: l.settingsAiLocalModelError,
+                              tone: UntisStatusTone.error,
+                            ),
+                          ),
+                        SettingsTile(
+                          icon: dlState.hasError
+                              ? Icons.refresh_rounded
+                              : Icons.download_rounded,
+                          title: dlState.hasError
+                              ? l.changelogRetry
+                              : l.settingsAiLocalModelDownload,
+                          trailing: const SizedBox.shrink(),
+                          onTap: () {
+                            AppHaptics.selection();
+                            unawaited(_downloadCoordinator.start(localModel));
+                          },
+                        ),
+                      ],
+                    ],
+                  );
+                },
               )
             else
               SettingsGroup(
@@ -254,9 +363,20 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
                     controller: _apiKeyController,
                     icon: Icons.key_rounded,
                     label: l.settingsAiApiKey,
-                    hint: 'AIzaSy...',
-                    obscure: true,
+                    hint: _apiKeyHintForProvider(_provider),
+                    obscure: _obscureApiKey,
                     colors: colors,
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _obscureApiKey
+                            ? Icons.visibility_rounded
+                            : Icons.visibility_off_rounded,
+                        size: 20,
+                        color: colors.onSurfaceVariant,
+                      ),
+                      onPressed: () =>
+                          setState(() => _obscureApiKey = !_obscureApiKey),
+                    ),
                   ),
                   if (_provider == 'gemini' ||
                       _provider == 'openai' ||
@@ -266,7 +386,7 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
                       title: _provider == 'gemini'
                           ? l.onboardingGeminiGetApiKeyLink
                           : l.settingsAiApiKeyGet,
-                      trailing: null,
+                      trailing: const SizedBox.shrink(),
                       onTap: () async {
                         final url = _settingsApiKeyPortalUrlForProvider(
                           _provider,
@@ -284,7 +404,7 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
                       controller: _customBaseUrlController,
                       icon: Icons.link_rounded,
                       label: l.settingsAiCustomBaseUrl,
-                      hint: 'https://api.openai.com/v1',
+                      hint: l.settingsAiCustomBaseUrlHint,
                       colors: colors,
                     ),
                 ],
@@ -306,10 +426,7 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
             label: l.onboardingContinueWithoutAi,
             icon: Icons.chevron_right_rounded,
             isPrimary: false,
-            onPressed: () {
-              widget.onSave({'provider': 'disabled'});
-              widget.onSkip();
-            },
+            onPressed: _skip,
           ),
         ],
       ),
@@ -323,26 +440,29 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
     required String hint,
     required ColorScheme colors,
     bool obscure = false,
+    Widget? suffixIcon,
   }) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: TextField(
         controller: controller,
         obscureText: obscure,
-        style: untisThemeTextStyle(context, fontSize: 15),
+        autocorrect: false,
+        enableSuggestions: false,
+        style: GoogleFonts.outfit(fontSize: 15, fontWeight: FontWeight.w500),
         decoration: InputDecoration(
           icon: Icon(icon, color: colors.primary, size: 20),
           labelText: label,
-          labelStyle: untisThemeTextStyle(
-            context,
+          labelStyle: GoogleFonts.outfit(
             color: colors.onSurfaceVariant,
             fontSize: 13,
+            fontWeight: FontWeight.w600,
           ),
           hintText: hint,
-          hintStyle: untisThemeTextStyle(
-            context,
+          hintStyle: GoogleFonts.outfit(
             color: colors.onSurfaceVariant.withValues(alpha: 0.5),
           ),
+          suffixIcon: suffixIcon,
           filled: false,
           fillColor: Colors.transparent,
           border: InputBorder.none,
@@ -371,7 +491,9 @@ class _AiCopilotStepState extends State<AiCopilotStep> {
           ? colors.primary
           : colors.primary.withValues(alpha: 0.14),
       title: title,
+      titleColor: isSelected ? colors.primary : null,
       subtitle: badge == null ? subtitle : '$badge · $subtitle',
+      semanticsToggled: isSelected,
       trailing: Icon(
         isSelected
             ? Icons.radio_button_checked_rounded

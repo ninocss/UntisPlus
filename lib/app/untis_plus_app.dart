@@ -79,10 +79,10 @@ class UntisPlusApp extends StatelessWidget {
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: <TargetPlatform, PageTransitionsBuilder>{
           TargetPlatform.android: ProgressiveBackPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-          TargetPlatform.linux: FadeUpwardsPageTransitionsBuilder(),
-          TargetPlatform.windows: FadeUpwardsPageTransitionsBuilder(),
+          TargetPlatform.iOS: ProgressiveBackPageTransitionsBuilder(),
+          TargetPlatform.macOS: ProgressiveBackPageTransitionsBuilder(),
+          TargetPlatform.linux: ProgressiveBackPageTransitionsBuilder(),
+          TargetPlatform.windows: ProgressiveBackPageTransitionsBuilder(),
         },
       ),
       scaffoldBackgroundColor:
@@ -489,10 +489,7 @@ class UntisPlusApp extends StatelessWidget {
               },
               home: ChangeNotifierProvider<WishModel>(
                 create: (_) => WishKit.createProvider(),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [startScreen, const _FocusBlurWarmup()],
-                ),
+                child: startScreen,
               ),
             );
           },

@@ -76,9 +76,22 @@ void main() {
           const ValueKey('main-floating-nav-bar-blur'),
         );
         final weekButton = find.byKey(const ValueKey('main-week-nav-button'));
+        final weekActivePill = find.byKey(
+          const ValueKey('main-week-nav-active-pill'),
+        );
         expect(navBar, findsOneWidget);
         expect(navBarBlur, findsOneWidget);
         expect(weekButton, findsOneWidget);
+        expect(weekActivePill, findsNothing);
+
+        // When Timetable is active, the entire Week button surface is highlighted
+        final activeWeekShell = tester.widget<ThemedSurface>(
+          find.descendant(
+            of: weekButton,
+            matching: find.byType(ThemedSurface),
+          ),
+        );
+        final activeWeekColor = activeWeekShell.color!;
 
         final edgeBlur = tester.widget<ProgressiveEdgeBlur>(
           find.descendant(
@@ -134,13 +147,31 @@ void main() {
           ),
           findsOneWidget,
         );
+        final inactiveWeekShell = tester.widget<ThemedSurface>(
+          find.descendant(
+            of: weekButton,
+            matching: find.byType(ThemedSurface),
+          ),
+        );
+        final inactiveWeekColor = inactiveWeekShell.color!;
+        final leftBarShell = tester.widget<ThemedSurface>(
+          find
+              .descendant(of: navBar, matching: find.byType(ThemedSurface))
+              .first,
+        );
+        expect(inactiveWeekColor, isNot(equals(activeWeekColor)));
+        expect(inactiveWeekColor, isNot(equals(leftBarShell.color)));
+        expect(
+          activeWeekColor.computeLuminance(),
+          greaterThan(inactiveWeekColor.computeLuminance()),
+        );
 
         // Switch back to Timetable via the separate Week button
         await tester.tap(weekButton);
         await tester.pump(const Duration(milliseconds: 80));
         expect(tester.hasRunningAnimations, isTrue);
 
-        await tester.pumpAndSettle();
+        await tester.pump(const Duration(milliseconds: 700));
         expect(
           find.descendant(
             of: weekButton,
@@ -154,6 +185,61 @@ void main() {
         );
         expect(tester.takeException(), isNull);
       }
+    },
+  );
+
+  testWidgets(
+    'Previously selected nav bar icon does not shift after the 280ms morph completes',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(home: MainNavigationScreen()),
+      );
+      await tester.pump(const Duration(milliseconds: 700));
+
+      final navBar = find.byKey(const ValueKey('main-floating-nav-bar'));
+      final infoIcon = find.descendant(
+        of: navBar,
+        matching: find.byIcon(Icons.campaign_outlined),
+      );
+      await tester.tap(infoIcon);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 700));
+
+      // Switch from Info to Yours (Exams)
+      final examsIcon = find.descendant(
+        of: navBar,
+        matching: find.byIcon(Icons.assignment_outlined),
+      );
+      await tester.tap(examsIcon);
+      await tester.pump();
+      // Allow the 280ms layout morph + a small margin to finish
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final infoAfterMorphDx = tester
+          .getCenter(
+            find.descendant(
+              of: navBar,
+              matching: find.byIcon(Icons.campaign_outlined),
+            ),
+          )
+          .dx;
+
+      await tester.pump(const Duration(milliseconds: 700));
+      final infoSettledDx = tester
+          .getCenter(
+            find.descendant(
+              of: navBar,
+              matching: find.byIcon(Icons.campaign_outlined),
+            ),
+          )
+          .dx;
+
+      expect((infoAfterMorphDx - infoSettledDx).abs(), lessThan(0.5));
     },
   );
 

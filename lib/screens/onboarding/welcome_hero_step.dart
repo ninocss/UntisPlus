@@ -34,11 +34,11 @@ class WelcomeHeroStep extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 const SizedBox(height: 16),
-                // App Icon emblem with squircle container & subtle glow
+                // App Icon emblem with expressive squircle container & tonal depth
                 Container(
                   width: 96,
                   height: 96,
-                  padding: const EdgeInsets.all(4),
+                  padding: const EdgeInsets.all(5),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
@@ -63,7 +63,7 @@ class WelcomeHeroStep extends StatelessWidget {
                   ),
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(
-                      _resolvedSurfaceCornerRadius(24),
+                      _resolvedSurfaceCornerRadius(23),
                     ),
                     child: Image.asset(
                       'assets/icons/icon.png',
@@ -77,13 +77,10 @@ class WelcomeHeroStep extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 22),
-                // Emphasized Display Headline
                 Text(
                   l.onboardingWelcomeTitle,
                   textAlign: TextAlign.center,
-                  style: untisThemeTextStyle(
-                    context,
-                    display: true,
+                  style: GoogleFonts.outfit(
                     fontSize: 30,
                     fontWeight: FontWeight.w900,
                     letterSpacing: -0.8,
@@ -92,14 +89,12 @@ class WelcomeHeroStep extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 8),
-                // Subtitle
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Text(
                     l.onboardingChooseLanguageSubtitle,
                     textAlign: TextAlign.center,
-                    style: untisThemeTextStyle(
-                      context,
+                    style: GoogleFonts.outfit(
                       fontSize: 14.5,
                       fontWeight: FontWeight.w500,
                       color: colors.onSurfaceVariant,
@@ -116,8 +111,10 @@ class WelcomeHeroStep extends StatelessWidget {
                           width: 42,
                           height: 42,
                           decoration: BoxDecoration(
-                            color: colors.surfaceContainerHighest,
-                            shape: BoxShape.circle,
+                            color: currentLocale == lang.$1
+                                ? colors.primaryContainer
+                                : colors.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(14),
                           ),
                           alignment: Alignment.center,
                           child: Text(
@@ -126,12 +123,16 @@ class WelcomeHeroStep extends StatelessWidget {
                           ),
                         ),
                         title: lang.$2,
+                        titleColor: currentLocale == lang.$1
+                            ? colors.primary
+                            : null,
+                        semanticsToggled: currentLocale == lang.$1,
                         trailing: currentLocale == lang.$1
                             ? Icon(
                                 Icons.check_circle_rounded,
                                 color: colors.primary,
                               )
-                            : null,
+                            : const SizedBox.shrink(),
                         onTap: () => _selectLanguage(lang.$1),
                       ),
                   ],

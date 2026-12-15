@@ -1293,104 +1293,26 @@ Color _autoLessonColor(String subject, bool isDark) {
   return adjusted.toColor();
 }
 
-Duration _pageMotionDuration(int transitionType) {
-  return switch (transitionType.clamp(0, 8)) {
-    0 => const Duration(milliseconds: 430),
-    1 => const Duration(milliseconds: 260),
-    2 => const Duration(milliseconds: 360),
-    3 => const Duration(milliseconds: 380),
-    4 => const Duration(milliseconds: 400),
-    5 => const Duration(milliseconds: 340),
-    6 => const Duration(milliseconds: 380),
-    7 => const Duration(milliseconds: 460),
-    8 => Duration.zero,
-    _ => const Duration(milliseconds: 360),
-  };
-}
+/// Exposes live progressive back gesture progress (`0.0` = idle, `1.0` = committed)
+/// to descendants (such as floating bottom bars) without rebuilding the page.
+class ProgressiveBackProgressScope extends InheritedWidget {
+  const ProgressiveBackProgressScope({
+    super.key,
+    required this.progress,
+    required super.child,
+  });
 
-Curve _pageMotionCurve(int transitionType) {
-  return switch (transitionType.clamp(0, 8)) {
-    0 => const Cubic(0.34, 1.56, 0.64, 1.0),
-    1 => Curves.easeOutCubic,
-    2 => const Cubic(0.2, 0.0, 0.0, 1.0),
-    3 => const Cubic(0.2, 0.0, 0.0, 1.0),
-    4 => const Cubic(0.2, 0.0, 0.0, 1.0),
-    5 => const Cubic(0.22, 1.0, 0.36, 1.0),
-    6 => const Cubic(0.16, 1.0, 0.3, 1.0),
-    7 => const Cubic(0.16, 1.0, 0.3, 1.0),
-    8 => Curves.linear,
-    _ => Curves.easeOutCubic,
-  };
-}
+  final ValueListenable<double> progress;
 
-Offset _pageMotionOffset(int transitionType, {double direction = 1}) {
-  return switch (transitionType.clamp(0, 8)) {
-    0 => const Offset(0, 0.055),
-    1 => const Offset(0, 0.012),
-    2 => Offset(0.12 * direction, 0),
-    3 => Offset.zero,
-    4 => const Offset(0, 0.025),
-    5 => const Offset(0, 0.08),
-    6 => Offset(0.055 * direction, 0.018),
-    7 => const Offset(0, 0.10),
-    8 => Offset.zero,
-    _ => Offset.zero,
-  };
-}
-
-double _pageMotionScale(int transitionType) {
-  return switch (transitionType.clamp(0, 8)) {
-    0 => 0.94,
-    1 => 0.995,
-    2 => 0.985,
-    3 => 0.88,
-    4 => 0.975,
-    5 => 0.99,
-    6 => 0.985,
-    7 => 0.955,
-    8 => 1.0,
-    _ => 1.0,
-  };
-}
-
-double _pageMotionBlur(int transitionType) =>
-    transitionType.clamp(0, 8) == 4 ? 14.0 : 0.0;
-
-/// Prepares the GPU blur pipeline while the app is idle. Without this tiny
-/// composited layer, Android may compile the ImageFiltered pipeline during the
-/// first Focus Blur route transition after a cold start.
-class _FocusBlurWarmup extends StatelessWidget {
-  const _FocusBlurWarmup();
+  static ValueListenable<double>? maybeListenableOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<ProgressiveBackProgressScope>()
+        ?.progress;
+  }
 
   @override
-  Widget build(BuildContext context) {
-    return ValueListenableBuilder<int>(
-      valueListenable: pageTransitionNotifier,
-      builder: (context, transitionType, _) {
-        if (_pageMotionBlur(transitionType) == 0) {
-          return const SizedBox.shrink();
-        }
-        return IgnorePointer(
-          child: Align(
-            alignment: Alignment.topLeft,
-            child: RepaintBoundary(
-              key: const ValueKey('focus-blur-warmup'),
-              child: ClipRect(
-                child: SizedBox(
-                  width: 1,
-                  height: 1,
-                  child: ImageFiltered(
-                    imageFilter: ImageFilter.blur(sigmaX: 14, sigmaY: 14),
-                    child: const ColoredBox(color: Color(0x01000000)),
-                  ),
-                ),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  bool updateShouldNotify(ProgressiveBackProgressScope oldWidget) =>
+      progress != oldWidget.progress;
 }
 
 Route<T> _buildBouncyRoute<T>(
@@ -1399,91 +1321,7 @@ Route<T> _buildBouncyRoute<T>(
   Duration? reverseDuration,
   int? transitionType,
 }) {
-  final selectedTransition = (transitionType ?? pageTransitionNotifier.value)
-      .clamp(0, 8);
-
-  // Use Flutter's platform route unchanged for "Default". On Android,
-  // MaterialPageRoute uses the framework's predictive-back transition.
-  if (selectedTransition == 8) {
-    return MaterialPageRoute<T>(builder: (context) => page);
-  }
-
-  final forwardDuration = duration ?? _pageMotionDuration(selectedTransition);
-  final backwardDuration =
-      reverseDuration ??
-      Duration(milliseconds: (forwardDuration.inMilliseconds * 0.82).round());
-
-  Widget transitionsBuilder(
-    BuildContext context,
-    Animation<double> animation,
-    Animation<double> secondaryAnimation,
-    Widget child,
-  ) {
-    if (MediaQuery.maybeOf(context)?.disableAnimations ?? false) {
-      return child;
-    }
-
-    final curve = _pageMotionCurve(selectedTransition);
-    final motion = CurvedAnimation(
-      parent: animation,
-      curve: curve,
-      reverseCurve: Curves.easeInCubic,
-    );
-    final opacity = CurvedAnimation(
-      parent: animation,
-      curve: const Interval(0.0, 0.82, curve: Curves.easeOutCubic),
-      reverseCurve: Curves.easeInCubic,
-    );
-    final offset = _pageMotionOffset(selectedTransition);
-    final scale = _pageMotionScale(selectedTransition);
-    final blur = _pageMotionBlur(selectedTransition);
-
-    Widget result = child;
-
-    if (blur > 0) {
-      result = AnimatedBuilder(
-        animation: motion,
-        child: result,
-        builder: (context, child) {
-          final sigma = (1 - motion.value.clamp(0.0, 1.0)) * blur;
-          return ImageFiltered(
-            imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-            child: child,
-          );
-        },
-      );
-    }
-
-    if (scale != 1) {
-      result = ScaleTransition(
-        scale: Tween<double>(begin: scale, end: 1).animate(motion),
-        alignment: Alignment.center,
-        child: result,
-      );
-    }
-
-    if (offset != Offset.zero) {
-      result = SlideTransition(
-        position: Tween<Offset>(
-          begin: offset,
-          end: Offset.zero,
-        ).animate(motion),
-        child: result,
-      );
-    }
-
-    return FadeTransition(opacity: opacity, child: result);
-  }
-
-  // Always use SwipeBackPageRoute for custom transitions so both Android
-  // predictive back and optional touch edge-swipe share the progressive
-  // background blur and unfade transition.
-  return SwipeBackPageRoute<T>(
-    transitionDuration: forwardDuration,
-    reverseTransitionDuration: backwardDuration,
-    pageBuilder: (context, animation, secondaryAnimation) => page,
-    transitionsBuilder: transitionsBuilder,
-  );
+  return MaterialPageRoute<T>(builder: (context) => page);
 }
 
 enum _ProgressiveBackPhase { idle, start, update, commit, cancel }
@@ -1518,6 +1356,10 @@ class _ProgressiveBackGestureHost<T> extends StatefulWidget {
 class _ProgressiveBackGestureHostState<T>
     extends State<_ProgressiveBackGestureHost<T>>
     with WidgetsBindingObserver {
+  final ValueNotifier<double> _gestureProgressNotifier = ValueNotifier<double>(
+    0.0,
+  );
+
   _ProgressiveBackPhase _predictivePhase = _ProgressiveBackPhase.idle;
   PredictiveBackEvent? _startBackEvent;
   PredictiveBackEvent? _currentBackEvent;
@@ -1530,7 +1372,7 @@ class _ProgressiveBackGestureHostState<T>
   BorderRadius _lastBorderRadius = BorderRadius.zero;
   double _lastBlurSigma = 0.0;
   double _lastScrimAlpha = 0.0;
-  double _lastDirection = 1.0;
+  double _activeDirection = 1.0;
 
   Offset _commitStartOffset = Offset.zero;
   double _commitStartScale = 1.0;
@@ -1539,10 +1381,19 @@ class _ProgressiveBackGestureHostState<T>
   double _commitStartScrimAlpha = 0.0;
   double _commitDirection = 1.0;
 
+  Offset _cancelStartOffset = Offset.zero;
+  double _cancelStartScale = 1.0;
+  BorderRadius _cancelStartBorderRadius = BorderRadius.zero;
+  double _cancelStartBlurSigma = 0.0;
+  double _cancelStartScrimAlpha = 0.0;
+  double _cancelStartAnimationValue = 1.0;
+  double _cancelStartProgress = 0.0;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    widget.animation.addListener(_syncGestureProgress);
     widget.animation.addStatusListener(_handleAnimationStatusChanged);
   }
 
@@ -1550,16 +1401,57 @@ class _ProgressiveBackGestureHostState<T>
   void didUpdateWidget(_ProgressiveBackGestureHost<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.animation != oldWidget.animation) {
+      oldWidget.animation.removeListener(_syncGestureProgress);
       oldWidget.animation.removeStatusListener(_handleAnimationStatusChanged);
+      widget.animation.addListener(_syncGestureProgress);
       widget.animation.addStatusListener(_handleAnimationStatusChanged);
     }
   }
 
   @override
   void dispose() {
+    widget.animation.removeListener(_syncGestureProgress);
     widget.animation.removeStatusListener(_handleAnimationStatusChanged);
     WidgetsBinding.instance.removeObserver(this);
+    _gestureProgressNotifier.dispose();
     super.dispose();
+  }
+
+  void _syncGestureProgress() {
+    if (_ownsPredictiveGesture) {
+      if (_predictivePhase == _ProgressiveBackPhase.commit) {
+        _setGestureProgress(1.0);
+      } else if (_predictivePhase == _ProgressiveBackPhase.cancel) {
+        final double denom = (1.0 - _cancelStartAnimationValue).clamp(
+          0.0001,
+          1.0,
+        );
+        final double cancelT = Curves.easeOutCubic.transform(
+          ((widget.animation.value - _cancelStartAnimationValue) / denom).clamp(
+            0.0,
+            1.0,
+          ),
+        );
+        _setGestureProgress(_cancelStartProgress * (1.0 - cancelT));
+      } else {
+        _setGestureProgress(1.0 - widget.animation.value);
+      }
+      return;
+    }
+
+    if (_ownsTouchGesture) {
+      _setGestureProgress(1.0 - widget.animation.value);
+      return;
+    }
+
+    _setGestureProgress(0.0);
+  }
+
+  void _setGestureProgress(double value) {
+    final next = value.clamp(0.0, 1.0);
+    if ((_gestureProgressNotifier.value - next).abs() > 0.0001) {
+      _gestureProgressNotifier.value = next;
+    }
   }
 
   void _handleAnimationStatusChanged(AnimationStatus status) {
@@ -1570,9 +1462,11 @@ class _ProgressiveBackGestureHostState<T>
 
     final bool canResetPredictive =
         _ownsPredictiveGesture &&
-        (_predictivePhase == _ProgressiveBackPhase.commit ||
-            _predictivePhase == _ProgressiveBackPhase.cancel ||
-            _predictivePhase == _ProgressiveBackPhase.idle);
+        switch (_predictivePhase) {
+          _ProgressiveBackPhase.commit => status == AnimationStatus.dismissed,
+          _ProgressiveBackPhase.cancel || _ProgressiveBackPhase.idle => true,
+          _ProgressiveBackPhase.start || _ProgressiveBackPhase.update => false,
+        };
     final bool canResetTouch = _ownsTouchGesture && !_touchDragging;
 
     if (!canResetPredictive && !canResetTouch) {
@@ -1591,6 +1485,7 @@ class _ProgressiveBackGestureHostState<T>
         _ownsTouchGesture = false;
       }
     });
+    _setGestureProgress(status == AnimationStatus.dismissed ? 1.0 : 0.0);
   }
 
   @override
@@ -1601,7 +1496,11 @@ class _ProgressiveBackGestureHostState<T>
       return false;
     }
 
-    widget.route.handleStartBackGesture(progress: 1.0 - backEvent.progress);
+    widget.route.handleStartBackGesture(
+      progress: (1.0 - backEvent.progress).clamp(0.01, 0.999),
+    );
+    _activeDirection = backEvent.swipeEdge == SwipeEdge.right ? -1.0 : 1.0;
+    _setGestureProgress(backEvent.progress);
     if (mounted) {
       setState(() {
         _ownsPredictiveGesture = true;
@@ -1617,9 +1516,11 @@ class _ProgressiveBackGestureHostState<T>
   void handleUpdateBackGestureProgress(PredictiveBackEvent backEvent) {
     if (!_ownsPredictiveGesture) return;
 
+    _activeDirection = backEvent.swipeEdge == SwipeEdge.right ? -1.0 : 1.0;
     widget.route.handleUpdateBackGestureProgress(
-      progress: 1.0 - backEvent.progress,
+      progress: (1.0 - backEvent.progress).clamp(0.01, 0.999),
     );
+    _setGestureProgress(backEvent.progress);
     if (mounted) {
       setState(() {
         _predictivePhase = _ProgressiveBackPhase.update;
@@ -1631,6 +1532,14 @@ class _ProgressiveBackGestureHostState<T>
   @override
   void handleCancelBackGesture() {
     if (!_ownsPredictiveGesture) return;
+
+    _cancelStartOffset = _lastDragOffset;
+    _cancelStartScale = _lastScale;
+    _cancelStartBorderRadius = _lastBorderRadius;
+    _cancelStartBlurSigma = _lastBlurSigma;
+    _cancelStartScrimAlpha = _lastScrimAlpha;
+    _cancelStartAnimationValue = widget.animation.value.clamp(0.0, 1.0);
+    _cancelStartProgress = _gestureProgressNotifier.value;
 
     if (mounted) {
       setState(() {
@@ -1646,6 +1555,7 @@ class _ProgressiveBackGestureHostState<T>
         _ownsPredictiveGesture = false;
         _predictivePhase = _ProgressiveBackPhase.idle;
       });
+      _setGestureProgress(0.0);
     }
   }
 
@@ -1658,7 +1568,8 @@ class _ProgressiveBackGestureHostState<T>
     _commitStartBorderRadius = _lastBorderRadius;
     _commitStartBlurSigma = _lastBlurSigma;
     _commitStartScrimAlpha = _lastScrimAlpha;
-    _commitDirection = _lastDirection;
+    _commitDirection = _activeDirection;
+    _setGestureProgress(1.0);
 
     if (mounted) {
       setState(() {
@@ -1666,6 +1577,12 @@ class _ProgressiveBackGestureHostState<T>
         _startBackEvent = null;
         _currentBackEvent = null;
       });
+    }
+
+    // Ensure the route animation is not already at 0.0 when committing so
+    // Flutter plays the smooth exit animation instead of dismissing abruptly.
+    if (widget.animation.value <= 0.001) {
+      widget.route.handleUpdateBackGestureProgress(progress: 0.02);
     }
     widget.route.handleCommitBackGesture();
   }
@@ -1682,17 +1599,26 @@ class _ProgressiveBackGestureHostState<T>
     return eased.clamp(-maxShift, maxShift);
   }
 
-  Widget _buildProgressiveTransition(BuildContext context) {
+  Widget _buildProgressiveTransition(BuildContext context, Widget scopedChild) {
     final bool activePredictive = _ownsPredictiveGesture;
     final bool activeTouch = _ownsTouchGesture;
     if ((!activePredictive && !activeTouch) ||
         (MediaQuery.maybeOf(context)?.disableAnimations ?? false)) {
-      return widget.fallbackBuilder(context, widget.child);
+      final bool popGestureActive =
+          widget.route.popGestureInProgress ||
+          (widget.route.navigator?.userGestureInProgress ?? false);
+      if (popGestureActive) {
+        // Keep the underlying route steady during a back gesture instead of
+        // letting FadeForwardsPageTransitionsBuilder's secondaryAnimation shift
+        // or fade it when the foreground route commits.
+        return scopedChild;
+      }
+      return widget.fallbackBuilder(context, scopedChild);
     }
 
     return AnimatedBuilder(
       animation: widget.animation,
-      child: widget.child,
+      child: scopedChild,
       builder: (context, child) {
         final Size screenSize = MediaQuery.sizeOf(context);
         final ThemeData theme = Theme.of(context);
@@ -1725,29 +1651,49 @@ class _ProgressiveBackGestureHostState<T>
           direction = _commitDirection;
           dx = lerpDouble(
             _commitStartOffset.dx,
-            direction * screenSize.width * 0.58,
+            direction * screenSize.width * 1.08,
             commitProgress,
           )!;
           dy = _commitStartOffset.dy;
-          scale = lerpDouble(_commitStartScale, 0.86, commitProgress)!;
+          scale = lerpDouble(_commitStartScale, 0.90, commitProgress)!;
           borderRadius = _commitStartBorderRadius;
           foregroundOpacity = (1.0 -
-                  Curves.easeOutCubic.transform(
-                    (commitProgress / 0.78).clamp(0.0, 1.0),
-                  ))
+                  ((commitProgress - 0.82) / 0.18).clamp(0.0, 1.0))
               .clamp(0.0, 1.0);
           blurSigma = lerpDouble(_commitStartBlurSigma, 0.0, commitProgress)!;
           scrimAlpha = lerpDouble(_commitStartScrimAlpha, 0.0, commitProgress)!;
-          shadowT = 1.0;
+          shadowT = (1.0 - commitProgress).clamp(0.0, 1.0);
+        } else if (activePredictive &&
+            _predictivePhase == _ProgressiveBackPhase.cancel) {
+          final double denom = (1.0 - _cancelStartAnimationValue).clamp(
+            0.0001,
+            1.0,
+          );
+          final double cancelT = Curves.easeOutCubic.transform(
+            ((widget.animation.value - _cancelStartAnimationValue) / denom)
+                .clamp(0.0, 1.0),
+          );
+          direction = _activeDirection;
+          dx = lerpDouble(_cancelStartOffset.dx, 0.0, cancelT)!;
+          dy = lerpDouble(_cancelStartOffset.dy, 0.0, cancelT)!;
+          scale = lerpDouble(_cancelStartScale, 1.0, cancelT)!;
+          borderRadius = BorderRadius.lerp(
+            _cancelStartBorderRadius,
+            BorderRadius.zero,
+            cancelT,
+          )!;
+          foregroundOpacity = 1.0;
+          blurSigma = lerpDouble(_cancelStartBlurSigma, 0.0, cancelT)!;
+          scrimAlpha = lerpDouble(_cancelStartScrimAlpha, 0.0, cancelT)!;
+          shadowT = (1.0 - cancelT).clamp(0.0, 1.0);
         } else if (activePredictive) {
           final double rawProgress =
+              _currentBackEvent?.progress.clamp(0.0, 1.0) ??
               (1.0 - widget.animation.value).clamp(0.0, 1.0);
           final double easedProgress = Curves.easeOutCubic.transform(
             rawProgress,
           );
-          direction = _currentBackEvent?.swipeEdge == SwipeEdge.right
-              ? -1.0
-              : 1.0;
+          direction = _activeDirection;
           dx =
               direction *
               screenSize.width *
@@ -1776,7 +1722,6 @@ class _ProgressiveBackGestureHostState<T>
           _lastBorderRadius = borderRadius;
           _lastBlurSigma = blurSigma;
           _lastScrimAlpha = scrimAlpha;
-          _lastDirection = direction;
         } else {
           final double rawProgress =
               (1.0 - widget.animation.value).clamp(0.0, 1.0);
@@ -1880,7 +1825,11 @@ class _ProgressiveBackGestureHostState<T>
 
   @override
   Widget build(BuildContext context) {
-    final Widget content = _buildProgressiveTransition(context);
+    final Widget scopedChild = ProgressiveBackProgressScope(
+      progress: _gestureProgressNotifier,
+      child: widget.child,
+    );
+    final Widget content = _buildProgressiveTransition(context, scopedChild);
     if (widget.canStartTouchGesture == null ||
         widget.onStartTouchGesture == null) {
       return content;
@@ -1894,6 +1843,7 @@ class _ProgressiveBackGestureHostState<T>
           _ownsTouchGesture = true;
           _touchDragging = true;
         });
+        _setGestureProgress(1.0 - widget.animation.value);
         return widget.onStartTouchGesture!();
       },
       onEndPopGesture: () {
@@ -1903,6 +1853,7 @@ class _ProgressiveBackGestureHostState<T>
           setState(() {
             _ownsTouchGesture = false;
           });
+          _setGestureProgress(widget.animation.isDismissed ? 1.0 : 0.0);
         }
       },
       child: content,

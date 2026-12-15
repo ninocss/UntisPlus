@@ -146,6 +146,7 @@ class UntisPageScaffold extends StatelessWidget {
 /// bouncy scrolling, and optional pull-to-refresh.
 class UntisScrollBody extends StatelessWidget {
   final List<Widget> children;
+  final Widget? emptyState;
   final Future<void> Function()? onRefresh;
   final bool isTabPage;
   final double extraTopPadding;
@@ -159,7 +160,8 @@ class UntisScrollBody extends StatelessWidget {
 
   const UntisScrollBody({
     super.key,
-    required this.children,
+    this.children = const <Widget>[],
+    this.emptyState,
     this.onRefresh,
     this.isTabPage = false,
     this.extraTopPadding = UntisSpacing.lg,
@@ -188,26 +190,55 @@ class UntisScrollBody extends StatelessWidget {
           addBottomSafeArea: addBottomSafeArea ?? !isTabPage,
         );
 
-    Widget list = ListView(
-      key: scrollKey,
-      controller: controller,
-      padding: resolvedPadding,
-      keyboardDismissBehavior: keyboardDismissBehavior,
-      physics: const AlwaysScrollableScrollPhysics(
-        parent: BouncingScrollPhysics(),
-      ),
-      children: constrainMaxWidth
-          ? [
-              for (final child in children)
-                UntisLayout.constrainContent(child: child),
-            ]
-          : children,
-    );
+    Widget content;
+    if (emptyState != null) {
+      content = LayoutBuilder(
+        builder: (context, constraints) {
+          final resolved = resolvedPadding.resolve(Directionality.of(context));
+          final minHeight = math.max(
+            0.0,
+            constraints.maxHeight - resolved.top - resolved.bottom,
+          );
+          return SingleChildScrollView(
+            key: scrollKey,
+            controller: controller,
+            padding: resolved,
+            keyboardDismissBehavior: keyboardDismissBehavior,
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: minHeight),
+              child: Center(child: emptyState),
+            ),
+          );
+        },
+      );
+    } else {
+      content = ListView(
+        key: scrollKey,
+        controller: controller,
+        padding: resolvedPadding,
+        keyboardDismissBehavior: keyboardDismissBehavior,
+        physics: const AlwaysScrollableScrollPhysics(
+          parent: BouncingScrollPhysics(),
+        ),
+        children: constrainMaxWidth
+            ? [
+                for (final child in children)
+                  UntisLayout.constrainContent(child: child),
+              ]
+            : children,
+      );
+    }
 
     if (onRefresh != null) {
-      list = ExpressiveRefreshIndicator(onRefresh: onRefresh!, child: list);
+      content = ExpressiveRefreshIndicator(
+        onRefresh: onRefresh!,
+        child: content,
+      );
     }
-    return list;
+    return content;
   }
 }
 
@@ -393,92 +424,12 @@ class SettingsPageShell extends StatelessWidget {
                 child: Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Container(
-                            height: 60,
-                            padding: const EdgeInsets.all(6),
-                            decoration: BoxDecoration(
-                              color: pillColor,
-                              borderRadius: BorderRadius.circular(999),
-                              boxShadow: barShadow,
-                            ),
-                            child: Row(
-                              children: [
-                                Tooltip(
-                                  message: MaterialLocalizations.of(
-                                    context,
-                                  ).backButtonTooltip,
-                                  child: Material(
-                                    color: isDark
-                                        ? cs.surface
-                                        : cs.surfaceContainerLowest,
-                                    shape: const CircleBorder(),
-                                    clipBehavior: Clip.antiAlias,
-                                    child: InkWell(
-                                      customBorder: const CircleBorder(),
-                                      onTap: () {
-                                        AppHaptics.selection();
-                                        Navigator.maybePop(context);
-                                      },
-                                      child: SizedBox(
-                                        width: 48,
-                                        height: 48,
-                                        child: Icon(
-                                          Icons.arrow_back_rounded,
-                                          color: isDark
-                                              ? cs.onSurface
-                                              : cs.primary,
-                                          size: 22,
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: Text(
-                                    title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    textAlign: TextAlign.center,
-                                    style: GoogleFonts.outfit(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.w700,
-                                      color: pillForeground,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 56),
-                              ],
-                            ),
-                          ),
-                        ),
-                        if (actions != null)
-                          for (final action in actions!) ...[
-                            const SizedBox(width: 10),
-                            Container(
-                              width: 60,
-                              height: 60,
-                              decoration: BoxDecoration(
-                                color: isDark
-                                    ? cs.secondaryContainer
-                                    : cs.primaryContainer,
-                                borderRadius: BorderRadius.circular(20),
-                                boxShadow: barShadow,
-                              ),
-                              child: IconTheme.merge(
-                                data: IconThemeData(
-                                  color: isDark
-                                      ? cs.onSecondaryContainer
-                                      : cs.onPrimaryContainer,
-                                ),
-                                child: Center(child: action),
-                              ),
-                            ),
-                          ],
-                      ],
+                    child: _ExpressiveSettingsBottomBar(
+                      title: title,
+                      actions: actions,
+                      pillColor: pillColor,
+                      pillForeground: pillForeground,
+                      barShadow: barShadow,
                     ),
                   ),
                 ),
@@ -509,6 +460,355 @@ class SettingsPageShell extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _ExpressiveSettingsBottomBar extends StatefulWidget {
+  const _ExpressiveSettingsBottomBar({
+    required this.title,
+    required this.actions,
+    required this.pillColor,
+    required this.pillForeground,
+    required this.barShadow,
+  });
+
+  final String title;
+  final List<Widget>? actions;
+  final Color pillColor;
+  final Color pillForeground;
+  final List<BoxShadow> barShadow;
+
+  @override
+  State<_ExpressiveSettingsBottomBar> createState() =>
+      _ExpressiveSettingsBottomBarState();
+}
+
+class _ExpressiveSettingsBottomBarState
+    extends State<_ExpressiveSettingsBottomBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _holdController;
+  ValueListenable<double>? _backGestureProgress;
+  bool _didTriggerPop = false;
+  bool _holdFullHapticFired = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _holdController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 320),
+      reverseDuration: const Duration(milliseconds: 240),
+    )..addListener(_onHoldProgressChanged);
+  }
+
+  void _onHoldProgressChanged() {
+    if (_holdController.value >= 0.99 && !_holdFullHapticFired) {
+      _holdFullHapticFired = true;
+      unawaited(AppHaptics.lightImpact());
+    } else if (_holdController.value < 0.5) {
+      _holdFullHapticFired = false;
+    }
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = ProgressiveBackProgressScope.maybeListenableOf(context);
+    if (next != _backGestureProgress) {
+      _backGestureProgress = next;
+    }
+  }
+
+  @override
+  void dispose() {
+    _holdController.removeListener(_onHoldProgressChanged);
+    _holdController.dispose();
+    super.dispose();
+  }
+
+  void _expandForHold() {
+    if (AppMotion.enabled(context)) {
+      _holdController.forward();
+    } else {
+      _holdController.value = 1.0;
+    }
+  }
+
+  void _collapseHold() {
+    if (AppMotion.enabled(context)) {
+      _holdController.reverse();
+    } else {
+      _holdController.value = 0.0;
+    }
+  }
+
+  Future<void> _triggerBackPop() async {
+    _didTriggerPop = true;
+    AppHaptics.selection();
+    final popped = await Navigator.maybePop(context);
+    if (!popped && mounted) {
+      _didTriggerPop = false;
+      _collapseHold();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final backTooltip = MaterialLocalizations.of(context).backButtonTooltip;
+    final actions = widget.actions;
+    final actionCount = actions?.length ?? 0;
+    final double actionsTotalWidth = actionCount > 0 ? actionCount * 70.0 : 0.0;
+    final buttonBg = isDark ? cs.surface : cs.surfaceContainerLowest;
+    final buttonFg = isDark ? cs.onSurface : cs.primary;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final barWidth = constraints.maxWidth;
+        final Listenable mergedAnimation = _backGestureProgress != null
+            ? Listenable.merge([_holdController, _backGestureProgress!])
+            : _holdController;
+
+        return SizedBox(
+          key: const ValueKey('settings-bottom-bar'),
+          width: barWidth,
+          height: 60,
+          child: AnimatedBuilder(
+            animation: mergedAnimation,
+            builder: (context, _) {
+              final holdT = Curves.easeOutCubic.transform(
+                _holdController.value.clamp(0.0, 1.0),
+              );
+              final rawGesture = (_backGestureProgress?.value ?? 0.0).clamp(
+                0.0,
+                1.0,
+              );
+              final gestureT = Curves.easeOutCubic.transform(
+                (rawGesture * 1.35).clamp(0.0, 1.0),
+              );
+              final expansionT = math.max(holdT, gestureT);
+
+              final actionsOpacity = (1.0 - expansionT * 2.0).clamp(0.0, 1.0);
+              final actionsScale = 1.0 - expansionT * 0.14;
+              final titleOpacity = (1.0 - expansionT * 1.8).clamp(0.0, 1.0);
+
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  if (actionCount > 0)
+                    PositionedDirectional(
+                      end: 0,
+                      top: 0,
+                      bottom: 0,
+                      child: IgnorePointer(
+                        ignoring: expansionT > 0.05,
+                        child: Opacity(
+                          opacity: actionsOpacity,
+                          child: Transform.scale(
+                            scale: actionsScale,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                for (int i = 0; i < actionCount; i++) ...[
+                                  if (i > 0) const SizedBox(width: 10),
+                                  Container(
+                                    width: 60,
+                                    height: 60,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? cs.secondaryContainer
+                                          : cs.primaryContainer,
+                                      borderRadius: BorderRadius.circular(20),
+                                      boxShadow: widget.barShadow,
+                                    ),
+                                    child: IconTheme.merge(
+                                      data: IconThemeData(
+                                        color: isDark
+                                            ? cs.onSecondaryContainer
+                                            : cs.onPrimaryContainer,
+                                      ),
+                                      child: Center(child: actions![i]),
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  PositionedDirectional(
+                    start: 0,
+                    end: actionsTotalWidth * (1.0 - expansionT),
+                    top: 0,
+                    bottom: 0,
+                    child: Container(
+                      height: 60,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        color: widget.pillColor,
+                        borderRadius: BorderRadius.circular(999),
+                        boxShadow: widget.barShadow,
+                      ),
+                      child: LayoutBuilder(
+                        builder: (context, innerConstraints) {
+                          final innerWidth = innerConstraints.maxWidth;
+                          final buttonWidth = lerpDouble(
+                            48.0,
+                            innerWidth,
+                            expansionT,
+                          )!.clamp(48.0, innerWidth);
+                          final showLabel =
+                              expansionT > 0.30 && innerWidth > 140;
+                          final labelOpacity = ((expansionT - 0.30) / 0.55)
+                              .clamp(0.0, 1.0);
+
+                          return Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              IgnorePointer(
+                                child: Opacity(
+                                  opacity: titleOpacity,
+                                  child: Transform.translate(
+                                    offset: Offset(expansionT * 12, 0),
+                                    child: Center(
+                                      child: Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 56,
+                                        ),
+                                        child: Text(
+                                          widget.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          textAlign: TextAlign.center,
+                                          style: GoogleFonts.outfit(
+                                            fontSize: 17,
+                                            fontWeight: FontWeight.w700,
+                                            color: widget.pillForeground,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              Align(
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Semantics(
+                                  button: true,
+                                  label: backTooltip,
+                                  child: Tooltip(
+                                    message: backTooltip,
+                                    triggerMode: TooltipTriggerMode.manual,
+                                    child: Listener(
+                                      behavior: HitTestBehavior.opaque,
+                                      onPointerDown: (_) {
+                                        _didTriggerPop = false;
+                                        _expandForHold();
+                                      },
+                                      onPointerCancel: (_) {
+                                        if (!_didTriggerPop) {
+                                          _collapseHold();
+                                        }
+                                      },
+                                      onPointerUp: (_) {
+                                        scheduleMicrotask(() {
+                                          if (mounted && !_didTriggerPop) {
+                                            _collapseHold();
+                                          }
+                                        });
+                                      },
+                                      child: GestureDetector(
+                                        behavior: HitTestBehavior.opaque,
+                                        onTap: () =>
+                                            unawaited(_triggerBackPop()),
+                                        onLongPressStart: (_) =>
+                                            _expandForHold(),
+                                        onLongPressEnd: (_) =>
+                                            unawaited(_triggerBackPop()),
+                                        child: Material(
+                                        key: const ValueKey(
+                                          'settings-bottom-back-button',
+                                        ),
+                                        color: buttonBg,
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        clipBehavior: Clip.antiAlias,
+                                        child: SizedBox(
+                                          width: buttonWidth,
+                                          height: 48,
+                                          child: Center(
+                                            child: Row(
+                                              mainAxisSize: MainAxisSize.min,
+                                              children: [
+                                                Icon(
+                                                  Icons.arrow_back_rounded,
+                                                  color: buttonFg,
+                                                  size: 22,
+                                                ),
+                                                if (showLabel)
+                                                  Flexible(
+                                                    child: ClipRect(
+                                                      child: Align(
+                                                        alignment:
+                                                            AlignmentDirectional
+                                                                .centerStart,
+                                                        widthFactor:
+                                                            labelOpacity,
+                                                        child: Opacity(
+                                                          opacity: labelOpacity,
+                                                          child: Padding(
+                                                            padding:
+                                                                const EdgeInsetsDirectional.only(
+                                                                  start: 8,
+                                                                ),
+                                                            child: Text(
+                                                              backTooltip,
+                                                              maxLines: 1,
+                                                              overflow:
+                                                                  TextOverflow
+                                                                      .ellipsis,
+                                                              style:
+                                                                  GoogleFonts.outfit(
+                                                                    fontSize:
+                                                                        15,
+                                                                    fontWeight:
+                                                                        FontWeight
+                                                                            .w700,
+                                                                    color:
+                                                                        buttonFg,
+                                                                  ),
+                                                            ),
+                                                          ),
+                                                        ),
+                                                      ),
+                                                    ),
+                                                  ),
+                                              ],
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            ],
+                          );
+                        },
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        );
+      },
     );
   }
 }

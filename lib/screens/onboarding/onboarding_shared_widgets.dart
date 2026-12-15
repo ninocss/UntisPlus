@@ -16,11 +16,23 @@ class M3ExpressiveProgressHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final canGoBack = currentStep > 0 && onBack != null;
+    final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
+    final canGoBack = onBack != null;
+    final backTooltip = MaterialLocalizations.of(context).backButtonTooltip;
 
     return ThemedSurface(
-      borderRadius: BorderRadius.circular(_resolvedSurfaceCornerRadius(24)),
-      color: untisCardSurfaceColor(colors),
+      borderRadius: BorderRadius.circular(
+        _resolvedSurfaceCornerRadius(isExpressive ? 24 : tokens.surfaceRadius),
+      ),
+      color: isExpressive ? untisCardSurfaceColor(colors) : null,
+      border: Border.all(
+        color: tokens.id == AppThemeId.manga
+            ? colors.outline
+            : colors.outlineVariant.withValues(alpha: isExpressive ? 0.16 : 0.30),
+        width: tokens.borderWidth,
+      ),
+      respectSurfaceCornerPreference: false,
       showShadow: false,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
@@ -28,16 +40,25 @@ class M3ExpressiveProgressHeader extends StatelessWidget {
           children: [
             AnimatedOpacity(
               opacity: canGoBack ? 1.0 : 0.25,
-              duration: const Duration(milliseconds: 200),
+              duration: AppMotion.duration(
+                context,
+                const Duration(milliseconds: 200),
+              ),
               child: SizedBox(
                 width: 36,
                 height: 36,
                 child: IconButton(
-                  onPressed: canGoBack ? onBack : null,
+                  tooltip: canGoBack ? backTooltip : null,
+                  onPressed: canGoBack
+                      ? () {
+                          AppHaptics.selection();
+                          onBack!();
+                        }
+                      : null,
                   padding: EdgeInsets.zero,
                   icon: Icon(
-                    Icons.arrow_back_ios_new_rounded,
-                    size: 18,
+                    Icons.arrow_back_rounded,
+                    size: 20,
                     color: colors.onSurface,
                   ),
                 ),
@@ -52,15 +73,18 @@ class M3ExpressiveProgressHeader extends StatelessWidget {
                   return Expanded(
                     flex: isActive ? 3 : 1,
                     child: AnimatedContainer(
-                      duration: const Duration(milliseconds: 380),
-                      curve: Curves.easeOutBack,
+                      duration: AppMotion.duration(
+                        context,
+                        const Duration(milliseconds: 300),
+                      ),
+                      curve: Curves.easeOutCubic,
                       margin: const EdgeInsets.symmetric(horizontal: 2.5),
                       height: 6,
                       decoration: BoxDecoration(
                         color: isActive
                             ? colors.primary
                             : isDone
-                            ? colors.primary.withValues(alpha: 0.5)
+                            ? colors.primary.withValues(alpha: 0.45)
                             : colors.surfaceContainerHighest,
                         borderRadius: BorderRadius.circular(99),
                       ),
@@ -78,9 +102,8 @@ class M3ExpressiveProgressHeader extends StatelessWidget {
               ),
               child: Text(
                 '${currentStep + 1}/$totalSteps',
-                style: untisThemeTextStyle(
-                  context,
-                  fontWeight: FontWeight.w700,
+                style: GoogleFonts.outfit(
+                  fontWeight: FontWeight.w800,
                   fontSize: 12.5,
                   color: colors.onPrimaryContainer,
                 ),
@@ -157,9 +180,19 @@ class M3PillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
     final shape = RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(28),
+      borderRadius: BorderRadius.circular(
+        isExpressive ? 28 : tokens.controlRadius,
+      ),
     );
+    final handlePressed = isLoading || onPressed == null
+        ? null
+        : () {
+            AppHaptics.selection();
+            onPressed!();
+          };
 
     final child = isLoading
         ? SizedBox(
@@ -181,11 +214,9 @@ class M3PillButton extends StatelessWidget {
                   label,
                   overflow: TextOverflow.ellipsis,
                   maxLines: 1,
-                  style: untisThemeTextStyle(
-                    context,
-                    display: true,
+                  style: GoogleFonts.outfit(
                     fontSize: 15.5,
-                    fontWeight: FontWeight.w700,
+                    fontWeight: FontWeight.w800,
                     color: isPrimary
                         ? colors.onPrimary
                         : colors.onSecondaryContainer,
@@ -204,7 +235,7 @@ class M3PillButton extends StatelessWidget {
       width: double.infinity,
       child: isPrimary
           ? FilledButton(
-              onPressed: isLoading ? null : onPressed,
+              onPressed: handlePressed,
               style: FilledButton.styleFrom(
                 backgroundColor: colors.primary,
                 foregroundColor: colors.onPrimary,
@@ -215,10 +246,10 @@ class M3PillButton extends StatelessWidget {
               child: child,
             )
           : FilledButton.tonal(
-              onPressed: isLoading ? null : onPressed,
+              onPressed: handlePressed,
               style: FilledButton.styleFrom(
                 backgroundColor: colors.secondaryContainer.withValues(
-                  alpha: 0.8,
+                  alpha: 0.85,
                 ),
                 foregroundColor: colors.onSecondaryContainer,
                 shape: shape,

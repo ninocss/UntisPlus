@@ -1,8 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:untisplus/main.dart';
 
 void main() {
+  setUpAll(() {
+    GoogleFonts.config.allowRuntimeFetching = false;
+  });
+
   testWidgets('M3ExpressiveProgressHeader renders step counter and back button', (
     tester,
   ) async {
@@ -24,6 +29,29 @@ void main() {
     expect(find.text('3/5'), findsOneWidget);
     expect(find.byType(IconButton), findsOneWidget);
 
+    await tester.tap(find.byType(IconButton));
+    expect(backPressed, isTrue);
+  });
+
+  testWidgets('M3ExpressiveProgressHeader back button works at step 0 when onBack is provided', (
+    tester,
+  ) async {
+    var backPressed = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(useMaterial3: true),
+        home: Scaffold(
+          body: M3ExpressiveProgressHeader(
+            currentStep: 0,
+            totalSteps: 1,
+            onBack: () => backPressed = true,
+          ),
+        ),
+      ),
+    );
+
+    expect(find.text('1/1'), findsOneWidget);
     await tester.tap(find.byType(IconButton));
     expect(backPressed, isTrue);
   });
@@ -64,12 +92,11 @@ void main() {
     );
 
     expect(find.text('Card Content'), findsOneWidget);
-    final container = tester.widget<Container>(find.descendant(
+    final surface = tester.widget<ThemedSurface>(find.descendant(
       of: find.byType(M3ExpressiveCard),
-      matching: find.byType(Container),
+      matching: find.byType(ThemedSurface),
     ).first);
-    final decoration = container.decoration as BoxDecoration;
-    expect(decoration.borderRadius, BorderRadius.circular(28));
+    expect(surface.borderRadius, BorderRadius.circular(28));
   });
 
   testWidgets('M3StepContainer renders header, content and footer', (tester) async {

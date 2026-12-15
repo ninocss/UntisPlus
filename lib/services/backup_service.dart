@@ -35,7 +35,6 @@ class BackupService {
   static const Set<String> _intKeys = {
     'themeMode',
     'backgroundAnimationStyle',
-    'pageTransition',
     'surfaceCornerMode',
     'surfaceCornerRadius',
     'headerStyle',
@@ -253,9 +252,6 @@ class BackupService {
         }
         if (key == 'backgroundAnimationStyle') {
           normalized = normalized.clamp(0, 10);
-        }
-        if (key == 'pageTransition') {
-          normalized = normalized.clamp(0, 8);
         }
         if (key == 'headerStyle') {
           normalized = normalized.clamp(0, 2);

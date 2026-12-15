@@ -466,67 +466,72 @@ class _GradesTrackerPageState extends State<GradesTrackerPage> {
 
     final content = _loading
         ? const UntisLoadingState(topPadding: 0)
-        : visibleGradeCount == 0
-        ? buildUnifiedEmptyState(
-            context: context,
-            icon: Icons.auto_graph_rounded,
-            title: l.gradesNone,
-            hint: l.gradesNoneHint,
-            action: FilledButton.icon(
-              onPressed: () {
-                AppHaptics.selection();
-                showAddGradeDialog();
-              },
-              icon: const Icon(Icons.add_rounded),
-              label: Text(
-                l.gradesAddTitle,
-                style: GoogleFonts.outfit(
-                  fontWeight: FontWeight.w800,
-                  fontSize: 15,
-                ),
-              ),
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: UntisSpacing.xxl,
-                  vertical: UntisSpacing.lg,
-                ),
-                shape: _legacyButtonShape(context, 20),
-              ),
-            ),
-          )
         : UntisScrollBody(
             isTabPage: !widget.standalone,
-            children: [
-              buildSectionHeader(
-                context,
-                l.gradesAverage,
-                Icons.auto_graph_rounded,
-                count: visibleGradeCount,
-                trailing: UntisGradeBadge(
-                  value: _overallAverage,
-                  isAverage: true,
-                  size: UntisGradeBadgeSize.compact,
-                ),
-              ),
-              const SizedBox(height: UntisSpacing.sm),
-              UntisAdaptiveCardGrid(
-                cards: subjects.asMap().entries.map((entry) {
-                  final index = entry.key;
-                  final subj = entry.value;
-                  final subjGrades = grouped[subj]!
-                    ..sort((a, b) => b.date.compareTo(a.date));
-                  final avg = _calculateAverage(subjGrades);
-                  return _springEntry(
-                    key: ValueKey('grade_subject_$subj'),
-                    duration: Duration(
-                      milliseconds: (400 + index * 45).clamp(400, 600).toInt(),
+            emptyState: visibleGradeCount == 0
+                ? buildUnifiedEmptyState(
+                    context: context,
+                    icon: Icons.auto_graph_outlined,
+                    title: l.gradesNone,
+                    hint: l.gradesNoneHint,
+                    action: FilledButton.icon(
+                      onPressed: () {
+                        AppHaptics.selection();
+                        showAddGradeDialog();
+                      },
+                      icon: const Icon(Icons.add_rounded, size: 18),
+                      label: Text(
+                        l.gradesAddTitle,
+                        style: GoogleFonts.outfit(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                      style: FilledButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: UntisSpacing.xxl,
+                          vertical: UntisSpacing.lg,
+                        ),
+                        shape: _legacyButtonShape(context, 20),
+                      ),
                     ),
-                    offsetY: 20,
-                    child: _buildSubjectCard(cs, subj, subjGrades, avg),
-                  );
-                }).toList(),
-              ),
-            ],
+                  )
+                : null,
+            children: visibleGradeCount == 0
+                ? const <Widget>[]
+                : [
+                    buildSectionHeader(
+                      context,
+                      l.gradesAverage,
+                      Icons.auto_graph_rounded,
+                      count: visibleGradeCount,
+                      trailing: UntisGradeBadge(
+                        value: _overallAverage,
+                        isAverage: true,
+                        size: UntisGradeBadgeSize.compact,
+                      ),
+                    ),
+                    const SizedBox(height: UntisSpacing.sm),
+                    UntisAdaptiveCardGrid(
+                      cards: subjects.asMap().entries.map((entry) {
+                        final index = entry.key;
+                        final subj = entry.value;
+                        final subjGrades = grouped[subj]!
+                          ..sort((a, b) => b.date.compareTo(a.date));
+                        final avg = _calculateAverage(subjGrades);
+                        return _springEntry(
+                          key: ValueKey('grade_subject_$subj'),
+                          duration: Duration(
+                            milliseconds: (400 + index * 45)
+                                .clamp(400, 600)
+                                .toInt(),
+                          ),
+                          offsetY: 20,
+                          child: _buildSubjectCard(cs, subj, subjGrades, avg),
+                        );
+                      }).toList(),
+                    ),
+                  ],
           );
 
     if (!widget.standalone) return content;
@@ -557,170 +562,160 @@ class _GradesTrackerPageState extends State<GradesTrackerPage> {
     final l = appL10nFor(appLocaleNotifier.value);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final color = _autoLessonColor(subject, isDark);
+    final tokens = untisThemeTokensOf(context);
+    final isExpressive = _usesExpressiveComponents(context);
+    final inkColor = isDark
+        ? Color.alphaBlend(color.withValues(alpha: 0.85), Colors.white)
+        : Color.alphaBlend(Colors.black.withValues(alpha: 0.65), color);
 
-    final isDefault = untisThemeTokensOf(context).id == AppThemeId.defaultTheme;
-
-    return UntisSurfaceCard(
-      padding: EdgeInsets.zero,
-      borderRadius: UntisRadius.card,
-      color: isDefault
-          ? untisCardSurfaceColor(cs)
-          : cs.surfaceContainerLow.withValues(alpha: 0.5),
-      border: Border.all(
-        color: cs.outlineVariant.withValues(alpha: isDefault ? 0.18 : 0.3),
-        width: 1.2,
+    return ExpressiveSubjectCard(
+      subject: subject,
+      displayTitle: _displaySubject(subject),
+      subjectIcon: _customSubjectIcon(subject),
+      accentColor: color,
+      useExpressiveStyle: isExpressive,
+      fallbackRadius: tokens.surfaceRadius,
+      fallbackSurfaceColor: isExpressive
+          ? null
+          : cs.surfaceContainerLow.withValues(alpha: 0.65),
+      fallbackBorder: isExpressive
+          ? null
+          : Border.all(
+              color: tokens.id == AppThemeId.manga
+                  ? cs.outline
+                  : cs.outlineVariant.withValues(alpha: 0.30),
+              width: tokens.borderWidth,
+            ),
+      subtitle: Text(
+        l.gradesCountLabel(grades.length),
+        style: GoogleFonts.outfit(
+          fontSize: 12.5,
+          fontWeight: FontWeight.w600,
+          color: inkColor.withValues(alpha: 0.78),
+        ),
       ),
-      showShadow: true,
-      respectSurfaceCornerPreference: true,
-      clipContent: true,
-      child: Column(
+      trailing: UntisGradeBadge(
+        value: average,
+        isAverage: true,
+        size: UntisGradeBadgeSize.medium,
+      ),
+      body: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  color.withValues(alpha: isDark ? 0.22 : 0.14),
-                  color.withValues(alpha: isDark ? 0.06 : 0.02),
-                ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-              ),
-            ),
-            child: Row(
-              children: [
-                UntisIconBadge(
-                  icon: _customSubjectIcon(subject),
-                  monogram: subject,
-                  color: Colors.white,
-                  backgroundColor: color,
-                  size: 46,
-                  iconSize: 24,
-                  borderRadius: 15,
-                  showGlow: true,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        _displaySubject(subject),
-                        style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w900,
-                          fontSize: 19,
-                          color: cs.onSurface,
-                          letterSpacing: -0.3,
-                        ),
+          for (var index = 0; index < grades.length; index++) ...[
+            if (index > 0) const SizedBox(height: 6),
+            Builder(
+              builder: (context) {
+                final g = grades[index];
+                return ClipRRect(
+                  borderRadius: BorderRadius.circular(16),
+                  child: Dismissible(
+                    key: Key(g.id),
+                    direction: DismissDirection.endToStart,
+                    background: Container(
+                      alignment: Alignment.centerRight,
+                      padding: const EdgeInsets.only(right: 20),
+                      decoration: BoxDecoration(
+                        color: cs.error.withValues(alpha: 0.88),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        l.gradesCountLabel(grades.length),
-                        style: GoogleFonts.outfit(
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w600,
-                          color: cs.onSurfaceVariant,
-                        ),
+                      child: const Icon(
+                        Icons.delete_rounded,
+                        color: Colors.white,
                       ),
-                    ],
-                  ),
-                ),
-                UntisGradeBadge(
-                  value: average,
-                  isAverage: true,
-                  size: UntisGradeBadgeSize.medium,
-                ),
-              ],
-            ),
-          ),
-          ListView.separated(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: grades.length,
-            padding: EdgeInsets.zero,
-            separatorBuilder: (context, index) => Divider(
-              height: 1,
-              indent: 20,
-              endIndent: 20,
-              color: cs.outlineVariant.withValues(alpha: 0.2),
-            ),
-            itemBuilder: (context, index) {
-              final g = grades[index];
-              return Dismissible(
-                key: Key(g.id),
-                direction: DismissDirection.endToStart,
-                background: Container(
-                  alignment: Alignment.centerRight,
-                  padding: const EdgeInsets.only(right: 24),
-                  decoration: BoxDecoration(
-                    color: cs.error.withValues(alpha: 0.85),
-                  ),
-                  child: const Icon(Icons.delete_rounded, color: Colors.white),
-                ),
-                onDismissed: (_) {
-                  setState(() => _grades.removeWhere((item) => item.id == g.id));
-                  _saveGrades();
-                  AppHaptics.confirmation();
-                },
-                child: Material(
-                  type: MaterialType.transparency,
-                  child: ListTile(
-                    onTap: () {
-                      AppHaptics.selection();
-                      showAddGradeDialog(g);
+                    ),
+                    onDismissed: (_) {
+                      setState(
+                        () => _grades.removeWhere((item) => item.id == g.id),
+                      );
+                      _saveGrades();
+                      AppHaptics.confirmation();
                     },
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 18,
-                      vertical: 6,
-                    ),
-                    leading: UntisGradeBadge(
-                      value: g.value,
-                      size: UntisGradeBadgeSize.medium,
-                    ),
-                    title: Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            g.type.isNotEmpty ? g.type : l.gradesTypeSingle,
-                            style: GoogleFonts.outfit(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 14.5,
-                              color: cs.onSurface,
-                            ),
+                    child: Material(
+                      color: inkColor.withValues(alpha: isDark ? 0.13 : 0.08),
+                      borderRadius: BorderRadius.circular(16),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () {
+                          AppHaptics.selection();
+                          showAddGradeDialog(g);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
+                          child: Row(
+                            children: [
+                              UntisGradeBadge(
+                                value: g.value,
+                                size: UntisGradeBadgeSize.medium,
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            g.type.isNotEmpty
+                                                ? g.type
+                                                : l.gradesTypeSingle,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: GoogleFonts.outfit(
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 14.5,
+                                              color: cs.onSurface,
+                                            ),
+                                          ),
+                                        ),
+                                        if (g.weight != 1.0) ...[
+                                          const SizedBox(width: 8),
+                                          UntisBadge.tag(
+                                            label:
+                                                '${l.gradesWeightLabelShort}: ${g.weight}',
+                                            color: inkColor,
+                                            backgroundColor: inkColor
+                                                .withValues(
+                                                  alpha: isDark ? 0.22 : 0.14,
+                                                ),
+                                          ),
+                                        ],
+                                      ],
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      DateFormat(
+                                        'dd. MMMM yyyy',
+                                        _icuLocale(appLocaleNotifier.value),
+                                      ).format(g.date),
+                                      style: GoogleFonts.outfit(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w600,
+                                        color: inkColor.withValues(alpha: 0.78),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Icon(
+                                Icons.edit_note_rounded,
+                                size: 20,
+                                color: inkColor.withValues(alpha: 0.55),
+                              ),
+                            ],
                           ),
                         ),
-                        if (g.weight != 1.0)
-                          UntisBadge.tag(
-                            label: '${l.gradesWeightLabelShort}: ${g.weight}',
-                            color: cs.primary,
-                            backgroundColor: cs.primaryContainer.withValues(
-                              alpha: 0.5,
-                            ),
-                          ),
-                      ],
-                    ),
-                    subtitle: Text(
-                      DateFormat(
-                        'dd. MMMM yyyy',
-                        _icuLocale(appLocaleNotifier.value),
-                      ).format(g.date),
-                      style: GoogleFonts.outfit(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: cs.onSurfaceVariant,
                       ),
                     ),
-                    trailing: Icon(
-                      Icons.edit_note_rounded,
-                      size: 20,
-                      color: cs.onSurfaceVariant.withValues(alpha: 0.4),
-                    ),
                   ),
-                ),
-              );
-            },
-          ),
-          const SizedBox(height: 6),
+                );
+              },
+            ),
+          ],
         ],
       ),
     );

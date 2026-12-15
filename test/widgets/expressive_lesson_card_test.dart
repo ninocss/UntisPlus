@@ -344,7 +344,7 @@ void main() {
       expect(find.text('B202'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('expressive-lesson-now-dot')),
-        findsOneWidget,
+        findsNothing,
       );
       expect(tester.takeException(), isNull);
     },

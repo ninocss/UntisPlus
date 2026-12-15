@@ -592,31 +592,6 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                                 ),
                               ),
                             Padding(padding: effectivePadding, child: content),
-                            if (widget.isNow && !isHeightMinimal)
-                              Positioned(
-                                top: 7,
-                                right: 8,
-                                child: Container(
-                                  key: const ValueKey(
-                                    'expressive-lesson-now-dot',
-                                  ),
-                                  width: 7,
-                                  height: 7,
-                                  decoration: BoxDecoration(
-                                    color: primaryColor,
-                                    shape: BoxShape.circle,
-                                    boxShadow: [
-                                      BoxShadow(
-                                        color: primaryColor.withValues(
-                                          alpha: 0.35,
-                                        ),
-                                        blurRadius: 4,
-                                        spreadRadius: 1.5,
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ),
                           ],
                         );
                       },

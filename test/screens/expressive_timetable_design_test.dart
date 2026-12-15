@@ -112,7 +112,7 @@ void main() {
       expect(find.text('Wirtschaftslehre'), findsOneWidget);
       expect(
         find.byKey(const ValueKey('expressive-lesson-now-dot')),
-        findsOneWidget,
+        findsNothing,
       );
     },
   );

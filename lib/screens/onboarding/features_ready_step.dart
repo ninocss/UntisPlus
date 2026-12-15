@@ -14,16 +14,29 @@ class FeaturesReadyStep extends StatelessWidget {
 
     final features = [
       (
-        Icons.calendar_month_rounded,
+        Icons.watch_later_rounded,
         l.onboardingFeatureTimetableTitle,
         l.onboardingFeatureTimetableDesc,
         colors.primary,
       ),
       (
-        Icons.draw_rounded,
+        Icons.assignment_rounded,
         l.onboardingFeatureExamsTitle,
         l.onboardingFeatureExamsDesc,
         colors.secondary,
+      ),
+      if (aiEnabledNotifier.value)
+        (
+          Icons.auto_awesome_rounded,
+          l.onboardingFeatureAiTitle,
+          l.onboardingFeatureAiDesc,
+          colors.tertiary,
+        ),
+      (
+        Icons.notifications_active_rounded,
+        l.onboardingFeatureNotifyTitle,
+        l.onboardingFeatureNotifyDesc,
+        colors.primary,
       ),
     ];
 
@@ -32,7 +45,6 @@ class FeaturesReadyStep extends StatelessWidget {
         child: Column(
           children: [
             const SizedBox(height: 20),
-            // Celebration Emblem
             Container(
               width: 88,
               height: 88,
@@ -65,9 +77,7 @@ class FeaturesReadyStep extends StatelessWidget {
             Text(
               l.onboardingReadyTitle,
               textAlign: TextAlign.center,
-              style: untisThemeTextStyle(
-                context,
-                display: true,
+              style: GoogleFonts.outfit(
                 fontSize: 28,
                 fontWeight: FontWeight.w900,
                 letterSpacing: -0.6,
@@ -80,8 +90,7 @@ class FeaturesReadyStep extends StatelessWidget {
               child: Text(
                 l.onboardingReadySubtitle,
                 textAlign: TextAlign.center,
-                style: untisThemeTextStyle(
-                  context,
+                style: GoogleFonts.outfit(
                   fontSize: 14.5,
                   fontWeight: FontWeight.w500,
                   color: colors.onSurfaceVariant,
@@ -100,7 +109,7 @@ class FeaturesReadyStep extends StatelessWidget {
                     iconBackgroundColor: accent.withValues(alpha: 0.15),
                     title: title,
                     subtitle: desc,
-                    trailing: null,
+                    trailing: const SizedBox.shrink(),
                   ),
               ],
             ),

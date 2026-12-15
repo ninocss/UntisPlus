@@ -368,5 +368,250 @@ void main() {
         expect(find.text('Locked'), findsOneWidget);
       },
     );
+
+    testWidgets(
+      'right-edge predictive back cancel keeps negative dx and returns cleanly to zero',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              pageTransitionsTheme: const PageTransitionsTheme(
+                builders: <TargetPlatform, PageTransitionsBuilder>{
+                  TargetPlatform.android:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.windows:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.linux:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.macOS:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.iOS:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                },
+              ),
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const Scaffold(body: Center(child: Text('RightEdge'))),
+                        ),
+                      );
+                    },
+                    child: const Text('Go'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        await tester.tap(find.text('Go'));
+        await tester.pumpAndSettle();
+
+        await _sendBackGesture(binding, 'startBackGesture', <String, dynamic>{
+          'touchOffset': <double>[390.0, 300.0],
+          'progress': 0.0,
+          'swipeEdge': 1,
+        });
+        await tester.pump();
+
+        await _sendBackGesture(
+          binding,
+          'updateBackGestureProgress',
+          <String, dynamic>{
+            'touchOffset': <double>[280.0, 300.0],
+            'progress': 0.5,
+            'swipeEdge': 1,
+          },
+        );
+        await tester.pump();
+
+        final rightWhileDragging = tester.getTopLeft(find.text('RightEdge')).dx;
+        expect(rightWhileDragging, lessThan(tester.getSize(find.byType(MaterialApp)).width / 2));
+
+        await _sendBackGesture(binding, 'cancelBackGesture');
+        await tester.pump(const Duration(milliseconds: 50));
+
+        // During cancel animation, dx must remain <= centered rest position (never flip positive).
+        final centerX = tester.getCenter(find.byType(Scaffold).last).dx;
+        expect(centerX, lessThanOrEqualTo(400.1));
+
+        await tester.pumpAndSettle();
+        expect(find.text('RightEdge'), findsOneWidget);
+        expect(find.byType(BackdropFilter), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'underlying route stays untransformed and commit at progress 1.0 pops cleanly',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              pageTransitionsTheme: const PageTransitionsTheme(
+                builders: <TargetPlatform, PageTransitionsBuilder>{
+                  TargetPlatform.android:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.windows:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.linux:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.macOS:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.iOS:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                },
+              ),
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) =>
+                              const Scaffold(body: Center(child: Text('TopPage'))),
+                        ),
+                      );
+                    },
+                    child: const Text('Underlying'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final restTopLeft = tester.getTopLeft(find.text('Underlying'));
+        await tester.tap(find.text('Underlying'));
+        await tester.pumpAndSettle();
+
+        await _sendBackGesture(binding, 'startBackGesture', <String, dynamic>{
+          'touchOffset': <double>[5.0, 300.0],
+          'progress': 0.0,
+          'swipeEdge': 0,
+        });
+        await tester.pump();
+        await _sendBackGesture(
+          binding,
+          'updateBackGestureProgress',
+          <String, dynamic>{
+            'touchOffset': <double>[300.0, 300.0],
+            'progress': 1.0,
+            'swipeEdge': 0,
+          },
+        );
+        await tester.pump();
+
+        expect(tester.getTopLeft(find.text('Underlying')), equals(restTopLeft));
+
+        await _sendBackGesture(binding, 'commitBackGesture');
+        await tester.pumpAndSettle();
+
+        expect(find.text('TopPage'), findsNothing);
+        expect(find.text('Underlying'), findsOneWidget);
+        expect(tester.getTopLeft(find.text('Underlying')), equals(restTopLeft));
+      },
+    );
+
+    testWidgets(
+      'right-edge predictive back commit slides outgoing route completely offscreen to the left without snapping back',
+      (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: ThemeData(
+              pageTransitionsTheme: const PageTransitionsTheme(
+                builders: <TargetPlatform, PageTransitionsBuilder>{
+                  TargetPlatform.android:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.windows:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.linux:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.macOS:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                  TargetPlatform.iOS:
+                      app.ProgressiveBackPageTransitionsBuilder(),
+                },
+              ),
+            ),
+            home: Builder(
+              builder: (context) => Scaffold(
+                body: Center(
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const Scaffold(
+                            body: Center(child: Text('CommittedLeft')),
+                          ),
+                        ),
+                      );
+                    },
+                    child: const Text('Underlying'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final screenWidth = tester.getSize(find.byType(MaterialApp)).width;
+        await tester.tap(find.text('Underlying'));
+        await tester.pumpAndSettle();
+
+        final restLeft = tester.getTopLeft(find.byType(Scaffold).last).dx;
+
+        await _sendBackGesture(binding, 'startBackGesture', <String, dynamic>{
+          'touchOffset': <double>[390.0, 300.0],
+          'progress': 0.0,
+          'swipeEdge': 1,
+        });
+        await tester.pump();
+
+        await _sendBackGesture(
+          binding,
+          'updateBackGestureProgress',
+          <String, dynamic>{
+            'touchOffset': <double>[260.0, 300.0],
+            'progress': 0.45,
+            'swipeEdge': 1,
+          },
+        );
+        await tester.pump();
+
+        final dragLeft = tester.getTopLeft(find.byType(Scaffold).last).dx;
+        expect(dragLeft, lessThan(restLeft));
+
+        await _sendBackGesture(binding, 'commitBackGesture');
+        await tester.pump();
+        final frame0Left = tester.getTopLeft(find.byType(Scaffold).last).dx;
+        // Must never snap back to restLeft (0.0) on commit start.
+        expect(frame0Left, lessThan(restLeft - 5.0));
+
+        await tester.pump(const Duration(milliseconds: 40));
+        final frame40Left = tester.getTopLeft(find.byType(Scaffold).last).dx;
+        expect(frame40Left, lessThanOrEqualTo(frame0Left));
+
+        await tester.pump(const Duration(milliseconds: 80));
+        final frame120Left = tester.getTopLeft(find.byType(Scaffold).last).dx;
+        expect(frame120Left, lessThan(frame40Left));
+
+        await tester.pump(const Duration(milliseconds: 80));
+        final frame200Left = tester.getTopLeft(find.byType(Scaffold).last).dx;
+        expect(frame200Left, lessThan(frame120Left));
+        expect(frame200Left, lessThan(-screenWidth * 0.5));
+
+        await tester.pumpAndSettle();
+        expect(find.text('CommittedLeft'), findsNothing);
+        expect(find.text('Underlying'), findsOneWidget);
+      },
+    );
   });
 }

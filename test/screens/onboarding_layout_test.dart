@@ -96,4 +96,45 @@ void main() {
       );
     },
   );
+
+  testWidgets(
+    'OnboardingFlow disables aiEnabledNotifier when continuing without AI',
+    (tester) async {
+      aiEnabledNotifier.value = true;
+      backgroundAnimationsNotifier.value = false;
+      addTearDown(() {
+        aiEnabledNotifier.value = true;
+        backgroundAnimationsNotifier.value = false;
+      });
+
+      SharedPreferences.setMockInitialValues({
+        'onboardingCheckpoint': 3,
+        'demoMode': true,
+      });
+      final prefs = await SharedPreferences.getInstance();
+      await SettingsStore.initialize(preferences: prefs);
+      demoModeNotifier.value = true;
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: OnboardingFlow(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      final skipButton = find.text('Ohne KI fortfahren');
+      expect(skipButton, findsOneWidget);
+      await tester.tap(skipButton);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      expect(aiEnabledNotifier.value, isFalse);
+      expect(prefs.getBool('aiEnabled'), isFalse);
+    },
+  );
 }
