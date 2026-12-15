@@ -784,14 +784,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     _mergedSelectionSignature = _currentMergedSelectionSignature();
     untisAccountsNotifier.addListener(_onAccountsChanged);
     customExamsNotifier.addListener(_onHiddenSubjectsChanged);
-    final hasActiveAccount =
-        (activeUntisAccountId != null &&
-            untisAccountsNotifier.value.any(
-              (account) =>
-                  account.id == activeUntisAccountId &&
-                  _accountCanSignIn(account, untisAccountsNotifier.value),
-            )) ||
-        sessionID.isNotEmpty;
+    accountCredentialsRestoredNotifier.addListener(_onCredentialsRestored);
+    final hasActiveAccount = hasUsableActiveAccount || sessionID.isNotEmpty;
     if (hasActiveAccount || demoModeNotifier.value) {
       _fetchFullWeek();
     }
@@ -2893,6 +2887,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   @override
   void dispose() {
     untisAccountsNotifier.removeListener(_onAccountsChanged);
+    accountCredentialsRestoredNotifier.removeListener(_onCredentialsRestored);
     hiddenSubjectsNotifier.removeListener(_onHiddenSubjectsChanged);
     subjectColorsNotifier.removeListener(_onHiddenSubjectsChanged);
     subjectPresentationsNotifier.removeListener(_onHiddenSubjectsChanged);
@@ -4773,6 +4768,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       merged.id,
       for (final source in merged.mergedSources) source.signature,
     ].join(';');
+  }
+
+  /// Credentials that were unreadable at launch are available now; replace the
+  /// cached/offline week with a fresh one.
+  void _onCredentialsRestored() {
+    if (!mounted || demoModeNotifier.value || _viewingClassId != null) return;
+    unawaited(_fetchFullWeek(silent: true));
   }
 
   /// Applies a changed lesson selection of the active merged account: removed

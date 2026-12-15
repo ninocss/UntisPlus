@@ -83,6 +83,32 @@ void main() {
     );
   });
 
+  test('writeAndVerifyAccount never replaces secrets with nothing', () async {
+    await CredentialVault.instance.writeAccount(
+      accountId: 'account-a',
+      credentials: const AccountCredentials(
+        password: 'secret',
+        credentialMode: 'password',
+        sessionId: 'session',
+      ),
+    );
+
+    expect(
+      await CredentialVault.instance.writeAndVerifyAccount(
+        accountId: 'account-a',
+        credentials: const AccountCredentials(
+          password: '',
+          credentialMode: 'password',
+          sessionId: '',
+        ),
+      ),
+      isTrue,
+    );
+    final stored = await CredentialVault.instance.readAccount('account-a');
+    expect(stored.password, 'secret');
+    expect(stored.sessionId, 'session');
+  });
+
   test(
     'removes a legacy API key only after verified secure migration',
     () async {
