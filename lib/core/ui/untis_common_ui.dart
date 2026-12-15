@@ -109,7 +109,7 @@ Widget buildUnifiedEmptyState({
           Text(
             title,
             textAlign: TextAlign.center,
-            style: GoogleFonts.outfit(
+            style: untisOutfit(
               fontSize: compact ? 17 : 20,
               fontWeight: FontWeight.w800,
               color: cs.onSurface,
@@ -123,7 +123,7 @@ Widget buildUnifiedEmptyState({
               child: Text(
                 hint,
                 textAlign: TextAlign.center,
-                style: GoogleFonts.outfit(
+                style: untisOutfit(
                   fontSize: compact ? 13 : 14,
                   color: cs.onSurfaceVariant,
                   height: 1.35,
@@ -297,7 +297,7 @@ class UntisStatusBanner extends StatelessWidget {
               Expanded(
                 child: Text(
                   message,
-                  style: GoogleFonts.outfit(
+                  style: untisOutfit(
                     color: fg,
                     fontWeight: FontWeight.w700,
                     fontSize: 14,
@@ -500,7 +500,7 @@ class UntisIconBadge extends StatelessWidget {
           : monogram != null
           ? Text(
               monogram!.isNotEmpty ? monogram![0].toUpperCase() : '?',
-              style: GoogleFonts.outfit(
+              style: untisOutfit(
                 color: color,
                 fontWeight: FontWeight.w900,
                 fontSize: size * 0.48,
@@ -740,7 +740,7 @@ class UntisGradeBadge extends StatelessWidget {
         ),
         child: Text(
           formatted,
-          style: GoogleFonts.outfit(
+          style: untisOutfit(
             fontWeight: FontWeight.w900,
             fontSize: isCompact ? 13 : 19,
             color: gradeColor,
@@ -774,7 +774,7 @@ class UntisGradeBadge extends StatelessWidget {
       alignment: Alignment.center,
       child: Text(
         formatted,
-        style: GoogleFonts.outfit(
+        style: untisOutfit(
           fontWeight: FontWeight.w900,
           fontSize: fontSize,
           color: gradeColor,
@@ -846,7 +846,7 @@ class UntisSearchBar extends StatelessWidget {
         onSubmitted: onSubmitted,
         textInputAction: textInputAction,
         textAlignVertical: TextAlignVertical.center,
-        style: GoogleFonts.outfit(
+        style: untisOutfit(
           fontSize: 15,
           fontWeight: FontWeight.w500,
           color: cs.onSurface,
@@ -856,7 +856,7 @@ class UntisSearchBar extends StatelessWidget {
           filled: false,
           fillColor: Colors.transparent,
           hintText: hintText,
-          hintStyle: GoogleFonts.outfit(
+          hintStyle: untisOutfit(
             fontSize: 15,
             fontWeight: FontWeight.w500,
             color: cs.onSurfaceVariant.withValues(alpha: 0.75),

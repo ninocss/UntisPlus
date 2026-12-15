@@ -359,7 +359,8 @@ Future<void> _migrateAiPromptSettingsV2(SharedPreferences prefs) async {
   final stored = aiSystemPromptTemplate.trim();
   if (stored.isNotEmpty) {
     final isLegacyDefault = ['de', 'en', 'es', 'fr'].any(
-      (code) => _legacyDefaultAiPromptTemplate(appL10nFor(code)).trim() == stored,
+      (code) =>
+          _legacyDefaultAiPromptTemplate(appL10nFor(code)).trim() == stored,
     );
     if (isLegacyDefault) {
       aiSystemPromptTemplate = '';
@@ -367,6 +368,60 @@ Future<void> _migrateAiPromptSettingsV2(SharedPreferences prefs) async {
     }
   }
   await prefs.setBool('aiPromptMigratedV2', true);
+}
+
+Future<void>? _pendingAiHydration;
+
+void registerPendingAiHydration(Future<void> future) {
+  _pendingAiHydration = future;
+}
+
+Future<void> ensureAiPreferencesReady() =>
+    _pendingAiHydration ?? Future<void>.value();
+
+/// Synchronously populates non-secret AI configuration from [prefs] so the
+/// first frame can render immediately without waiting for keystore decryption
+/// or local model file checks.
+void loadAiSyncPreferences(SharedPreferences prefs) {
+  aiProvider = _normalizeAiProvider(
+    prefs.getString('aiProvider') ?? aiProvider,
+  );
+  aiCustomCompatibility = _normalizeAiCustomCompatibility(
+    prefs.getString('aiCustomCompatibility') ?? aiCustomCompatibility,
+  );
+  aiCustomBaseUrl = prefs.getString('aiCustomBaseUrl') ?? aiCustomBaseUrl;
+  aiSystemPromptTemplate =
+      prefs.getString('aiSystemPromptTemplate') ?? aiSystemPromptTemplate;
+  aiLocalModelPath = prefs.getString('aiLocalModelPath') ?? aiLocalModelPath;
+  aiTemperature = prefs.getDouble('aiTemperature') ?? aiTemperature;
+  aiMaxTokens = prefs.getInt('aiMaxTokens') ?? aiMaxTokens;
+  aiTopP = prefs.getDouble('aiTopP') ?? aiTopP;
+  aiCustomModel = prefs.getString('aiCustomModel') ?? aiCustomModel;
+  aiCustomInstructions =
+      prefs.getString('aiCustomInstructions') ?? aiCustomInstructions;
+  aiShareGrades = prefs.getBool('aiShareGrades') ?? aiShareGrades;
+
+  final savedModel = prefs.getString('aiModel') ?? '';
+  if (_normalizeAiProvider(aiProvider) == 'custom') {
+    aiModel = savedModel.isNotEmpty ? savedModel : aiCustomModel;
+    return;
+  }
+  final availableModels = _modelsForProvider(
+    aiProvider,
+    customCompatibility: aiCustomCompatibility,
+  );
+  aiModel = savedModel.isNotEmpty
+      ? savedModel
+      : _defaultModelForProvider(
+          aiProvider,
+          customCompatibility: aiCustomCompatibility,
+        );
+  if (!availableModels.contains(aiModel)) {
+    aiModel = _defaultModelForProvider(
+      aiProvider,
+      customCompatibility: aiCustomCompatibility,
+    );
+  }
 }
 
 Future<void> loadAiPreferences(
@@ -935,78 +990,223 @@ final ValueNotifier<Set<String>> hiddenSubjectsNotifier = ValueNotifier({});
 String _normalizedSubjectName(Object? value) =>
     value?.toString().trim().toLowerCase() ?? '';
 
+class _SubjectLookupCache {
+  Map<int, List<dynamic>>? _weekRef;
+  int _weekLessonCount = -1;
+  Map<String, Set<String>> _aliasesByName = const {};
+
+  Set<String>? _hiddenRef;
+  int _hiddenCount = -1;
+  Set<String> _normalizedHidden = const {};
+
+  Map<String, SubjectPresentation>? _presentationsRef;
+  int _presentationsCount = -1;
+  Map<String, SubjectPresentation?> _resolvedPresentations = {};
+
+  static int _countLessons(Map<int, List<dynamic>> week) {
+    var total = 0;
+    for (final list in week.values) {
+      total += list.length;
+    }
+    return total;
+  }
+
+  Map<String, Set<String>> aliasesIndex() {
+    final week = currentWeekDataNotifier.value;
+    final count = _countLessons(week);
+    if (identical(week, _weekRef) && count == _weekLessonCount) {
+      return _aliasesByName;
+    }
+    _weekRef = week;
+    _weekLessonCount = count;
+    _resolvedPresentations = {};
+    if (week.isEmpty || count == 0) {
+      _aliasesByName = const {};
+      return _aliasesByName;
+    }
+    final index = <String, Set<String>>{};
+    for (final lessons in week.values) {
+      for (final lesson in lessons) {
+        if (lesson is! Map) continue;
+        final shortName = _normalizedSubjectName(lesson['_subjectShort']);
+        final longName = _normalizedSubjectName(lesson['_subjectLong']);
+        if (shortName.isNotEmpty) {
+          final set = index.putIfAbsent(shortName, () => <String>{shortName});
+          if (longName.isNotEmpty) set.add(longName);
+        }
+        if (longName.isNotEmpty) {
+          final set = index.putIfAbsent(longName, () => <String>{longName});
+          if (shortName.isNotEmpty) set.add(shortName);
+        }
+      }
+    }
+    _aliasesByName = index;
+    return _aliasesByName;
+  }
+
+  Set<String> normalizedHidden() {
+    final raw = hiddenSubjectsNotifier.value;
+    if (raw.isEmpty) return const <String>{};
+    if (identical(raw, _hiddenRef) && raw.length == _hiddenCount) {
+      return _normalizedHidden;
+    }
+    _hiddenRef = raw;
+    _hiddenCount = raw.length;
+    _normalizedHidden = raw
+        .map(_normalizedSubjectName)
+        .where((value) => value.isNotEmpty)
+        .toSet();
+    return _normalizedHidden;
+  }
+
+  SubjectPresentation? presentationFor(Object? original) {
+    final presentations = subjectPresentationsNotifier.value;
+    if (presentations.isEmpty) return null;
+    final normalized = _normalizedSubjectName(original);
+    if (normalized.isEmpty) return null;
+
+    // Ensure alias cache freshness so _resolvedPresentations stays coherent
+    // if currentWeekDataNotifier changed.
+    aliasesIndex();
+    if (!identical(presentations, _presentationsRef) ||
+        presentations.length != _presentationsCount) {
+      _presentationsRef = presentations;
+      _presentationsCount = presentations.length;
+      _resolvedPresentations = {};
+    }
+    if (_resolvedPresentations.containsKey(normalized)) {
+      return _resolvedPresentations[normalized];
+    }
+
+    final aliases = _subjectAliases(original);
+    SubjectPresentation? resolved;
+    for (final entry in presentations.entries) {
+      if (aliases.contains(_normalizedSubjectName(entry.key)) ||
+          entry.value.aliases.any(
+            (alias) => aliases.contains(_normalizedSubjectName(alias)),
+          )) {
+        resolved = entry.value;
+        break;
+      }
+    }
+    _resolvedPresentations[normalized] = resolved;
+    return resolved;
+  }
+}
+
+final _SubjectLookupCache _subjectLookupCache = _SubjectLookupCache();
+
 /// Returns every known name for a subject (usually its short and long name).
 /// Hidden subjects are persisted by short name, while exams and homework can
 /// contain the long name, so consumers must compare against both forms.
 Set<String> _subjectAliases(Object? subject) {
   final normalized = _normalizedSubjectName(subject);
   if (normalized.isEmpty) return const <String>{};
-  final aliases = <String>{normalized};
-  for (final lessons in currentWeekDataNotifier.value.values) {
-    for (final lesson in lessons.whereType<Map>()) {
-      final shortName = _normalizedSubjectName(lesson['_subjectShort']);
-      final longName = _normalizedSubjectName(lesson['_subjectLong']);
-      if (shortName == normalized || longName == normalized) {
-        if (shortName.isNotEmpty) aliases.add(shortName);
-        if (longName.isNotEmpty) aliases.add(longName);
-      }
-    }
-  }
-  return aliases;
+  final indexed = _subjectLookupCache.aliasesIndex()[normalized];
+  if (indexed != null) return indexed;
+  return <String>{normalized};
 }
 
 bool _isSubjectHidden(Object? subject) {
-  final aliases = _subjectAliases(subject);
-  if (aliases.isEmpty) return false;
-  final hidden = hiddenSubjectsNotifier.value
-      .map(_normalizedSubjectName)
-      .where((value) => value.isNotEmpty)
-      .toSet();
-  return aliases.any(hidden.contains);
+  final hidden = _subjectLookupCache.normalizedHidden();
+  if (hidden.isEmpty) return false;
+  final normalized = _normalizedSubjectName(subject);
+  if (normalized.isEmpty) return false;
+  if (hidden.contains(normalized)) return true;
+  final indexed = _subjectLookupCache.aliasesIndex()[normalized];
+  if (indexed == null) return false;
+  return indexed.any(hidden.contains);
 }
 
 bool _isLessonSubjectHidden(Object? lesson) {
-  if (lesson is! Map) return false;
-  final directCandidates = <Object?>[
-    lesson['_subjectShort'],
-    lesson['_subjectLong'],
-    lesson['subject'],
-    lesson['subjectName'],
-    lesson['name'],
-  ];
+  if (hiddenSubjectsNotifier.value.isEmpty || lesson is! Map) return false;
+  if (_isSubjectHidden(lesson['_subjectShort']) ||
+      _isSubjectHidden(lesson['_subjectLong']) ||
+      _isSubjectHidden(lesson['subject']) ||
+      _isSubjectHidden(lesson['subjectName']) ||
+      _isSubjectHidden(lesson['name'])) {
+    return true;
+  }
   final subjects = lesson['su'];
   if (subjects is List) {
-    for (final subject in subjects.whereType<Map>()) {
-      directCandidates
-        ..add(subject['name'])
-        ..add(subject['longName'])
-        ..add(subject['longname']);
+    for (final subject in subjects) {
+      if (subject is! Map) continue;
+      if (_isSubjectHidden(subject['name']) ||
+          _isSubjectHidden(subject['longName']) ||
+          _isSubjectHidden(subject['longname'])) {
+        return true;
+      }
     }
   }
   final nestedLesson = lesson['_lesson'];
   if (nestedLesson is Map) {
-    directCandidates
-      ..add(nestedLesson['_subjectShort'])
-      ..add(nestedLesson['_subjectLong']);
+    if (_isSubjectHidden(nestedLesson['_subjectShort']) ||
+        _isSubjectHidden(nestedLesson['_subjectLong'])) {
+      return true;
+    }
     final nestedSubjects = nestedLesson['su'];
     if (nestedSubjects is List) {
-      for (final subject in nestedSubjects.whereType<Map>()) {
-        directCandidates
-          ..add(subject['name'])
-          ..add(subject['longName'])
-          ..add(subject['longname']);
+      for (final subject in nestedSubjects) {
+        if (subject is! Map) continue;
+        if (_isSubjectHidden(subject['name']) ||
+            _isSubjectHidden(subject['longName']) ||
+            _isSubjectHidden(subject['longname'])) {
+          return true;
+        }
       }
     }
   }
-  return directCandidates.any(_isSubjectHidden);
+  return false;
 }
 
 List<String> _visibleKnownSubjects() {
-  final subjects = knownSubjectsNotifier.value
+  final subjects = <String>{...knownSubjectsNotifier.value};
+
+  for (final week in currentWeekDataNotifier.value.values) {
+    for (final lesson in week) {
+      if (lesson is! Map) continue;
+      for (final key in const [
+        '_subjectShort',
+        '_subjectLong',
+        'subject',
+        'subjectName',
+        'name',
+      ]) {
+        final value = lesson[key]?.toString().trim() ?? '';
+        if (value.isNotEmpty) subjects.add(value);
+      }
+    }
+  }
+
+  for (final item in [
+    ...homeworksNotifier.value,
+    ...customHomeworkNotifier.value,
+  ]) {
+    for (final key in const ['subject', 'subjectName', 'name']) {
+      final value = item[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) subjects.add(value);
+    }
+  }
+  for (final item in [
+    ...apiExamsNotifier.value,
+    ...customExamsNotifier.value,
+  ]) {
+    for (final key in const ['subject', 'subjectName', 'name']) {
+      final value = item[key]?.toString().trim() ?? '';
+      if (value.isNotEmpty) subjects.add(value);
+    }
+  }
+  for (final item in customGradesNotifier.value) {
+    final value = item['subject']?.toString().trim() ?? '';
+    if (value.isNotEmpty) subjects.add(value);
+  }
+
+  final visible = subjects
+      .where((subject) => subject.isNotEmpty)
       .where((subject) => !_isSubjectHidden(subject))
       .toList();
-  subjects.sort();
-  return subjects;
+  visible.sort();
+  return visible;
 }
 
 Future<void> _updateHiddenSubjects(
@@ -1085,18 +1285,8 @@ const Map<String, IconData> subjectIconChoices = {
 final ValueNotifier<Map<String, SubjectPresentation>>
 subjectPresentationsNotifier = ValueNotifier(const {});
 
-SubjectPresentation? _subjectPresentation(Object? original) {
-  final aliases = _subjectAliases(original);
-  for (final entry in subjectPresentationsNotifier.value.entries) {
-    if (aliases.contains(_normalizedSubjectName(entry.key)) ||
-        entry.value.aliases.any(
-          (alias) => aliases.contains(_normalizedSubjectName(alias)),
-        )) {
-      return entry.value;
-    }
-  }
-  return null;
-}
+SubjectPresentation? _subjectPresentation(Object? original) =>
+    _subjectLookupCache.presentationFor(original);
 
 String _displaySubject(Object? original) {
   final custom = _subjectPresentation(original)?.name ?? '';

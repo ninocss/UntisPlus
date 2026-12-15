@@ -1817,6 +1817,7 @@ Future<void> _settingsSetAppIcon(String icon) async {
     'gradiant',
     'marmor',
     'paper',
+    'uplus',
   };
   if (!supported.contains(icon)) return;
   final applied = await nativeUiGateway.setLauncherIcon(icon);

@@ -105,7 +105,10 @@ class _AnimatedBackgroundSceneState extends State<_AnimatedBackgroundScene>
     backgroundGyroscopeNotifier.addListener(_handleGyroscopeToggle);
   }
 
-  bool get _motionAllowed => !_isPaused && AppMotion.enabled(context);
+  bool get _motionAllowed =>
+      !_isPaused &&
+      TickerMode.valuesOf(context).enabled &&
+      AppMotion.enabled(context);
 
   @override
   void didChangeDependencies() {
@@ -160,7 +163,9 @@ class _AnimatedBackgroundSceneState extends State<_AnimatedBackgroundScene>
   void _startGyroscope() {
     if (_gyroSub != null) return;
     try {
-      _gyroSub = gyroscopeEventStream().listen((event) {
+      _gyroSub = gyroscopeEventStream(
+        samplingPeriod: SensorInterval.gameInterval,
+      ).listen((event) {
         _gyroTargetX = (event.y * 0.35).clamp(-1.0, 1.0);
         _gyroTargetY = (event.x * 0.35).clamp(-1.0, 1.0);
       }, onError: (_) {});
@@ -396,7 +401,10 @@ class _NebulaPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _NebulaPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _NebulaPainter oldDelegate) =>
+      oldDelegate.t != t ||
+      oldDelegate.parallax != parallax ||
+      oldDelegate.cs != cs;
 }
 
 class _BubblesLayer extends StatelessWidget {
@@ -663,7 +671,11 @@ class _StarfieldPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _StarfieldPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _StarfieldPainter oldDelegate) =>
+      oldDelegate.t != t ||
+      oldDelegate.parallax != parallax ||
+      oldDelegate.gyroEnabled != gyroEnabled ||
+      oldDelegate.cs != cs;
 }
 
 class _LinesPainter extends CustomPainter {
@@ -693,7 +705,8 @@ class _LinesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _LinesPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _LinesPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.cs != cs;
 }
 
 class _NebulaFlowPainter extends CustomPainter {
@@ -725,7 +738,8 @@ class _NebulaFlowPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _NebulaFlowPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _NebulaFlowPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.cs != cs;
 }
 
 class _PrismPainter extends CustomPainter {
@@ -766,7 +780,8 @@ class _PrismPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _PrismPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _PrismPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.cs != cs;
 }
 
 class _WavesPainter extends CustomPainter {
@@ -802,7 +817,8 @@ class _WavesPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _WavesPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _WavesPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.cs != cs;
 }
 
 class _GridPainter extends CustomPainter {
@@ -837,7 +853,8 @@ class _GridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _GridPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _GridPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.cs != cs;
 }
 
 class _RingsPainter extends CustomPainter {
@@ -865,5 +882,6 @@ class _RingsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _RingsPainter oldDelegate) => true;
+  bool shouldRepaint(covariant _RingsPainter oldDelegate) =>
+      oldDelegate.t != t || oldDelegate.cs != cs;
 }

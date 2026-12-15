@@ -6,6 +6,7 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import '../../core/json_isolate.dart';
 import '../../core/sync_state.dart';
 import 'untis_endpoint.dart';
 
@@ -115,7 +116,7 @@ class WebUntisClient {
           body: body,
         ),
       );
-      final decoded = _decode(response);
+      final decoded = await _decodeAsync(response);
       if (decoded['error'] != null) {
         final error = decoded['error'];
         final message = error is Map ? _errorMessage(error) : error.toString();
@@ -157,7 +158,7 @@ class WebUntisClient {
     return _dedupe<dynamic>(dedupeKey, () async {
       final response = await _send(() => _client.get(uri, headers: headers));
       try {
-        return jsonDecode(response.body);
+        return await decodeJsonOffMain(response.body);
       } on FormatException {
         throw const WebUntisFailure(
           WebUntisFailureKind.invalidData,
@@ -184,7 +185,7 @@ class WebUntisClient {
       final response = await _send(
         () => _client.post(uri, headers: effectiveHeaders, body: encodedBody),
       );
-      return _decode(response);
+      return await _decodeAsync(response);
     });
   }
 
@@ -344,9 +345,9 @@ class WebUntisClient {
         message.contains('abort');
   }
 
-  Map<String, dynamic> _decode(http.Response response) {
+  Future<Map<String, dynamic>> _decodeAsync(http.Response response) async {
     try {
-      final decoded = jsonDecode(response.body);
+      final decoded = await decodeJsonOffMain(response.body);
       if (decoded is Map) return Map<String, dynamic>.from(decoded);
     } on FormatException {
       // Converted into the typed failure below.

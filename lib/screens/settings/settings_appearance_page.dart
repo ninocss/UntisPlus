@@ -127,6 +127,7 @@ class SettingsAppearancePage extends StatelessWidget {
       'gradiant': 'Gradient',
       'marmor': 'Marmor',
       'paper': 'Paper',
+      'uplus': 'U+',
     };
     _showUnifiedOptionSheet<String>(
       context: context,
