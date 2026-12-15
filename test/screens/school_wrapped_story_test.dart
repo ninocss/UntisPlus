@@ -13,6 +13,11 @@ void main() {
     );
     demoModeNotifier.value = true;
     backgroundAnimationsNotifier.value = false;
+    // Phone layout: the hub list is keyed 'settings-hub-compact'.
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(400, 860);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
     addTearDown(() {
       demoModeNotifier.value = false;
       backgroundAnimationsNotifier.value = true;

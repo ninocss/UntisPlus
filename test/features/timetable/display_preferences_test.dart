@@ -7,12 +7,12 @@ void main() {
   tearDown(() {
     app.showFullTeacherNamesNotifier.value = true;
     app.timetableDaySpanNotifier.value = 1;
-    app.lessonExpressiveDesignNotifier.value = false;
+    app.lessonExpressiveDesignNotifier.value = true;
   });
 
   group('lesson expressive design preference', () {
-    test('defaults to false', () {
-      expect(app.lessonExpressiveDesignNotifier.value, isFalse);
+    test('defaults to true', () {
+      expect(app.lessonExpressiveDesignNotifier.value, isTrue);
     });
 
     test('persists preference when changed', () async {
