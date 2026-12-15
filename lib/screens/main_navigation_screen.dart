@@ -1858,7 +1858,10 @@ class _MainNavigationScreenState extends State<MainNavigationScreen> {
   void initState() {
     super.initState();
     _lifecycleListener = AppLifecycleListener(
-      onResume: OfflineCacheStore.instance.invalidateMemoryCache,
+      onResume: () {
+        OfflineCacheStore.instance.invalidateMemoryCache();
+        unawaited(retryPendingCredentialHydration().catchError((_) {}));
+      },
     );
     _notificationActionSub = NotificationService().actionEvents.listen(
       _handleNotificationAction,

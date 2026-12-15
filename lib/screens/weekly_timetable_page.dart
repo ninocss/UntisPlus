@@ -751,14 +751,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     lessonCompactModeNotifier.addListener(_onHiddenSubjectsChanged);
     lessonDimPastNotifier.addListener(_onHiddenSubjectsChanged);
     customExamsNotifier.addListener(_onHiddenSubjectsChanged);
-    final hasActiveAccount =
-        (activeUntisAccountId != null &&
-            untisAccountsNotifier.value.any(
-              (account) =>
-                  account.id == activeUntisAccountId &&
-                  (account.sessionId.isNotEmpty || account.password.isNotEmpty),
-            )) ||
-        sessionID.isNotEmpty;
+    accountCredentialsRestoredNotifier.addListener(_onCredentialsRestored);
+    final hasActiveAccount = hasUsableActiveAccount || sessionID.isNotEmpty;
     if (hasActiveAccount || demoModeNotifier.value) {
       _fetchFullWeek();
     }
@@ -2793,6 +2787,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   @override
   void dispose() {
+    accountCredentialsRestoredNotifier.removeListener(_onCredentialsRestored);
     hiddenSubjectsNotifier.removeListener(_onHiddenSubjectsChanged);
     subjectColorsNotifier.removeListener(_onHiddenSubjectsChanged);
     subjectPresentationsNotifier.removeListener(_onHiddenSubjectsChanged);
@@ -4660,6 +4655,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         }
       }
     } catch (_) {}
+  }
+
+  /// Credentials that were unreadable at launch are available now; replace the
+  /// cached/offline week with a fresh one.
+  void _onCredentialsRestored() {
+    if (!mounted || demoModeNotifier.value || _viewingClassId != null) return;
+    unawaited(_fetchFullWeek(silent: true));
   }
 
   bool _isSessionExpired() {

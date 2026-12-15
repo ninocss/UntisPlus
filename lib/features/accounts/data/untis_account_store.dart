@@ -6,7 +6,8 @@ import '../../../data/security/credential_vault.dart';
 import '../domain/untis_account.dart';
 
 abstract interface class AccountCredentialStore {
-  Future<AccountCredentials> read(String accountId);
+  /// Credentials of [accountId]; null when the store cannot be read right now.
+  Future<AccountCredentials?> read(String accountId);
 
   Future<bool> write(String accountId, AccountCredentials credentials);
 }
@@ -17,12 +18,24 @@ class SecureAccountCredentialStore implements AccountCredentialStore {
   final CredentialVault _vault;
 
   @override
-  Future<AccountCredentials> read(String accountId) =>
-      _vault.readAccount(accountId);
+  Future<AccountCredentials?> read(String accountId) =>
+      _vault.tryReadAccount(accountId);
 
   @override
   Future<bool> write(String accountId, AccountCredentials credentials) => _vault
       .writeAndVerifyAccount(accountId: accountId, credentials: credentials);
+}
+
+class HydratedAccounts {
+  const HydratedAccounts({
+    required this.accounts,
+    required this.unavailableCredentialIds,
+  });
+
+  final List<UntisAccount> accounts;
+
+  /// Accounts whose secure credentials could not be read.
+  final Set<String> unavailableCredentialIds;
 }
 
 /// Persistence boundary for account metadata and legacy account migration.
@@ -52,11 +65,18 @@ class UntisAccountStore {
     }
   }
 
-  Future<List<UntisAccount>> readHydratedAccounts() async {
+  Future<List<UntisAccount>> readHydratedAccounts() async =>
+      (await readHydratedAccountsDetailed()).accounts;
+
+  /// Like [readHydratedAccounts], but also reports the accounts whose
+  /// credentials could not be read because the secure store was unavailable.
+  /// Those accounts are returned without secrets; nothing is written for them.
+  Future<HydratedAccounts> readHydratedAccountsDetailed() async {
     final requestedActiveId = _preferences.getString(
       activeUntisAccountStorageKey,
     );
     final hydrated = <UntisAccount>[];
+    final unavailable = <String>{};
     final publicAccounts = readPublicAccounts();
     // Read every account's secure credentials together; the migration writes
     // below still run sequentially in account order.
@@ -65,7 +85,15 @@ class UntisAccountStore {
     );
     for (var index = 0; index < publicAccounts.length; index++) {
       final account = publicAccounts[index];
-      var credentials = storedCredentials[index];
+      final stored = storedCredentials[index];
+      final storeUnavailable = stored == null;
+      var credentials =
+          stored ??
+          const AccountCredentials(
+            password: '',
+            credentialMode: 'password',
+            sessionId: '',
+          );
       final isRequestedActive = account.id == requestedActiveId;
       final legacyPassword = account.password.isNotEmpty
           ? account.password
@@ -90,10 +118,16 @@ class UntisAccountStore {
           credentialMode: legacyMode,
           sessionId: legacySession,
         );
-        await _credentials.write(account.id, legacyCredentials);
+        // Only migrate when the store answered "nothing stored"; an
+        // unreadable store may still hold newer credentials.
+        if (!storeUnavailable) {
+          await _credentials.write(account.id, legacyCredentials);
+        }
         // Preserve the in-memory values if the secure store is unavailable;
         // the caller then keeps them in legacy JSON instead of losing access.
         credentials = legacyCredentials;
+      } else if (storeUnavailable) {
+        unavailable.add(account.id);
       }
       hydrated.add(
         account.copyWith(
@@ -103,7 +137,10 @@ class UntisAccountStore {
         ),
       );
     }
-    return hydrated;
+    return HydratedAccounts(
+      accounts: hydrated,
+      unavailableCredentialIds: Set.unmodifiable(unavailable),
+    );
   }
 
   Future<List<UntisAccount>> writeAccounts(

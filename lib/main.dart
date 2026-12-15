@@ -369,6 +369,18 @@ Future<void> _initializeDeferredAccountData() async {
       .length;
 }
 
+/// Retries credentials that were unreadable during startup a few times; the
+/// app lifecycle listener covers later unlocks.
+Future<void> _retryCredentialHydrationAfterLaunch() async {
+  for (final delay in const [2, 5, 15]) {
+    if (_credentialHydrationPendingIds.isEmpty) return;
+    await Future<void>.delayed(Duration(seconds: delay));
+    try {
+      await retryPendingCredentialHydration();
+    } catch (_) {}
+  }
+}
+
 /// Migrates legacy AI keys into the secure store and returns the stored keys.
 ///
 /// Started early in [main] so the keystore round-trips overlap with account
@@ -464,13 +476,10 @@ void main() async {
     untisAccountsNotifier.value = List.unmodifiable(_readUntisAccounts(prefs));
     await dateFormattingFuture;
   }
-  final bool isLoggedIn =
-      activeUntisAccountId != null &&
-      untisAccountsNotifier.value.any(
-        (account) =>
-            account.id == activeUntisAccountId &&
-            (account.sessionId.isNotEmpty || account.password.isNotEmpty),
-      );
+  // Credentials the keystore could not hand out yet (locked keychain after a
+  // background launch, transient Android keystore errors) still count as
+  // logged in; they are re-read on resume instead of showing the setup flow.
+  final bool isLoggedIn = hasUsableActiveAccount;
   final legacyOnboardingCompleted =
       prefs.getBool('onboardingCompleted') ?? false;
   final legacyTutorialCompleted = prefs.getBool('tutorialCompleted') ?? false;
@@ -657,6 +666,7 @@ void main() async {
 
   unawaited(_initializeDeferredNativeServices());
   unawaited(_initializeDeferredAccountData());
+  unawaited(_retryCredentialHydrationAfterLaunch());
   if (!kIsWeb && !Platform.isIOS) {
     unawaited(checkGithubUpdateAndNotify());
   }

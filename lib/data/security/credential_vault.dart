@@ -33,35 +33,48 @@ class CredentialVault {
 
   String _aiKey(String provider) => '$_prefix.ai.$provider.apiKey';
 
-  Future<AccountCredentials> readAccount(String accountId) async {
-    if (accountId.isEmpty) {
-      return const AccountCredentials(
-        password: '',
-        credentialMode: 'password',
-        sessionId: '',
-      );
-    }
-    try {
-      // The three keystore reads are independent platform-channel calls, so
-      // issue them together instead of paying their latency one after another.
-      final values = await Future.wait<String?>([
-        _storage.read(key: _accountKey(accountId, 'password')),
-        _storage.read(key: _accountKey(accountId, 'credentialMode')),
-        _storage.read(key: _accountKey(accountId, 'sessionId')),
-      ]);
-      return AccountCredentials(
-        password: values[0] ?? '',
-        credentialMode: values[1] ?? 'password',
-        sessionId: values[2] ?? '',
-      );
-    } catch (_) {
-      return const AccountCredentials(
-        password: '',
-        credentialMode: 'password',
-        sessionId: '',
-      );
+  static const AccountCredentials _empty = AccountCredentials(
+    password: '',
+    credentialMode: 'password',
+    sessionId: '',
+  );
+
+  /// Delays between attempts of [tryReadAccount]. The keystore/keychain can
+  /// briefly refuse access right after a (background) launch or unlock.
+  static const List<Duration> _readRetryDelays = [
+    Duration(milliseconds: 150),
+    Duration(milliseconds: 450),
+  ];
+
+  /// Reads the credentials of [accountId], or returns null when the native
+  /// store is unavailable (for example a locked iOS keychain). Unlike
+  /// [readAccount] this distinguishes "nothing stored" from "cannot read".
+  Future<AccountCredentials?> tryReadAccount(String accountId) async {
+    if (accountId.isEmpty) return _empty;
+    for (var attempt = 0; ; attempt++) {
+      try {
+        // The three keystore reads are independent platform-channel calls, so
+        // issue them together instead of paying their latency one after
+        // another.
+        final values = await Future.wait<String?>([
+          _storage.read(key: _accountKey(accountId, 'password')),
+          _storage.read(key: _accountKey(accountId, 'credentialMode')),
+          _storage.read(key: _accountKey(accountId, 'sessionId')),
+        ]);
+        return AccountCredentials(
+          password: values[0] ?? '',
+          credentialMode: values[1] ?? 'password',
+          sessionId: values[2] ?? '',
+        );
+      } catch (_) {
+        if (attempt >= _readRetryDelays.length) return null;
+        await Future<void>.delayed(_readRetryDelays[attempt]);
+      }
     }
   }
+
+  Future<AccountCredentials> readAccount(String accountId) async =>
+      await tryReadAccount(accountId) ?? _empty;
 
   Future<void> writeAccount({
     required String accountId,
@@ -96,11 +109,19 @@ class CredentialVault {
 
       // Startup re-saves the active account on every launch. When the keystore
       // already holds exactly these values the (slow) write is unnecessary.
-      if (accountId.isNotEmpty && matches(await readAccount(accountId))) {
+      final current = await tryReadAccount(accountId);
+      if (accountId.isNotEmpty && current != null && matches(current)) {
         return true;
       }
+      if (credentials.isEmpty) {
+        // Empty in-memory credentials mean the caller could not read them
+        // (store unavailable during hydration). Never replace stored secrets
+        // with nothing; they remain valid in the store when it is readable.
+        return current != null;
+      }
       await writeAccount(accountId: accountId, credentials: credentials);
-      return matches(await readAccount(accountId));
+      final verified = await tryReadAccount(accountId);
+      return verified != null && matches(verified);
     } catch (_) {
       return false;
     }
