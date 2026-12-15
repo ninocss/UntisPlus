@@ -343,10 +343,14 @@ jobs:
           python3 - <<'PY'
           import json
           import os
+          import sys
+          import time
           from pathlib import Path
           from urllib.error import HTTPError, URLError
           from urllib.request import Request, urlopen
 
+          max_attempts = 5
+          retryable_statuses = {429, 500, 502, 503, 504}
           tag = os.environ["RELEASE_TAG"]
           model = os.environ["GEMINI_MODEL"]
           commits = Path(os.environ["RUNNER_TEMP"], "commit-titles.txt").read_text(encoding="utf-8").strip()
@@ -374,14 +378,28 @@ jobs:
               },
               method="POST",
           )
-          try:
-              with urlopen(request, timeout=90) as response:
-                  result = json.load(response)
-          except HTTPError as error:
-              detail = error.read().decode("utf-8", errors="replace")
-              raise SystemExit(f"Gemini API returned HTTP {error.code}: {detail[:1000]}")
-          except URLError as error:
-              raise SystemExit(f"Could not reach the Gemini API: {error.reason}")
+          for attempt in range(1, max_attempts + 1):
+              try:
+                  with urlopen(request, timeout=90) as response:
+                      result = json.load(response)
+                  break
+              except HTTPError as error:
+                  detail = error.read().decode("utf-8", errors="replace")
+                  if error.code not in retryable_statuses or attempt == max_attempts:
+                      raise SystemExit(f"Gemini API returned HTTP {error.code}: {detail[:1000]}")
+                  retry_message = f"Gemini API returned HTTP {error.code}: {detail[:1000]}"
+              except URLError as error:
+                  if attempt == max_attempts:
+                      raise SystemExit(f"Could not reach the Gemini API: {error.reason}")
+                  retry_message = f"Could not reach the Gemini API: {error.reason}"
+
+              delay = 2 ** attempt
+              print(
+                  f"{retry_message} Retrying in {delay}s "
+                  f"(attempt {attempt + 1}/{max_attempts}).",
+                  file=sys.stderr,
+              )
+              time.sleep(delay)
 
           parts = result.get("candidates", [{}])[0].get("content", {}).get("parts", [])
           notes = "\n".join(part.get("text", "") for part in parts).strip()
