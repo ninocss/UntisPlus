@@ -8,9 +8,69 @@ class SettingsBackupPage extends StatefulWidget {
   State<SettingsBackupPage> createState() => _SettingsBackupPageState();
 }
 
+/// Applies an imported backup to the running app: reloads every setting,
+/// activates the restored profile and refreshes native side effects.
+Future<void> _applyRestoredBackup(BackupImportResult result) async {
+  final store = SettingsStore.instance;
+  final prefs = store.preferences;
+  OfflineCacheStore.instance.invalidateMemoryCache();
+  if (result.restoredProfiles) {
+    _clearTransientSchoolData();
+    await initializeUntisAccounts(prefs);
+    await _syncActiveAccountDataForBackground(prefs);
+    if (hasUsableActiveAccount) {
+      // Restoring from the setup flow completes it.
+      await prefs.remove('onboardingCheckpoint');
+      if ((prefs.getInt('onboardingVersion') ?? 0) == 0) {
+        await prefs.setInt('onboardingVersion', kCurrentOnboardingVersion);
+      }
+    }
+  }
+  await _settingsSyncFromPrefs();
+  await store.load(_devServerSchoolNamePreference);
+  await store.load(_devServerUsernamePreference);
+  await store.load(_devServerPasswordPreference);
+  await store.load(_devModeNotificationStylePreference);
+  aiEnabledNotifier.value = prefs.getBool('aiEnabled') ?? true;
+  await ensureDateFormattingForLocale(appLocaleNotifier.value);
+  unawaited(WidgetService.publishNativeCopy(appLocaleNotifier.value));
+  unawaited(AlarmService.instance.refreshNativeCopy());
+  unawaited(nativeUiGateway.setWindowBlur(blurEnabledNotifier.value));
+  try {
+    final rawWidgets = jsonDecode(
+      prefs.getString(WidgetService.configurationsKey) ?? '[]',
+    );
+    if (rawWidgets is List) {
+      unawaited(
+        WidgetService.publishConfigurations(
+          rawWidgets.whereType<Map>().map(
+            (item) => WidgetConfiguration.fromJson(
+              Map<String, dynamic>.from(item),
+            ),
+          ),
+        ),
+      );
+    }
+  } catch (_) {}
+  final icon = result.appIcon;
+  if (icon != null && icon != appIconNotifier.value) {
+    try {
+      await _settingsSetAppIcon(icon);
+    } catch (_) {}
+  }
+  final activeId = activeUntisAccountId;
+  if (activeId != null) {
+    final changes = await ChangeRepository().loadChanges(activeId);
+    unreadTimetableChangesNotifier.value = changes
+        .where((change) => !change.isRead)
+        .length;
+  }
+  unawaited(refreshNextLessonRoomNotificationsFromCache(force: true));
+}
+
 class _SettingsBackupPageState extends State<SettingsBackupPage> {
   final BackupService _backupService = BackupService();
-  bool _includeApiKeys = false;
+  bool _includeApiKeys = true;
   bool _busy = false;
 
   void _showSnack(String text, {bool isError = false}) {
@@ -40,7 +100,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         .split('.')
         .first
         .replaceAll(':', '-');
-    return 'untisplus-settings-$stamp.json';
+    return 'untisplus-backup-$stamp.json';
   }
 
   bool _isValidJson(String text) {
@@ -58,7 +118,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         : null;
     if (_includeApiKeys && passphrase == null) return null;
     final content = await _backupService.exportAllToJsonText(
-      includeApiKeys: _includeApiKeys,
+      includeSecrets: _includeApiKeys,
       passphrase: passphrase,
     );
     if (content.trim().isEmpty) {
@@ -96,12 +156,19 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
 
   Future<void> _exportToClipboard() async {
     final l = appL10nFor(appLocaleNotifier.value);
-    await _setBusyWhile(() async {
-      final content = await _getValidatedExportContent();
-      if (content == null) return;
-      await Clipboard.setData(ClipboardData(text: content));
-      _showSnack(l.settingsBackupExportClipboardSuccess);
-    });
+    try {
+      await _setBusyWhile(() async {
+        final content = await _getValidatedExportContent();
+        if (content == null) return;
+        await Clipboard.setData(ClipboardData(text: content));
+        _showSnack(l.settingsBackupExportClipboardSuccess);
+      });
+    } catch (e) {
+      _showSnack(
+        '${l.settingsBackupImportFailed} (${e.toString()})',
+        isError: true,
+      );
+    }
   }
 
   Future<void> _importFromFile() async {
@@ -118,24 +185,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
         if (content.trim().isEmpty) {
           throw const FormatException('Empty file');
         }
-        if (!_isValidJson(content)) {
-          throw const FormatException('Invalid JSON format');
-        }
-
-        final confirmed = await _confirmImport();
-        if (!confirmed) return;
-        final passphrase = _backupService.requiresPassphrase(content)
-            ? await _requestPassphrase()
-            : null;
-        if (_backupService.requiresPassphrase(content) && passphrase == null) {
-          return;
-        }
-        await _backupService.importAllFromJsonText(
-          content,
-          passphrase: passphrase,
-        );
-        await _settingsSyncFromPrefs();
-        _showSnack(l.settingsBackupImportSuccess);
+        await _importText(content);
       });
     } catch (e) {
       _showSnack(
@@ -155,24 +205,7 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
           _showSnack(l.settingsBackupClipboardEmpty, isError: true);
           return;
         }
-        if (!_isValidJson(text)) {
-          _showSnack(l.settingsBackupImportFailed, isError: true);
-          return;
-        }
-        final confirmed = await _confirmImport();
-        if (!confirmed) return;
-        final passphrase = _backupService.requiresPassphrase(text)
-            ? await _requestPassphrase()
-            : null;
-        if (_backupService.requiresPassphrase(text) && passphrase == null) {
-          return;
-        }
-        await _backupService.importAllFromJsonText(
-          text,
-          passphrase: passphrase,
-        );
-        await _settingsSyncFromPrefs();
-        _showSnack(l.settingsBackupImportSuccess);
+        await _importText(text);
       });
     } catch (e) {
       _showSnack(
@@ -182,8 +215,85 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     }
   }
 
-  Future<bool> _confirmImport() async {
+  /// Validates, confirms, decrypts and applies a backup. Afterwards the app
+  /// restarts its navigation so every screen shows the restored state.
+  Future<void> _importText(String content) async {
     final l = appL10nFor(appLocaleNotifier.value);
+    if (!_isValidJson(content)) {
+      throw const FormatException('Invalid JSON format');
+    }
+    final summary = _backupService.inspect(content);
+    if (summary == null) {
+      throw const FormatException('Unsupported backup');
+    }
+    final confirmed = await _confirmImport(summary);
+    if (!confirmed) return;
+    final needsPassphrase = _backupService.requiresPassphrase(content);
+    final passphrase = needsPassphrase ? await _requestPassphrase() : null;
+    if (needsPassphrase && passphrase == null) return;
+
+    final result = await _backupService.importAllFromJsonText(
+      content,
+      passphrase: passphrase,
+    );
+    await _applyRestoredBackup(result);
+    if (!mounted) return;
+    _showSnack(l.settingsBackupImportSuccess);
+    if (!result.restoredProfiles) return;
+    // The restored active profile may differ from the one the current
+    // screens were built for.
+    Navigator.of(context).pushAndRemoveUntil(
+      _buildBouncyRoute(
+        hasUsableActiveAccount
+            ? const MainNavigationScreen()
+            : const OnboardingFlow(),
+      ),
+      (route) => false,
+    );
+  }
+
+  Future<bool> _confirmImport(BackupSummary summary) async {
+    final l = appL10nFor(appLocaleNotifier.value);
+    final created = summary.createdAt;
+    final details = <String>[
+      if (created != null)
+        _studentCopy(
+          de: 'Erstellt: ',
+          en: 'Created: ',
+          fr: 'Créée : ',
+          es: 'Creada: ',
+        ) + DateFormat.yMd(
+          _icuLocale(appLocaleNotifier.value),
+        ).add_Hm().format(created.toLocal()),
+      if (summary.appVersion.isNotEmpty) 'Untis+ ${summary.appVersion}',
+      if (summary.profileCount > 0 || summary.mergedProfileCount > 0)
+        _studentCopy(
+          de: 'Profile: ${summary.profileCount} · Zusammengeführt: ${summary.mergedProfileCount}',
+          en: 'Profiles: ${summary.profileCount} · Merged: ${summary.mergedProfileCount}',
+          fr: 'Profils : ${summary.profileCount} · Fusionnés : ${summary.mergedProfileCount}',
+          es: 'Perfiles: ${summary.profileCount} · Combinados: ${summary.mergedProfileCount}',
+        ),
+      _studentCopy(
+        de: 'Einstellungen: ${summary.settingCount}',
+        en: 'Settings: ${summary.settingCount}',
+        fr: 'Réglages : ${summary.settingCount}',
+        es: 'Ajustes: ${summary.settingCount}',
+      ),
+      if (summary.hasEncryptedSecrets)
+        _studentCopy(
+          de: 'Enthält verschlüsselte Passwörter/API-Keys',
+          en: 'Contains encrypted passwords/API keys',
+          fr: 'Contient des mots de passe/clés API chiffrés',
+          es: 'Contiene contraseñas/claves API cifradas',
+        ),
+      if (summary.schemaVersion < BackupService.schemaVersion)
+        _studentCopy(
+          de: 'Älteres Backup: enthält nur Einstellungen.',
+          en: 'Older backup: contains settings only.',
+          fr: 'Ancienne sauvegarde : réglages uniquement.',
+          es: 'Copia antigua: solo contiene ajustes.',
+        ),
+    ];
     final result = await showUntisDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -192,7 +302,25 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
           l.settingsBackupConfirmTitle,
           style: GoogleFonts.outfit(fontWeight: FontWeight.w800),
         ),
-        content: Text(l.settingsBackupConfirmDesc, style: GoogleFonts.outfit()),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l.settingsBackupConfirmDesc, style: GoogleFonts.outfit()),
+            const SizedBox(height: 12),
+            for (final line in details)
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Text(
+                  line,
+                  style: GoogleFonts.outfit(
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(ctx).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+          ],
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -239,16 +367,16 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
               Text(
                 confirm
                     ? _studentCopy(
-                        de: 'API-Schlüssel werden ausschließlich AES-256-GCM-verschlüsselt exportiert. Das Passwort kann nicht wiederhergestellt werden.',
-                        en: 'API keys are exported only with AES-256-GCM encryption. The password cannot be recovered.',
-                        fr: 'Les clés API sont exportées uniquement avec un chiffrement AES-256-GCM. Le mot de passe ne peut pas être récupéré.',
-                        es: 'Las claves API solo se exportan cifradas con AES-256-GCM. La contraseña no se puede recuperar.',
+                        de: 'Untis-Passwörter und API-Schlüssel werden ausschließlich AES-256-GCM-verschlüsselt exportiert. Das Backup-Passwort kann nicht wiederhergestellt werden.',
+                        en: 'Untis passwords and API keys are exported only with AES-256-GCM encryption. The backup password cannot be recovered.',
+                        fr: 'Les mots de passe Untis et les clés API sont exportés uniquement avec un chiffrement AES-256-GCM. Le mot de passe de sauvegarde ne peut pas être récupéré.',
+                        es: 'Las contraseñas de Untis y las claves API solo se exportan cifradas con AES-256-GCM. La contraseña de la copia no se puede recuperar.',
                       )
                     : _studentCopy(
-                        de: 'Dieses Backup enthält verschlüsselte API-Schlüssel.',
-                        en: 'This backup contains encrypted API keys.',
-                        fr: 'Cette sauvegarde contient des clés API chiffrées.',
-                        es: 'Esta copia contiene claves API cifradas.',
+                        de: 'Dieses Backup enthält verschlüsselte Passwörter und API-Schlüssel.',
+                        en: 'This backup contains encrypted passwords and API keys.',
+                        fr: 'Cette sauvegarde contient des mots de passe et des clés API chiffrés.',
+                        es: 'Esta copia contiene contraseñas y claves API cifradas.',
                       ),
               ),
               const SizedBox(height: 12),

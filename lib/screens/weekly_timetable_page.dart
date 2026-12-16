@@ -4872,6 +4872,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     ].join(';');
   }
 
+  /// Credentials that were unreadable at launch are available now; replace the
+  /// cached/offline week with a fresh one.
+  void _onCredentialsRestored() {
+    if (!mounted || demoModeNotifier.value || _viewingClassId != null) return;
+    unawaited(_fetchFullWeek(silent: true));
+  }
+
   /// Applies a changed lesson selection of the active merged account: removed
   /// courses disappear immediately, newly selected ones arrive with a silent
   /// refresh.
@@ -4934,12 +4941,6 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     );
   }
 
-  /// Credentials that were unreadable at launch are available now; replace the
-  /// cached/offline week with a fresh one.
-  void _onCredentialsRestored() {
-    if (!mounted || demoModeNotifier.value || _viewingClassId != null) return;
-    unawaited(_fetchFullWeek(silent: true));
-  }
   bool _isSessionExpired() {
     if (_currentSessionId.isEmpty) return true;
     final account = activeUntisAccount;

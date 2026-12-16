@@ -184,6 +184,40 @@ class OfflineCacheStore {
     _revision++;
   }
 
+  /// Raw stored payloads of every key accepted by [keyFilter], for backups.
+  Future<Map<String, String>> exportRawEntries(
+    bool Function(String key) keyFilter,
+  ) async {
+    final box = await _box();
+    return {
+      for (final key in box.keys.whereType<String>())
+        if (keyFilter(key))
+          if (box.get(key) case final String raw when raw.isNotEmpty) key: raw,
+    };
+  }
+
+  /// Writes payloads produced by [exportRawEntries]. Entries that are not a
+  /// valid document are skipped.
+  Future<void> importRawEntries(Map<String, String> entries) async {
+    if (entries.isEmpty) return;
+    final box = await _box();
+    final valid = <String, String>{};
+    for (final entry in entries.entries) {
+      if (entry.key.isEmpty) continue;
+      try {
+        if (await _decode(entry.value) == null) continue;
+      } catch (_) {
+        continue;
+      }
+      valid[entry.key] = entry.value;
+    }
+    await box.putAll(valid);
+    for (final key in valid.keys) {
+      _memoryCache.remove(key);
+    }
+    _revision++;
+  }
+
   Future<void> deletePrefix(String prefix) async {
     final box = await _box();
     final keys = box.keys

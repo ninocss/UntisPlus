@@ -34,7 +34,7 @@ class HydratedAccounts {
 
   final List<UntisAccount> accounts;
 
-  /// Accounts whose secure credentials could not be read.
+  /// Regular accounts whose secure credentials could not be read.
   final Set<String> unavailableCredentialIds;
 }
 
