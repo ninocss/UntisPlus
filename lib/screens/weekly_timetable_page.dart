@@ -1,17 +1,24 @@
 part of '../main.dart';
 
+/// The exam that takes place in [lesson]: a server exam of the lesson's
+/// profile, otherwise a custom exam. Cancelled lessons hold no exam.
 Map<String, dynamic>? timetableExamForLesson(Map<dynamic, dynamic> lesson) {
   if (isTimetableCancelled(lesson)) return null;
-  // Exams of a merged account carry their profile like its lessons do.
   final profile = lesson[mergedLessonSourceAccountField]?.toString();
-  return findExamForLesson(
-        lesson,
-        apiExamsNotifier.value.where(
-          (exam) => exam[mergedLessonSourceAccountField]?.toString() == profile,
-        ),
-      ) ??
-      findExamForLesson(lesson, customExamsNotifier.value);
+  final serverExam = findExamForLesson(
+    lesson,
+    apiExamsNotifier.value.where(
+      (exam) => exam[mergedLessonSourceAccountField]?.toString() == profile,
+    ),
+  );
+  return serverExam ?? findExamForLesson(lesson, customExamsNotifier.value);
 }
+
+/// Whether [lesson] is an exam, either flagged by WebUntis or matched with a
+/// known exam.
+bool isTimetableExamLesson(Map<dynamic, dynamic> lesson) =>
+    !isTimetableCancelled(lesson) &&
+    (isTimetableExamPeriod(lesson) || timetableExamForLesson(lesson) != null);
 
 // --- WOCHENPLAN (TAB VIEW) ---
 class WeeklyTimetablePage extends StatefulWidget {
@@ -118,6 +125,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   CarouselController? _materialDayCarouselController;
   CarouselController? _materialWeekCarouselController;
   int _materialDayIndex = 1;
+  // A CarouselView keeps its scroll position when it only receives a new
+  // controller, so `initialItem` of a replacement would be ignored. Every
+  // replacement bumps the generation, which keys a fresh CarouselView.
   int _materialDayCarouselGeneration = 0;
   int _materialWeekCarouselGeneration = 0;
   DateTime? _materialDayCarouselMonday;
@@ -126,9 +136,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   bool _isDayCarouselAnimating = false;
   bool _suppressDayTabControllerRebuild = false;
   int _weekFetchGeneration = 0;
-  String? _timetableExamLoadedKey;
-  String? _timetableExamRequestKey;
-  List<Map<String, dynamic>> _timetableExams = const [];
+  // Range of the server exams this page loaded into [apiExamsNotifier].
+  String? _timetableExamsAccountId;
+  DateTime? _timetableExamsStart;
+  DateTime? _timetableExamsEnd;
+  List<Map<String, dynamic>>? _timetableExamsValue;
+  bool _timetableExamsLoading = false;
   bool _isExportingTimetable = false;
   final GlobalKey _timetableExportKey = GlobalKey();
   final Map<String, Map<dynamic, dynamic>> _temporaryLessonOriginals = {};
@@ -158,10 +171,6 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   double get _gridTextScale =>
       math.max(1.0, MediaQuery.textScalerOf(context).scale(11) / 11);
 
-  EdgeInsets get _dayTabsInsets => _isWeekView
-      ? EdgeInsets.only(left: 8 + 40 * _gridTextScale + 4, right: 8)
-      : EdgeInsets.zero;
-
   double get _dayTabsHeight {
     final scaler = MediaQuery.textScalerOf(context);
     return math.max(
@@ -169,6 +178,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       scaler.scale(13) * 1.1 + scaler.scale(11) * 1.2 + 10,
     );
   }
+
+  /// Horizontal inset of the day header. In week view every tab sits above
+  /// its grid column, so the header skips the page padding and the time
+  /// column exactly like [_buildWeekView] does.
+  EdgeInsets get _dayTabsInsets => _isWeekView
+      ? EdgeInsets.only(left: 8 + 40 * _gridTextScale + 4, right: 8)
+      : EdgeInsets.zero;
 
   List<String> get _dayShort =>
       appL10nFor(appLocaleNotifier.value).weekDayShort;
@@ -443,14 +459,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     Map<dynamic, dynamic> lesson, {
     bool full = false,
   }) {
-    final teacherEntries = ((lesson['te'] as List?) ?? const <dynamic>[])
-        .whereType<Map>()
-        .cast<Map<dynamic, dynamic>>()
-        .toList();
+    // Removed teachers are shown struck through, never as current ones.
+    final teacherEntries = currentTimetableElements(lesson['te']);
     final teacherParts = <String>[];
     final usePageMaps = _usesPageMasterData(lesson);
     for (final te in teacherEntries) {
-      final teId = te['id'] as int?;
+      final teId = asIntOrNull(te['id']);
       final mapped = teId != null && usePageMaps ? _teacherMap[teId] : null;
       final short = (te['name'] ?? te['shortName'] ?? '').toString().trim();
       final directFull =
@@ -485,6 +499,57 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     if (full.isNotEmpty) return full;
     final fromEntries = _extractTeacherNamesFromLesson(lesson, full: true);
     return fromEntries.isNotEmpty ? fromEntries : display;
+  }
+
+  /// Fills the struck-through teachers and rooms of a lesson from its
+  /// `orgid` entries. Merged lessons get them from their own school's names.
+  void _writeElementChanges(Map<dynamic, dynamic> lesson) {
+    if (!_usesPageMasterData(lesson)) return;
+    writeTimetableElementChanges(
+      lesson,
+      teacherShortLookup: (id) => _teacherMap[id],
+      roomLookup: (id) => _roomMap[id],
+    );
+  }
+
+  bool _hasUnnamedOriginalElements(Map<dynamic, dynamic> lesson) =>
+      _usesPageMasterData(lesson) &&
+      (hasUnnamedOriginalTimetableElement(
+            lesson['te'],
+            lookup: (id) => _teacherMap[id],
+          ) ||
+          hasUnnamedOriginalTimetableElement(
+            lesson['ro'],
+            lookup: (id) => _roomMap[id],
+          ));
+
+  /// Teacher a lesson card strikes through: the one WebUntis reports as
+  /// replaced or removed, else the one this app saw before a change.
+  String _originalTeacherOf(Map<dynamic, dynamic> lesson) {
+    final reported = lessonOriginalTeacher(
+      lesson,
+      full: lessonFullTeacherNamesNotifier.value,
+    );
+    if (reported.isNotEmpty) return reported;
+    return _originalTeachers[_lessonIdentityOf(lesson)] ?? '';
+  }
+
+  /// WebUntis changed the lesson, so its card takes the changed color like
+  /// a cancelled lesson takes the cancelled one.
+  bool _isChangedLesson(Map<dynamic, dynamic> lesson) =>
+      !isTimetableCancelled(lesson) &&
+      (isTimetableSubstitution(lesson) ||
+          _originalTeacherOf(lesson).isNotEmpty ||
+          lessonOriginalRoom(lesson).isNotEmpty);
+
+  /// Teacher the detail sheet strikes through, in its own name mode.
+  String _detailOriginalTeacherOf(Map<dynamic, dynamic> lesson) {
+    final reported = lessonOriginalTeacher(
+      lesson,
+      full: showFullTeacherNamesNotifier.value,
+    );
+    if (reported.isNotEmpty) return reported;
+    return _originalTeachers[_lessonIdentityOf(lesson)] ?? '';
   }
 
   String _extractTeacherNamesFromTopLevel(Map<dynamic, dynamic> lesson) {
@@ -631,10 +696,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       final id = asIntOrNull(raw['id']);
       if (type == null || id == null) continue;
       final name = (raw['name'] ?? raw['shortName'] ?? '').toString().trim();
-      final longName =
-          (raw['longName'] ?? raw['longname'] ?? raw['displayName'] ?? name)
-              .toString()
-              .trim();
+      final longName = (raw['longName'] ??
+              raw['longname'] ??
+              raw['displayName'] ??
+              name)
+          .toString()
+          .trim();
 
       if (type == 3) {
         if (name.isNotEmpty) _subjectShortMap.putIfAbsent(id, () => name);
@@ -647,12 +714,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         final roomName = name.isNotEmpty ? name : longName;
         if (roomName.isNotEmpty) _roomMap.putIfAbsent(id, () => roomName);
       } else if (type == 2) {
-        final fore = (raw['foreName'] ?? raw['forename'] ?? '')
-            .toString()
-            .trim();
-        final full = fore.isNotEmpty
-            ? '$fore $longName'
-            : (longName.isNotEmpty ? longName : name);
+        final fore = (raw['foreName'] ?? raw['forename'] ?? '').toString().trim();
+        final full = fore.isNotEmpty ? '$fore $longName' : (longName.isNotEmpty ? longName : name);
         if (full.isNotEmpty) _teacherMap.putIfAbsent(id, () => full);
       }
     }
@@ -758,6 +821,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     subjectPresentationsNotifier.addListener(_onHiddenSubjectsChanged);
     monochromeLessonsNotifier.addListener(_onHiddenSubjectsChanged);
     monochromeLessonColorNotifier.addListener(_onHiddenSubjectsChanged);
+    cancelledLessonColorNotifier.addListener(_onHiddenSubjectsChanged);
+    changedLessonColorNotifier.addListener(_onHiddenSubjectsChanged);
     showCancelledNotifier.addListener(_onHiddenSubjectsChanged);
     timetableSwitchAnimationNotifier.addListener(
       _onTimetableSwitchAnimationChanged,
@@ -780,10 +845,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     lessonShowRoomNotifier.addListener(_onHiddenSubjectsChanged);
     lessonCompactModeNotifier.addListener(_onHiddenSubjectsChanged);
     lessonDimPastNotifier.addListener(_onHiddenSubjectsChanged);
+    // Exams arriving later (exam page, custom exams) restyle their lessons.
+    apiExamsNotifier.addListener(_onHiddenSubjectsChanged);
+    customExamsNotifier.addListener(_onHiddenSubjectsChanged);
     _pageAccountId = activeUntisAccountId;
     _mergedSelectionSignature = _currentMergedSelectionSignature();
     untisAccountsNotifier.addListener(_onAccountsChanged);
-    customExamsNotifier.addListener(_onHiddenSubjectsChanged);
     final hasActiveAccount =
         (activeUntisAccountId != null &&
             untisAccountsNotifier.value.any(
@@ -853,7 +920,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             children: [
               Text(
                 l.alarmDateActions(dateLabel),
-                style: untisOutfit(fontSize: 22, fontWeight: FontWeight.w900),
+                style: untisOutfit(
+                  fontSize: 22,
+                  fontWeight: FontWeight.w900,
+                ),
               ),
               const SizedBox(height: 4),
               Text(
@@ -1098,6 +1168,122 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     await prefs.setInt('timetableViewModeV2', _viewMode);
   }
 
+  /// Exams only belong to the user's own timetable, not to a viewed class.
+  bool _isExamLesson(Map<dynamic, dynamic> lesson) => _viewingClassId == null
+      ? isTimetableExamLesson(lesson)
+      : isTimetableExamPeriod(lesson) && !isTimetableCancelled(lesson);
+
+  /// Exam periods carry a placeholder subject such as `EXAM_8593`; name the
+  /// exam instead.
+  String _examAwareSubject(Map<dynamic, dynamic> lesson, String subject) {
+    if (!isTimetableExamPlaceholderSubject(subject) &&
+        subject.isNotEmpty &&
+        subject != '?') {
+      return subject;
+    }
+    if (!isTimetableExamPeriod(lesson)) return subject;
+    return timetableExamDisplayTitle(
+      lesson,
+      _viewingClassId == null ? timetableExamForLesson(lesson) : null,
+      fallback: appL10nFor(appLocaleNotifier.value).detailExam,
+    );
+  }
+
+  /// [lessons] of [day] plus an entry for every server exam that none of
+  /// them stands for. Schools that plan exams in the exam module show them in
+  /// parallel to the regular lessons of that slot, as the Untis app does.
+  List<dynamic> _withExamEntries(List<dynamic> dayLessons, DateTime day) {
+    final exams = apiExamsNotifier.value;
+    if (_viewingClassId != null || exams.isEmpty) return dayLessons;
+    // An exam spanning several periods marks all of them, not just the one
+    // the exam list names.
+    final lessons = extendTimetableExamsAcrossPeriods(
+      dayLessons.whereType<Map>().toList(growable: false),
+      timetableExamForLesson,
+    );
+    final examsByProfile = <String?, List<Map<String, dynamic>>>{};
+    for (final exam in exams) {
+      examsByProfile
+          .putIfAbsent(
+            exam[mergedLessonSourceAccountField]?.toString(),
+            () => <Map<String, dynamic>>[],
+          )
+          .add(exam);
+    }
+    final date = untisDateInt(day);
+    final entries = <Map<String, dynamic>>[
+      for (final MapEntry(key: profile, value: profileExams)
+          in examsByProfile.entries)
+        ...timetableExamEntriesForDay(
+          date: date,
+          // A cancelled lesson does not hold the exam that replaces it.
+          dayLessons: lessons.whereType<Map>().where(
+            (lesson) =>
+                lesson[mergedLessonSourceAccountField]?.toString() ==
+                    profile &&
+                !isTimetableCancelled(lesson),
+          ).map((lesson) => lesson.cast<dynamic, dynamic>()),
+          exams: profileExams,
+        ),
+    ].where(
+      (entry) => !hiddenSubjectsNotifier.value.contains(
+        entry['_subjectShort']?.toString() ?? '',
+      ),
+    );
+    return entries.isEmpty ? lessons : [...lessons, ...entries];
+  }
+
+  /// Loads the server exams around the shown week so exam lessons can be
+  /// marked. Most schools plan exams in the WebUntis exam module and keep the
+  /// timetable period a regular lesson, so the timetable alone cannot tell.
+  /// The range also spans the exam page's window, and it is only requested
+  /// again when the shown week leaves it or on [force].
+  Future<void> _fetchTimetableExams({bool force = false}) async {
+    if (_viewingClassId != null) return;
+    final accountId = activeUntisAccountId ?? 'legacy';
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final neededStart = _currentMonday.subtract(const Duration(days: 7));
+    final neededEnd = _currentMonday.add(const Duration(days: 13));
+    final loadedStart = _timetableExamsStart;
+    final loadedEnd = _timetableExamsEnd;
+    if (!force &&
+        _timetableExamsAccountId == accountId &&
+        // Another page may have replaced the list with a narrower range.
+        identical(apiExamsNotifier.value, _timetableExamsValue) &&
+        loadedStart != null &&
+        loadedEnd != null &&
+        !neededStart.isBefore(loadedStart) &&
+        !neededEnd.isAfter(loadedEnd)) {
+      return;
+    }
+    if (_timetableExamsLoading) return;
+    _timetableExamsLoading = true;
+    try {
+      final windowStart = today.subtract(const Duration(days: 14));
+      final windowEnd = today.add(const Duration(days: 90));
+      final start = neededStart.isBefore(windowStart)
+          ? neededStart
+          : windowStart;
+      final end = neededEnd.isAfter(windowEnd) ? neededEnd : windowEnd;
+      final exams = await fetchActiveAccountExams(start: start, end: end);
+      if (exams == null ||
+          !mounted ||
+          (activeUntisAccountId ?? 'legacy') != accountId) {
+        return;
+      }
+      _timetableExamsAccountId = accountId;
+      _timetableExamsStart = start;
+      _timetableExamsEnd = end;
+      _timetableExamsValue = exams;
+      apiExamsNotifier.value = exams;
+    } catch (error) {
+      debugPrint('Timetable exams unavailable: $error');
+    } finally {
+      _timetableExamsLoading = false;
+    }
+  }
+
   Future<void> _fetchHomeworkAndNotes() async {
     // Every source of a merged account brings its own session.
     final merged = demoModeNotifier.value ? null : activeMergedAccount;
@@ -1216,14 +1402,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     _showLessonDetail(
       context,
       lesson,
-      originalTeacher: _originalTeachers[_lessonIdentityOf(lesson)] ?? '',
+      originalTeacher: _detailOriginalTeacherOf(lesson),
+      originalRoom: lessonOriginalRoom(lesson),
+      matchExams: _viewingClassId == null,
     );
   }
 
-  Future<void> _onRefresh() {
-    _timetableExamLoadedKey = null;
-    return _fetchFullWeek(silent: true);
-  }
+  Future<void> _onRefresh() => _fetchFullWeek(silent: true);
 
   String _temporaryLessonKey(Map<dynamic, dynamic> lesson) =>
       '${lesson['id'] ?? lesson['lsid'] ?? ''}-${lesson['date'] ?? ''}-${lesson['startTime'] ?? ''}';
@@ -1245,6 +1430,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   }
 
   Future<void> _editLessonTemporarily(Map<dynamic, dynamic> lesson) async {
+    // Exam entries come from the exam list, not from the stored week.
+    if (lesson[timetableExamOnlyEntryField] == true) return;
     final l = appL10nFor(appLocaleNotifier.value);
     final lessonKey = _temporaryLessonKey(lesson);
     _temporaryLessonOriginals.putIfAbsent(
@@ -1516,110 +1703,6 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     });
   }
 
-  bool _isExamLesson(Map<dynamic, dynamic> lesson) => _viewingClassId == null
-      ? !isTimetableCancelled(lesson) &&
-            (isTimetableExamPeriod(lesson) ||
-                _findTimetableExam(lesson) != null)
-      : !isTimetableCancelled(lesson) && isTimetableExamPeriod(lesson);
-
-  Map<String, dynamic>? _findTimetableExam(Map<dynamic, dynamic> lesson) =>
-      findExamForLesson(
-        lesson,
-        _timetableExams.where((exam) => _sameSchoolProfile(exam, lesson)),
-      ) ??
-      findExamForLesson(lesson, customExamsNotifier.value);
-
-  String _examAwareSubject(Map<dynamic, dynamic> lesson, String subject) {
-    if (!isTimetableExamPlaceholderSubject(subject)) return subject;
-    final l = appL10nFor(appLocaleNotifier.value);
-    return timetableExamDisplayTitle(
-      lesson,
-      _viewingClassId == null ? _findTimetableExam(lesson) : null,
-      fallback: l.widgetExam,
-    );
-  }
-
-  List<dynamic> _withExamEntries(List<dynamic> lessons, DateTime date) {
-    if (_viewingClassId != null) {
-      return lessons;
-    }
-    final marked = extendTimetableExamsAcrossPeriods(
-      lessons.whereType<Map>().cast<Map<dynamic, dynamic>>().toList(),
-      _findTimetableExam,
-    );
-    final entries = timetableExamEntriesForDay(
-      date: untisDateInt(date),
-      dayLessons: marked,
-      exams: _timetableExams,
-    );
-    return [...marked, ...entries];
-  }
-
-  Future<void> _fetchTimetableExams() async {
-    if (_viewingClassId != null) return;
-    final monday = _currentMonday;
-    final account = activeSchoolAccount;
-    final accountId = activeUntisAccountId ?? 'legacy';
-    final requestKey = '$accountId|${_mondayKey(monday)}';
-    if (_timetableExamLoadedKey == requestKey ||
-        _timetableExamRequestKey == requestKey) {
-      return;
-    }
-    if (_timetableExamLoadedKey != requestKey && _timetableExams.isNotEmpty) {
-      setState(() => _timetableExams = const []);
-    }
-    _timetableExamRequestKey = requestKey;
-    try {
-      final List<Map<String, dynamic>> exams;
-      final merged = demoModeNotifier.value ? null : activeMergedAccount;
-      if (demoModeNotifier.value) {
-        exams = DemoModeService.demoExams(locale: appLocaleNotifier.value);
-      } else if (merged != null) {
-        // Every source profile brings its own session and exams.
-        exams = await fetchMergedExams(
-          merged,
-          start: monday,
-          end: monday.add(const Duration(days: 4)),
-        );
-      } else {
-        if (sessionID.isEmpty || schoolUrl.isEmpty) return;
-        exams = await _webUntisExamRepository.fetch(
-          context: WebUntisRequestContext(
-            schoolUrl: account?.schoolUrl ?? schoolUrl,
-            schoolName: account?.schoolName ?? schoolName,
-            sessionId: sessionID,
-          ),
-          personId: account?.personId ?? personId,
-          start: monday,
-          end: monday.add(const Duration(days: 4)),
-          account: account == null
-              ? null
-              : WebUntisAccountLogin(
-                  accountId: account.id,
-                  username: account.username,
-                  schoolUrl: account.schoolUrl,
-                  schoolName: account.schoolName,
-                  personId: account.personId,
-                  personType: account.personType,
-                ),
-        );
-      }
-      if (!mounted ||
-          _currentMonday != monday ||
-          (activeUntisAccountId ?? 'legacy') != accountId) {
-        return;
-      }
-      _timetableExamLoadedKey = requestKey;
-      setState(() => _timetableExams = exams);
-    } catch (error) {
-      debugPrint('Timetable exam refresh failed: $error');
-    } finally {
-      if (_timetableExamRequestKey == requestKey) {
-        _timetableExamRequestKey = null;
-      }
-    }
-  }
-
   void _replaceMaterialDayCarouselController(int initialItem) {
     final previous = _materialDayCarouselController;
     _materialDayIndex = initialItem;
@@ -1643,6 +1726,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     }
   }
 
+  /// Resolves the settled item of a fixed-extent carousel from the metrics of
+  /// the scrollable that actually ended. Reading `controller.leadingItem`
+  /// asserts when two carousels share the controller (view-mode crossfade),
+  /// and it can never report the last item when the item extent is smaller
+  /// than the viewport, because the scroll range ends before that item
+  /// becomes the leading one.
   int _materialCarouselItemFromMetrics(
     ScrollMetrics metrics, {
     required double itemExtent,
@@ -1842,34 +1931,39 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
   void _enrichLesson(Map<String, dynamic> lesson) {
     final usePageMaps = _usesPageMasterData(lesson);
-    final teList = (lesson['te'] as List?) ?? [];
+    _writeElementChanges(lesson);
+    if (hasOnlyRemovedTimetableElements(lesson['te'])) {
+      // The teacher was taken out without a replacement.
+      lesson['_teacherShort'] = '';
+      lesson['_teacherFull'] = '';
+      lesson['_teacher'] = '';
+    }
+    final teList = currentTimetableElements(lesson['te']);
     if (teList.isNotEmpty) {
-      final firstTeacher = teList.first as Map?;
-      if (firstTeacher != null) {
-        final tId = firstTeacher['id'] as int?;
-        final rawShort = firstTeacher['name']?.toString().trim() ?? '';
-        final rawFull = firstTeacher['longName']?.toString().trim() ?? '';
-        final mappedFull = tId == null || !usePageMaps
-            ? ''
-            : _teacherMap[tId]?.trim() ?? '';
-        final previousShort = lesson['_teacherShort']?.toString().trim() ?? '';
-        final previousFull = lesson['_teacherFull']?.toString().trim() ?? '';
-        final short = rawShort.isNotEmpty
-            ? rawShort
-            : previousShort.isNotEmpty
-            ? previousShort
-            : '?';
-        final full = mappedFull.isNotEmpty
-            ? mappedFull
-            : rawFull.isNotEmpty
-            ? rawFull
-            : previousFull.isNotEmpty
-            ? previousFull
-            : short;
-        lesson['_teacherShort'] = short;
-        lesson['_teacherFull'] = full;
-        lesson['_teacher'] = showFullTeacherNamesNotifier.value ? full : short;
-      }
+      final firstTeacher = teList.first;
+      final tId = asIntOrNull(firstTeacher['id']);
+      final rawShort = firstTeacher['name']?.toString().trim() ?? '';
+      final rawFull = firstTeacher['longName']?.toString().trim() ?? '';
+      final mappedFull = tId == null || !usePageMaps
+          ? ''
+          : _teacherMap[tId]?.trim() ?? '';
+      final previousShort = lesson['_teacherShort']?.toString().trim() ?? '';
+      final previousFull = lesson['_teacherFull']?.toString().trim() ?? '';
+      final short = rawShort.isNotEmpty
+          ? rawShort
+          : previousShort.isNotEmpty
+          ? previousShort
+          : '?';
+      final full = mappedFull.isNotEmpty
+          ? mappedFull
+          : rawFull.isNotEmpty
+          ? rawFull
+          : previousFull.isNotEmpty
+          ? previousFull
+          : short;
+      lesson['_teacherShort'] = short;
+      lesson['_teacherFull'] = full;
+      lesson['_teacher'] = showFullTeacherNamesNotifier.value ? full : short;
     }
     final suList = (lesson['su'] as List?) ?? [];
     if (suList.isNotEmpty) {
@@ -1877,17 +1971,19 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       if (firstSubject != null) {
         final sId = firstSubject['id'] as int?;
         final rawShort = firstSubject['name']?.toString().trim() ?? '';
-        final rawLong =
-            (firstSubject['longName'] ?? firstSubject['longname'] ?? '')
-                .toString()
-                .trim();
+        final rawLong = (firstSubject['longName'] ??
+                firstSubject['longname'] ??
+                '')
+            .toString()
+            .trim();
         final mappedShort = sId != null && usePageMaps
             ? _subjectShortMap[sId]?.trim() ?? ''
             : '';
         final mappedLong = sId != null && usePageMaps
             ? _subjectLong[sId]?.trim() ?? ''
             : '';
-        final previousShort = lesson['_subjectShort']?.toString().trim() ?? '';
+        final previousShort =
+            lesson['_subjectShort']?.toString().trim() ?? '';
         final previousLong = lesson['_subjectLong']?.toString().trim() ?? '';
 
         final short = mappedShort.isNotEmpty
@@ -1910,17 +2006,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         lesson['_subjectLong'] = long;
       }
     }
-    final rawRo = lesson['ro'];
-    final roList = rawRo is List
-        ? rawRo
-        : rawRo is Map
-        ? [rawRo]
-        : <dynamic>[];
+    if (hasOnlyRemovedTimetableElements(lesson['ro'])) {
+      // The room was taken out without a replacement.
+      lesson['_room'] = '';
+    }
+    final roList = currentTimetableElements(lesson['ro']);
     if (roList.isNotEmpty) {
       final names = roList
           .map((ro) {
-            if (ro is! Map) return '?';
-            final rId = ro['id'] as int?;
+            final rId = asIntOrNull(ro['id']);
             final rawName = ro['name']?.toString().trim() ?? '';
             final mapped = rId != null && usePageMaps
                 ? _roomMap[rId]?.trim()
@@ -1936,8 +2030,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       lesson['_room'] = names.isNotEmpty
           ? names.join(', ')
           : (previousRoom.isNotEmpty && previousRoom != '?'
-                ? previousRoom
-                : '');
+              ? previousRoom
+              : '');
     }
   }
 
@@ -2023,6 +2117,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     required String keyName,
     required double contentWidth,
   }) {
+    // CarouselView resizes its items on every scroll frame and compresses
+    // neighbours down to shrinkExtent. Laying the timetable out at that
+    // animated width re-flows the whole grid each frame and moves the day
+    // columns. Keep the content at its resting width and only move the mask
+    // over it, as the Material 3 carousel spec describes.
     return KeyedSubtree(
       key: ValueKey(keyName),
       child: ClipRect(
@@ -2039,9 +2138,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
   Widget _buildMaterialWeekCarousel(double width) {
     if (_materialWeekCarouselController == null ||
         _materialWeekCarouselMonday != _currentMonday) {
+      // The current week changed outside a carousel swipe (title tap, school
+      // year clamp, ...): recentre on the current week.
       _replaceMaterialWeekCarouselController();
     }
     final controller = _materialWeekCarouselController!;
+    // The 3-day and week grids line their columns up with the day header,
+    // which spans the full width. A resting page therefore has to use the
+    // full viewport; the carousel character comes from the neighbour that
+    // squeezes in while swiping.
     final itemExtent = width <= 0 ? 1.0 : width;
     final shrinkExtent = math.max(56.0, itemExtent * 0.16);
 
@@ -2147,8 +2252,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     // and index semantics.
     final itemExtent = width <= 0 ? 1.0 : math.max(1.0, width * 0.88);
     final shrinkExtent = math.max(56.0, itemExtent * 0.16);
-
+    const itemPadding = 8.0;
     const itemCount = 7;
+
     return KeyedSubtree(
       key: ValueKey('m3-day-carousel-$_materialDayCarouselGeneration'),
       child: NotificationListener<ScrollNotification>(
@@ -2179,7 +2285,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         child: CarouselView(
           key: const ValueKey('day-timetable-carousel'),
           controller: controller,
-          padding: const EdgeInsets.symmetric(horizontal: 8),
+          padding: const EdgeInsets.symmetric(horizontal: itemPadding),
           itemExtent: itemExtent,
           shrinkExtent: shrinkExtent,
           itemSnapping: true,
@@ -2195,7 +2301,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             itemCount,
             (index) => _materialCarouselItem(
               keyName: 'm3-day-${_mondayKey(_currentMonday)}-$index',
-              contentWidth: itemExtent,
+              contentWidth: math.max(1.0, itemExtent - itemPadding * 2),
               child: dayForItem(index),
             ),
           ),
@@ -2463,7 +2569,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           child: SizedBox(
             width: w,
             child: KeyedSubtree(
-              key: ValueKey('carousel-${untisDateString(_currentMonday)}'),
+              key: ValueKey(
+                'carousel-${untisDateString(_currentMonday)}',
+              ),
               child: _isDailyView
                   ? _buildDayCarousel(w)
                   : _buildWeekView(visibleDays: _visibleGridDays),
@@ -2898,6 +3006,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     subjectPresentationsNotifier.removeListener(_onHiddenSubjectsChanged);
     monochromeLessonsNotifier.removeListener(_onHiddenSubjectsChanged);
     monochromeLessonColorNotifier.removeListener(_onHiddenSubjectsChanged);
+    cancelledLessonColorNotifier.removeListener(_onHiddenSubjectsChanged);
+    changedLessonColorNotifier.removeListener(_onHiddenSubjectsChanged);
     showCancelledNotifier.removeListener(_onHiddenSubjectsChanged);
     timetableSwitchAnimationNotifier.removeListener(
       _onTimetableSwitchAnimationChanged,
@@ -2917,10 +3027,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     lessonFullTeacherNamesNotifier.removeListener(_onHiddenSubjectsChanged);
     showFullTeacherNamesNotifier.removeListener(_onTeacherNameModeChanged);
     timetableDaySpanNotifier.removeListener(_onHiddenSubjectsChanged);
+    apiExamsNotifier.removeListener(_onHiddenSubjectsChanged);
+    customExamsNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonShowRoomNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonCompactModeNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonDimPastNotifier.removeListener(_onHiddenSubjectsChanged);
-    customExamsNotifier.removeListener(_onHiddenSubjectsChanged);
     lessonCancelledPatternNotifier.removeListener(_onHiddenSubjectsChanged);
     _progressiveNotificationTimer?.cancel();
     _tabController
@@ -3143,18 +3254,26 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     final sameSubjectLong =
         _norm(a['_subjectLong']) == _norm(b['_subjectLong']);
     final sameTeacher = _norm(a['_teacher']) == _norm(b['_teacher']);
-    final sameRoom = _norm(a['_room']) == _norm(b['_room']);
+    final sameRoom =
+        _norm(a['_room']) == _norm(b['_room']) &&
+        _norm(a[lessonOriginalRoomField]) == _norm(b[lessonOriginalRoomField]);
+    final sameTeacherChange =
+        _norm(a[lessonOriginalTeacherField]) ==
+        _norm(b[lessonOriginalTeacherField]);
     final sameCode = _norm(a['code']) == _norm(b['code']);
     final sameDate = _norm(a['date']) == _norm(b['date']);
 
     if (!(sameSubjectShort &&
         sameSubjectLong &&
         sameTeacher &&
+        sameTeacherChange &&
         sameRoom &&
         sameCode &&
         sameDate)) {
       return false;
     }
+    // An exam period must not disappear inside a regular lesson block.
+    if (_isExamLesson(a) != _isExamLesson(b)) return false;
 
     final aEnd = _lessonEndMinutes(a);
     final bStart = _lessonStartMinutes(b);
@@ -3287,6 +3406,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     required BuildContext context,
     required bool isCancelled,
     bool isSubstitution = false,
+    bool isChanged = false,
     required bool isDark,
     required Color fgColor,
     required Color bgColor,
@@ -3300,6 +3420,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     bool hasHomework = false,
     bool hasExam = false,
     String originalTeacher = '',
+    String originalRoom = '',
     double? borderRadius,
     EdgeInsets? padding,
     double accentWidth = 3.5,
@@ -3313,8 +3434,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     VoidCallback? onLongPress,
   }) {
     return TimetableLessonCard(
+      originalRoom: originalRoom,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
+      isChanged: isChanged,
       isDark: isDark,
       fgColor: fgColor,
       bgColor: bgColor,
@@ -3458,17 +3581,16 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         ? 10.0
         : media.padding.top + kToolbarHeight + _dayTabsHeight + 10;
 
-    final lessons =
-        _withExamEntries(
-              wd[dayIndex] ?? const <dynamic>[],
-              m.add(Duration(days: dayIndex)),
-            )
-            .where(
-              (l) => !hiddenSubjectsNotifier.value.contains(
-                l['_subjectShort']?.toString() ?? '',
-              ),
-            )
-            .toList();
+    final lessons = _withExamEntries(
+      (wd[dayIndex] ?? [])
+          .where(
+            (l) => !hiddenSubjectsNotifier.value.contains(
+              l['_subjectShort']?.toString() ?? '',
+            ),
+          )
+          .toList(),
+      m.add(Duration(days: dayIndex)),
+    );
 
     int globalMin = 480;
     int globalMax = 1200;
@@ -3618,13 +3740,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
-                                  color:
-                                      (isSlotNow
-                                              ? csG.primary
-                                              : csG.onSurfaceVariant)
-                                          .withValues(
-                                            alpha: isSlotNow ? 0.85 : 0.65,
-                                          ),
+                                  color: (isSlotNow
+                                          ? csG.primary
+                                          : csG.onSurfaceVariant)
+                                      .withValues(alpha: isSlotNow ? 0.85 : 0.65),
                                 ),
                               ),
                             ],
@@ -3711,9 +3830,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                             width: 2.0,
                             child: Container(
                               decoration: BoxDecoration(
-                                color: csG.outlineVariant.withValues(
-                                  alpha: 0.6,
-                                ),
+                                color: csG.outlineVariant.withValues(alpha: 0.6),
                                 borderRadius: BorderRadius.circular(2),
                               ),
                             ),
@@ -3758,9 +3875,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                               right: 0,
                               child: Container(
                                 height: 0.45,
-                                color: csG.outlineVariant.withValues(
-                                  alpha: 0.28,
-                                ),
+                                color: csG.outlineVariant.withValues(alpha: 0.28),
                               ),
                             );
                           }),
@@ -3829,11 +3944,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                           final top = (startMin - globalMin) * pixelsPerMinute;
                           final height = ((endMin - startMin) * pixelsPerMinute)
                               .clamp(28.0, 9999.0);
-                          final dim = isTimetableLessonPast(
-                            dayDate: dayDate,
-                            endMin: endMin,
-                            now: now,
-                          );
+                          final dim = isTimetableLessonPast(dayDate: dayDate, endMin: endMin, now: now);
 
                           final leftInset = isExpressive ? 12.0 : 2.0;
                           const rightInset = 2.0;
@@ -3880,8 +3991,11 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                   final cv = isCancelled || useMonochrome
                                       ? null
                                       : subjectColorsNotifier.value[sk];
+                                  final isChanged = _isChangedLesson(l);
                                   final fgColor = isCancelled
                                       ? cancelledColor
+                                      : isChanged
+                                      ? Color(changedLessonColorNotifier.value)
                                       : useMonochrome
                                       ? Color(
                                           monochromeLessonColorNotifier.value,
@@ -3914,9 +4028,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                 true
                                             ? l['_subjectLong'].toString()
                                             : '?');
-                                  final rawRoom = (l['_room']?.toString() ?? '')
-                                      .trim();
-                                  final room = rawRoom == '?' ? '' : rawRoom;
+                                  final rawRoom =
+                                      (l['_room']?.toString() ?? '').trim();
+                                  final room =
+                                      rawRoom == '?' ? '' : rawRoom;
                                   final teacher = _displayTeacher(l);
                                   final isCurrent =
                                       (startMin <= nowMin && nowMin < endMin);
@@ -3940,21 +4055,17 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       );
                                   final hasExam = _isExamLesson(l);
 
-                                  final originalTeacher =
-                                      _originalTeachers[_lessonIdentityOf(l)] ??
-                                      '';
+                                  final originalTeacher = _originalTeacherOf(l);
+                                  final originalRoom = lessonOriginalRoom(l);
                                   final lessonTile = GestureDetector(
-                                    onTap: () => _showLessonDetail(
-                                      context,
-                                      l,
-                                      originalTeacher: originalTeacher,
-                                    ),
+                                    onTap: () => _onLessonTap(context, l),
                                     onLongPress: () =>
                                         _editLessonTemporarily(l),
                                     child: _buildTimetableLessonCard(
                                       context: context,
                                       isCancelled: isCancelled,
                                       isSubstitution: isSubstitution,
+                                      isChanged: isChanged,
                                       isDark: isDark,
                                       fgColor: fgColor,
                                       bgColor: bgColor,
@@ -3975,13 +4086,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       hasHomework: hasHomework,
                                       hasExam: hasExam,
                                       originalTeacher: originalTeacher,
+                                      originalRoom: originalRoom,
                                       availableWidth: cardWidth,
                                       availableHeight: height,
-                                      onTap: () => _showLessonDetail(
-                                        context,
-                                        l,
-                                        originalTeacher: originalTeacher,
-                                      ),
+                                      onTap: () => _onLessonTap(context, l),
                                       onLongPress: () =>
                                           _editLessonTemporarily(l),
                                       padding: const EdgeInsets.fromLTRB(
@@ -4118,15 +4226,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     Map<int, List<dynamic>>? weekData,
     List<int>? visibleDays,
   }) {
+    final wd = weekData ?? _weekData;
     final m = monday ?? _currentMonday;
-    final sourceWeek = weekData ?? _weekData;
-    final wd = <int, List<dynamic>>{
-      for (var dayIndex = 0; dayIndex < 5; dayIndex++)
-        dayIndex: _withExamEntries(
-          sourceWeek[dayIndex] ?? const <dynamic>[],
-          m.add(Duration(days: dayIndex)),
-        ),
-    };
     final shownDays = visibleDays ?? _visibleGridDays;
     final media = MediaQuery.of(context);
     final pixelsPerMinute = 1.5 * _gridTextScale;
@@ -4280,13 +4381,17 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                             visibleIndex,
                           ) {
                             final dayIndex = shownDays[visibleIndex];
-                            final lessons = (wd[dayIndex] ?? [])
-                                .where(
-                                  (l) => !hiddenSubjectsNotifier.value.contains(
-                                    l['_subjectShort']?.toString() ?? '',
-                                  ),
-                                )
-                                .toList();
+                            final lessons = _withExamEntries(
+                              (wd[dayIndex] ?? [])
+                                  .where(
+                                    (l) => !hiddenSubjectsNotifier.value
+                                        .contains(
+                                          l['_subjectShort']?.toString() ?? '',
+                                        ),
+                                  )
+                                  .toList(),
+                              m.add(Duration(days: dayIndex)),
+                            );
                             final visibleLessons = lessons
                                 .where(
                                   (l) =>
@@ -4420,9 +4525,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                             ((endMin - startMin) *
                                                     pixelsPerMinute)
                                                 .clamp(24.0, 9999.0);
-                                        final dayOnly = mondayDate.add(
-                                          Duration(days: dayIndex),
-                                        );
+                                        final dayOnly = mondayDate.add(Duration(days: dayIndex));
                                         final dim = isTimetableLessonPast(
                                           dayDate: dayOnly,
                                           endMin: endMin,
@@ -4485,9 +4588,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                               final rawRoom =
                                                   (l['_room']?.toString() ?? '')
                                                       .trim();
-                                              final room = rawRoom == '?'
-                                                  ? ''
-                                                  : rawRoom;
+                                              final room =
+                                                  rawRoom == '?'
+                                                      ? ''
+                                                      : rawRoom;
                                               final teacher = _displayTeacher(
                                                 l,
                                               );
@@ -4507,8 +4611,15 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   ? null
                                                   : subjectColorsNotifier
                                                         .value[sk2];
+                                              final isChanged =
+                                                  _isChangedLesson(l);
                                               final fgColor = isCancelled
                                                   ? cancelledColor2
+                                                  : isChanged
+                                                  ? Color(
+                                                      changedLessonColorNotifier
+                                                          .value,
+                                                    )
                                                   : useMonochrome2
                                                   ? Color(
                                                       monochromeLessonColorNotifier
@@ -4566,13 +4677,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                                 hw['subject'] ==
                                                                     subject),
                                                       );
-                                              final hasExam = _isExamLesson(l);
+                                              final hasExam =
+                                                  _isExamLesson(l);
 
                                               final originalTeacher =
-                                                  _originalTeachers[_lessonIdentityOf(
-                                                    l,
-                                                  )] ??
-                                                  '';
+                                                  _originalTeacherOf(l);
+                                              final originalRoom =
+                                                  lessonOriginalRoom(l);
                                               final lessonTile = GestureDetector(
                                                 onTap: () =>
                                                     _onLessonTap(context, l),
@@ -4583,6 +4694,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   isCancelled: isCancelled,
                                                   isSubstitution:
                                                       isSubstitution,
+                                                  isChanged: isChanged,
                                                   isDark: isDark2,
                                                   fgColor: fgColor,
                                                   bgColor: bgColor,
@@ -4610,6 +4722,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                   hasExam: hasExam,
                                                   originalTeacher:
                                                       originalTeacher,
+                                                  originalRoom: originalRoom,
                                                   onTap: () =>
                                                       _onLessonTap(context, l),
                                                   onLongPress: () =>
@@ -4645,17 +4758,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                       }),
                                       if (showNowLine && dayIndex == todayIndex)
                                         Positioned(
-                                          top:
-                                              lessonExpressiveDesignNotifier
-                                                  .value
+                                          top: lessonExpressiveDesignNotifier.value
                                               ? nowTop - 6
                                               : nowTop - 1.5,
                                           left: 0,
                                           right: 0,
                                           child: IgnorePointer(
-                                            child:
-                                                lessonExpressiveDesignNotifier
-                                                    .value
+                                            child: lessonExpressiveDesignNotifier.value
                                                 ? ExpressiveNowWaveIndicator(
                                                     color: cs.primary,
                                                     height: 12,
@@ -4667,23 +4776,18 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                         height: 5,
                                                         decoration: BoxDecoration(
                                                           color: cs.error,
-                                                          shape:
-                                                              BoxShape.circle,
-                                                          boxShadow: _glowShadows(
-                                                            context,
-                                                            [
-                                                              BoxShadow(
-                                                                color: cs.error
-                                                                    .withValues(
-                                                                      alpha:
-                                                                          0.35,
-                                                                    ),
-                                                                blurRadius: 3,
-                                                                spreadRadius:
-                                                                    0.5,
-                                                              ),
-                                                            ],
-                                                          ),
+                                                          shape: BoxShape.circle,
+                                                          boxShadow:
+                                                              _glowShadows(context, [
+                                                                BoxShadow(
+                                                                  color: cs.error
+                                                                      .withValues(
+                                                                        alpha: 0.35,
+                                                                      ),
+                                                                  blurRadius: 3,
+                                                                  spreadRadius: 0.5,
+                                                                ),
+                                                              ]),
                                                         ),
                                                       ),
                                                       const SizedBox(width: 6),
@@ -4700,11 +4804,9 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                                                               context,
                                                               [
                                                                 BoxShadow(
-                                                                  color: cs
-                                                                      .error
+                                                                  color: cs.error
                                                                       .withValues(
-                                                                        alpha:
-                                                                            0.25,
+                                                                        alpha: 0.25,
                                                                       ),
                                                                   blurRadius: 3,
                                                                 ),
@@ -4897,7 +4999,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       // Demo data is already complete. Persistence, homework and home-widget
       // refreshes must not keep the timetable behind a loading indicator.
       unawaited(_fetchHomeworkAndNotes());
-      unawaited(_fetchTimetableExams());
+      unawaited(_fetchTimetableExams(force: silent));
       unawaited(
         _saveWeekToCache(
           requestPersonId: requestPersonId,
@@ -5039,7 +5141,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       if (!isMerged) await _fetchMasterData();
       if (!isCurrentRequest()) return;
       unawaited(_fetchHomeworkAndNotes());
-      unawaited(_fetchTimetableExams());
+      unawaited(_fetchTimetableExams(force: silent));
 
       final allLessons = await timetableFuture;
       if (!isCurrentRequest()) return;
@@ -5063,7 +5165,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             final teacherFromTopLevel = _extractTeacherNamesFromTopLevel(
               lessonMap,
             );
-            final teacherResolved = teacherFromTe.isNotEmpty
+            // A lesson whose teachers were all removed has no teacher left;
+            // the top-level fields would name the removed one.
+            final teachersRemoved = hasOnlyRemovedTimetableElements(
+              lesson['te'],
+            );
+            final teacherResolved = teacherFromTe.isNotEmpty || teachersRemoved
                 ? teacherFromTe
                 : teacherFromTopLevel;
 
@@ -5098,29 +5205,23 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             // WebUntis returns `ro` as either a list, a single map or just an
             // ID depending on the timetable endpoint. Normalize every form so
             // a week fetched after the carousel snap cannot lose room #2.
-            final rawRooms = lesson['ro'];
-            final roomEntries = rawRooms is Iterable
-                ? rawRooms
-                : rawRooms == null
-                ? const <dynamic>[]
-                : <dynamic>[rawRooms];
+            // Removed rooms are struck through instead.
+            final roomEntries = currentTimetableElements(lesson['ro']);
             final roomNames = roomEntries
                 .map((rawRoom) {
-                  if (rawRoom is Map) {
-                    final id = int.tryParse(rawRoom['id']?.toString() ?? '');
-                    return (rawRoom['name']?.toString() ??
-                            (usePageMaps ? _roomMap[id] : null) ??
-                            '')
-                        .trim();
-                  }
-                  final id = int.tryParse(rawRoom.toString());
-                  return (usePageMaps ? _roomMap[id] : null) ?? '';
+                  final id = asIntOrNull(rawRoom['id']);
+                  return (rawRoom['name']?.toString() ??
+                          (usePageMaps ? _roomMap[id] : null) ??
+                          '')
+                      .trim();
                 })
                 .where((name) => name.isNotEmpty)
                 .toSet()
                 .toList(growable: false);
             resolvedLesson['_room'] = roomNames.isNotEmpty
                 ? roomNames.join(', ')
+                : hasOnlyRemovedTimetableElements(lesson['ro'])
+                ? ''
                 : ((usePageMaps ? _roomMap[roId] : null) ?? '');
             resolvedLesson['_classNames'] =
                 (lesson['kl'] as List?)
@@ -5134,6 +5235,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             resolvedLesson['_lessonInfo'] =
                 (lesson['info'] ?? lesson['substText'] ?? '').toString().trim();
             resolvedLesson['_teacherMissing'] = _hasMissingTeacher(lesson);
+            _writeElementChanges(resolvedLesson);
 
             tempWeek[dayIndex]!.add(resolvedLesson);
           }
@@ -5148,33 +5250,45 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
         });
       });
 
+      // Lessons whose teacher or room was removed have none to look up.
       final missingTeacherLessons = tempWeek.values
           .expand((day) => day)
           .where((l) => ((l['_teacher'] ?? '').toString().trim().isEmpty))
+          .where((l) => !hasOnlyRemovedTimetableElements(l['te']))
           .toList();
-      final missingSubjectLessons = tempWeek.values.expand((day) => day).where((
-        l,
-      ) {
-        final s = (l['_subjectShort'] ?? '').toString().trim();
-        return s.isEmpty || s == '?';
-      }).toList();
-      final missingRoomLessons = tempWeek.values.expand((day) => day).where((
-        l,
-      ) {
-        final r = (l['_room'] ?? '').toString().trim();
-        return r.isEmpty || r == '?';
-      }).toList();
+      final missingSubjectLessons = tempWeek.values
+          .expand((day) => day)
+          .where((l) {
+            final s = (l['_subjectShort'] ?? '').toString().trim();
+            return s.isEmpty || s == '?';
+          })
+          .toList();
+      final missingRoomLessons = tempWeek.values
+          .expand((day) => day)
+          .where((l) {
+            final r = (l['_room'] ?? '').toString().trim();
+            return r.isEmpty || r == '?';
+          })
+          .where((l) => !hasOnlyRemovedTimetableElements(l['ro']))
+          .toList();
+      final unnamedOriginalLessons = tempWeek.values
+          .expand((day) => day)
+          .whereType<Map>()
+          .where(_hasUnnamedOriginalElements)
+          .toList();
 
       if (!isMerged &&
           (missingTeacherLessons.isNotEmpty ||
               missingSubjectLessons.isNotEmpty ||
-              missingRoomLessons.isNotEmpty)) {
+              missingRoomLessons.isNotEmpty ||
+              unnamedOriginalLessons.isNotEmpty)) {
         // Resolve the data snapshot before it becomes visible.
         await _resolveMissingLessonDetails(
           tempWeek: tempWeek,
           missingTeacherLessons: missingTeacherLessons,
           missingSubjectLessons: missingSubjectLessons,
           missingRoomLessons: missingRoomLessons,
+          unnamedOriginalLessons: unnamedOriginalLessons,
           requestGeneration: requestGeneration,
           requestedMonday: requestedMonday,
           requestAccountId: requestAccountId,
@@ -5385,6 +5499,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     required List<dynamic> missingTeacherLessons,
     required List<dynamic> missingSubjectLessons,
     required List<dynamic> missingRoomLessons,
+    List<Map<dynamic, dynamic>> unnamedOriginalLessons = const [],
     required int requestGeneration,
     required DateTime requestedMonday,
     required String requestAccountId,
@@ -5435,15 +5550,16 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           final id = asIntOrNull(e['id']);
           if (type == null || id == null) continue;
           final name = (e['name'] ?? e['shortName'] ?? '').toString().trim();
-          final longName =
-              (e['longName'] ?? e['longname'] ?? e['displayName'] ?? name)
-                  .toString()
-                  .trim();
+          final longName = (e['longName'] ??
+                  e['longname'] ??
+                  e['displayName'] ??
+                  name)
+              .toString()
+              .trim();
 
           if (type == 2) {
-            final fore = (e['foreName'] ?? e['forename'] ?? '')
-                .toString()
-                .trim();
+            final fore =
+                (e['foreName'] ?? e['forename'] ?? '').toString().trim();
             final full = fore.isNotEmpty
                 ? '$fore $longName'
                 : (longName.isNotEmpty ? longName : name);
@@ -5476,6 +5592,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             if (pe is! Map) continue;
             final t = pe['type'] as int?;
             final id = pe['id'] as int?;
+            // An absent teacher no longer gives the lesson.
+            if (t == 2 && pe['state']?.toString().toUpperCase() == 'ABSENT') {
+              continue;
+            }
             if (t == 3 && id != null) subjectId ??= id;
             if (t == 4 && id != null) roomId ??= id;
             if (t == 2 && id != null) {
@@ -5488,13 +5608,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
           final teacherJoined = teacherNames.join(', ');
           final subShort = subjectId != null
               ? (subjectShortById[subjectId] ??
-                    _subjectShortMap[subjectId] ??
-                    '')
+                  _subjectShortMap[subjectId] ??
+                  '')
               : '';
           final subLong = subjectId != null
               ? (subjectLongById[subjectId] ??
-                    _subjectLong[subjectId] ??
-                    subShort)
+                  _subjectLong[subjectId] ??
+                  subShort)
               : '';
           final roName = roomId != null
               ? (roomNameById[roomId] ?? _roomMap[roomId] ?? '')
@@ -5543,7 +5663,8 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       if (l is! Map) return false;
       final lMap = Map<dynamic, dynamic>.from(l);
       final exact = exactKeyToTeacher[_lessonTeacherKey(lMap, withRoom: true)];
-      final loose = looseKeyToTeacher[_lessonTeacherKey(lMap, withRoom: false)];
+      final loose =
+          looseKeyToTeacher[_lessonTeacherKey(lMap, withRoom: false)];
       return (exact ?? loose ?? '').isEmpty;
     });
 
@@ -5583,12 +5704,19 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
 
     var updatedAny = false;
 
+    // The public elements may name teachers and rooms that were replaced.
+    for (final l in unnamedOriginalLessons) {
+      _writeElementChanges(l);
+      if (!_hasUnnamedOriginalElements(l)) updatedAny = true;
+    }
+
     // Apply resolved teachers
     for (final l in missingTeacherLessons) {
       if (l is! Map) continue;
       final lMap = Map<dynamic, dynamic>.from(l);
       final exact = exactKeyToTeacher[_lessonTeacherKey(lMap, withRoom: true)];
-      final loose = looseKeyToTeacher[_lessonTeacherKey(lMap, withRoom: false)];
+      final loose =
+          looseKeyToTeacher[_lessonTeacherKey(lMap, withRoom: false)];
       final fallbackTeacher = exact ?? loose ?? '';
       if (fallbackTeacher.isNotEmpty && l['_teacher'] != fallbackTeacher) {
         l['_teacher'] = fallbackTeacher;
@@ -5638,8 +5766,7 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       final lMap = Map<dynamic, dynamic>.from(l);
       final roId = (l['ro'] as List?)?.firstOrNull?['id'] as int?;
       final exactRoom = exactKeyToRoom[_lessonTeacherKey(lMap, withRoom: true)];
-      final looseRoom =
-          looseKeyToRoom[_lessonTeacherKey(lMap, withRoom: false)];
+      final looseRoom = looseKeyToRoom[_lessonTeacherKey(lMap, withRoom: false)];
       final mappedRoom = roId != null ? _roomMap[roId] : null;
       final resolvedRoom = exactRoom ?? looseRoom ?? mappedRoom ?? '';
 
@@ -6231,172 +6358,161 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
                 curve: Curves.easeOutCubic,
                 padding: _dayTabsInsets,
                 child: SizedBox(
-                  height: _dayTabsHeight,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    clipBehavior: Clip.none,
-                    children: [
-                      IgnorePointer(
-                        child: LayoutBuilder(
-                          builder: (context, constraints) {
-                            final tabWidth = constraints.maxWidth / 5;
-                            return Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                AnimatedPositioned(
-                                  duration: reduceMotion
-                                      ? Duration.zero
-                                      : const Duration(milliseconds: 300),
-                                  curve: Curves.easeOutCubic,
-                                  left:
-                                      (tabWidth * dayIndicatorIndex) +
-                                      ((tabWidth - 38) / 2),
-                                  top: 2,
-                                  width: 38,
-                                  height: 32,
-                                  child: _DayTabGlowIndicator(
-                                    color: cs.primary,
-                                  ),
-                                ),
-                              ],
-                            );
-                          },
-                        ),
+                height: _dayTabsHeight,
+                child: Stack(
+                  fit: StackFit.expand,
+                  clipBehavior: Clip.none,
+                  children: [
+                    IgnorePointer(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) {
+                          final tabWidth = constraints.maxWidth / 5;
+                          return Stack(
+                            clipBehavior: Clip.none,
+                            children: [
+                              AnimatedPositioned(
+                                duration: reduceMotion
+                                    ? Duration.zero
+                                    : const Duration(milliseconds: 300),
+                                curve: Curves.easeOutCubic,
+                                left:
+                                    (tabWidth * dayIndicatorIndex) +
+                                    ((tabWidth - 38) / 2),
+                                top: 2,
+                                width: 38,
+                                height: 32,
+                                child: _DayTabGlowIndicator(color: cs.primary),
+                              ),
+                            ],
+                          );
+                        },
                       ),
-                      AbsorbPointer(
-                        absorbing:
-                            _isDayCarouselAnimating || _isWeekCarouselAnimating,
-                        child: TabBar(
-                          controller: _tabController,
-                          onTap: _onDayTabBarTap,
-                          indicator: const BoxDecoration(),
-                          indicatorWeight: 0,
-                          labelPadding: const EdgeInsets.symmetric(
-                            horizontal: 2,
-                          ),
-                          labelStyle: untisThemeTextStyle(
-                            context,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                          labelColor: cs.primary,
-                          unselectedLabelColor: cs.onSurfaceVariant,
-                          dividerColor: Colors.transparent,
-                          tabs: List.generate(5, (i) {
-                            final dayDate = _currentMonday.add(
-                              Duration(days: i),
-                            );
-                            final dayOverride = _alarmConfig
-                                .dateOverrides[alarmDateKey(dayDate)];
-                            final now = DateTime.now();
-                            final isToday =
-                                dayDate.year == now.year &&
-                                dayDate.month == now.month &&
-                                dayDate.day == now.day;
-                            return Tab(
-                              height: _dayTabsHeight,
-                              child: GestureDetector(
-                                key: ValueKey('timetable-day-tab-$i'),
-                                behavior: HitTestBehavior.opaque,
-                                onLongPress: () {
-                                  AppHaptics.confirmation();
-                                  _showDateAlarmActions(dayDate);
-                                },
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Text(
-                                      _dayShort[i],
-                                      style: const TextStyle(
-                                        fontSize: 13,
-                                        height: 1.1,
-                                      ),
-                                    ),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Text(
-                                          '${dayDate.day}.',
-                                          style: TextStyle(
-                                            fontSize: 11,
-                                            height: 1.2,
-                                            color: isToday
-                                                ? Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary
-                                                : Theme.of(context)
-                                                      .colorScheme
-                                                      .onSurfaceVariant,
-                                          ),
-                                        ),
-                                        if (dayOverride != null) ...[
-                                          const SizedBox(width: 3),
-                                          Icon(
-                                            dayOverride.disabled
-                                                ? Icons.alarm_off_rounded
-                                                : dayOverride
-                                                          .customTimeOfDayMinutes !=
-                                                      null
-                                                ? Icons.alarm_rounded
-                                                : Icons.fast_forward_rounded,
-                                            size: 12,
-                                            color: dayOverride.disabled
-                                                ? Theme.of(
-                                                    context,
-                                                  ).colorScheme.error
-                                                : Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary,
-                                          ),
-                                          if (dayOverride
-                                                  .customTimeOfDayMinutes !=
-                                              null)
-                                            Padding(
-                                              padding: const EdgeInsets.only(
-                                                left: 2,
-                                              ),
-                                              child: Text(
-                                                '${(dayOverride.customTimeOfDayMinutes! ~/ 60).toString().padLeft(2, '0')}:${(dayOverride.customTimeOfDayMinutes! % 60).toString().padLeft(2, '0')}',
-                                                style: TextStyle(
-                                                  fontSize: 8,
-                                                  height: 1,
-                                                  fontWeight: FontWeight.w800,
-                                                  color: Theme.of(
-                                                    context,
-                                                  ).colorScheme.primary,
-                                                ),
-                                              ),
-                                            ),
-                                        ],
-                                      ],
-                                    ),
-                                    if (isToday)
-                                      Container(
-                                        width: 3,
-                                        height: 3,
-                                        margin: const EdgeInsets.only(top: 1),
-                                        decoration: BoxDecoration(
-                                          color: Theme.of(
-                                            context,
-                                          ).colorScheme.primary,
-                                          shape: BoxShape.circle,
-                                        ),
-                                      )
-                                    else
-                                      const SizedBox(height: 4),
-                                  ],
+                    ),
+                    AbsorbPointer(
+                      absorbing:
+                          _isDayCarouselAnimating || _isWeekCarouselAnimating,
+                      child: TabBar(
+                        controller: _tabController,
+                        onTap: _onDayTabBarTap,
+                        indicator: const BoxDecoration(),
+                        indicatorWeight: 0,
+                        labelPadding: const EdgeInsets.symmetric(horizontal: 2),
+                        labelStyle: untisThemeTextStyle(
+                          context,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                        labelColor: cs.primary,
+                        unselectedLabelColor: cs.onSurfaceVariant,
+                        dividerColor: Colors.transparent,
+                    tabs: List.generate(5, (i) {
+                      final dayDate = _currentMonday.add(Duration(days: i));
+                      final dayOverride =
+                          _alarmConfig.dateOverrides[alarmDateKey(dayDate)];
+                      final now = DateTime.now();
+                      final isToday =
+                          dayDate.year == now.year &&
+                          dayDate.month == now.month &&
+                          dayDate.day == now.day;
+                      return Tab(
+                        height: _dayTabsHeight,
+                        child: GestureDetector(
+                          key: ValueKey('timetable-day-tab-$i'),
+                          behavior: HitTestBehavior.opaque,
+                          onLongPress: () {
+                            AppHaptics.confirmation();
+                            _showDateAlarmActions(dayDate);
+                          },
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _dayShort[i],
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  height: 1.1,
                                 ),
                               ),
-                            );
-                          }),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    '${dayDate.day}.',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      height: 1.2,
+                                      color: isToday
+                                          ? Theme.of(
+                                              context,
+                                            ).colorScheme.primary
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  if (dayOverride != null) ...[
+                                    const SizedBox(width: 3),
+                                    Icon(
+                                      dayOverride.disabled
+                                          ? Icons.alarm_off_rounded
+                                          : dayOverride
+                                                    .customTimeOfDayMinutes !=
+                                                null
+                                          ? Icons.alarm_rounded
+                                          : Icons.fast_forward_rounded,
+                                      size: 12,
+                                      color: dayOverride.disabled
+                                          ? Theme.of(context).colorScheme.error
+                                          : Theme.of(
+                                              context,
+                                            ).colorScheme.primary,
+                                    ),
+                                    if (dayOverride.customTimeOfDayMinutes !=
+                                        null)
+                                      Padding(
+                                        padding: const EdgeInsets.only(left: 2),
+                                        child: Text(
+                                          '${(dayOverride.customTimeOfDayMinutes! ~/ 60).toString().padLeft(2, '0')}:${(dayOverride.customTimeOfDayMinutes! % 60).toString().padLeft(2, '0')}',
+                                          style: TextStyle(
+                                            fontSize: 8,
+                                            height: 1,
+                                            fontWeight: FontWeight.w800,
+                                            color: Theme.of(
+                                              context,
+                                            ).colorScheme.primary,
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ],
+                              ),
+                              if (isToday)
+                                Container(
+                                  width: 3,
+                                  height: 3,
+                                  margin: const EdgeInsets.only(top: 1),
+                                  decoration: BoxDecoration(
+                                    color: Theme.of(
+                                      context,
+                                    ).colorScheme.primary,
+                                    shape: BoxShape.circle,
+                                  ),
+                                )
+                              else
+                                const SizedBox(height: 4),
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      );
+                    }),
                   ),
                 ),
-              );
-            },
-          ),
+              ],
+            ),
+            ),
+          );
+          },
+        ),
         ),
       ),
       body:
@@ -6649,6 +6765,11 @@ class _DayTabGlowIndicator extends StatelessWidget {
 class TimetableLessonCard extends StatelessWidget {
   final bool isCancelled;
   final bool isSubstitution;
+
+  /// WebUntis changed the lesson; the card gets a strong outline and its
+  /// changed teacher and room are highlighted. [fgColor] should be the
+  /// changed-lesson color then.
+  final bool isChanged;
   final bool isDark;
   final Color fgColor;
   final Color bgColor;
@@ -6661,7 +6782,11 @@ class TimetableLessonCard extends StatelessWidget {
   final bool isTeacherMissing;
   final bool hasHomework;
   final bool hasExam;
+  /// Teacher WebUntis replaced or removed; struck through next to [teacher].
   final String originalTeacher;
+
+  /// Room WebUntis replaced or removed; struck through next to [room].
+  final String originalRoom;
   final double? borderRadius;
   final EdgeInsets? padding;
   final double accentWidth;
@@ -6678,6 +6803,7 @@ class TimetableLessonCard extends StatelessWidget {
     super.key,
     required this.isCancelled,
     this.isSubstitution = false,
+    this.isChanged = false,
     required this.isDark,
     required this.fgColor,
     required this.bgColor,
@@ -6691,6 +6817,7 @@ class TimetableLessonCard extends StatelessWidget {
     this.hasHomework = false,
     this.hasExam = false,
     this.originalTeacher = '',
+    this.originalRoom = '',
     this.borderRadius,
     this.padding,
     this.accentWidth = 3.5,
@@ -6723,9 +6850,12 @@ class TimetableLessonCard extends StatelessWidget {
         isCancelled: isCancelled,
         isNow: isNow,
         isSubstitution: isSubstitution,
+        isChanged: isChanged,
         hasHomework: hasHomework,
         hasExam: hasExam,
+        examLabel: appL10nFor(appLocaleNotifier.value).detailExam,
         isTeacherMissing: isTeacherMissing,
+        originalRoom: originalRoom,
         shapeVariant: variant,
         tone: tone,
         fgColor: fgColor,
@@ -6753,6 +6883,7 @@ class TimetableLessonCard extends StatelessWidget {
       foregroundColor: fgColor,
       backgroundColor: bgColor,
       isTeacherMissing: isTeacherMissing,
+      isChanged: isChanged,
       usePattern: useStripes,
       borderRadius: borderRadius,
       accentWidth: effectiveAccentWidthProp,
@@ -6767,6 +6898,8 @@ class TimetableLessonCard extends StatelessWidget {
     final showRoom = lessonShowRoomNotifier.value;
     final isSubstituted =
         showTeacher && originalTeacher.isNotEmpty && originalTeacher != teacher;
+    final isRoomChanged =
+        showRoom && originalRoom.isNotEmpty && originalRoom != room;
     final compact = lessonCompactModeNotifier.value;
 
     final heightCompact = availableHeight != null && availableHeight! < 58;
@@ -6891,6 +7024,7 @@ class TimetableLessonCard extends StatelessWidget {
                   showTeacher: showTeacher,
                   showRoom: showRoom,
                   isSubstituted: isSubstituted,
+                  isRoomChanged: isRoomChanged,
                 )
               : _buildClassicContent(
                   context: context,
@@ -6908,8 +7042,29 @@ class TimetableLessonCard extends StatelessWidget {
                   showTeacher: showTeacher,
                   showRoom: showRoom,
                   isSubstituted: isSubstituted,
+                  isRoomChanged: isRoomChanged,
                 ),
         ),
+        // Exams get an amber outline and, where it fits, a label, so they
+        // stand out like in the official Untis app.
+        if (hasExam && !isCancelled)
+          Positioned.fill(
+            child: LessonExamOutline(borderRadius: cardRadius, isDark: isDark),
+          ),
+        if (hasExam &&
+            !isCancelled &&
+            !widthCompact &&
+            // Below this height the label would cover the room line.
+            (availableHeight == null || availableHeight! >= 76))
+          Positioned(
+            right: 5,
+            bottom: 5,
+            child: LessonExamTag(
+              label: appL10nFor(appLocaleNotifier.value).detailExam,
+              isDark: isDark,
+              fontSize: 8.5,
+            ),
+          ),
       ],
     );
 
@@ -6947,7 +7102,29 @@ class TimetableLessonCard extends StatelessWidget {
     required bool showTeacher,
     required bool showRoom,
     required bool isSubstituted,
+    required bool isRoomChanged,
   }) {
+    final showRoomPart = showRoom && (room.isNotEmpty || isRoomChanged);
+    final showTeacherPart =
+        showTeacher && (teacher.isNotEmpty || isSubstituted);
+    Widget roomPart() => _changedValueText(
+      context,
+      key: const ValueKey('lesson-room-text'),
+      current: room,
+      original: isRoomChanged ? originalRoom : '',
+      fontSize: effectiveRoomFontSize,
+      fontWeight: FontWeight.w700,
+      color: effectiveSecondaryTextColor,
+    );
+    Widget teacherPart() => _changedValueText(
+      context,
+      key: const ValueKey('lesson-teacher-text'),
+      current: teacher,
+      original: isSubstituted ? originalTeacher : '',
+      fontSize: effectiveTeacherFontSize,
+      fontWeight: FontWeight.w600,
+      color: effectiveSecondaryTextColor,
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -6997,7 +7174,9 @@ class TimetableLessonCard extends StatelessWidget {
                     ? Icons.assignment_turned_in_rounded
                     : Icons.assignment_rounded,
                 size: (effectiveSubjectFontSize * 0.9).clamp(10.0, 16.0),
-                color: effectiveTextColor.withValues(alpha: 0.85),
+                color: hasExam && !isCancelled
+                    ? lessonExamColor(isDark: isDark)
+                    : effectiveTextColor.withValues(alpha: 0.85),
               ),
             ],
             if (isTeacherMissing && !widthCompact) ...[
@@ -7018,81 +7197,39 @@ class TimetableLessonCard extends StatelessWidget {
             ],
           ],
         ),
-        if (!heightMinimal &&
-            ((showRoom && room.isNotEmpty) ||
-                (showTeacher && teacher.isNotEmpty))) ...[
+        if (!heightMinimal && (showRoomPart || showTeacherPart)) ...[
           const SizedBox(height: 2),
-          Row(
-            key: const ValueKey('lesson-clean-meta-row'),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showRoom && room.isNotEmpty) ...[
-                Flexible(
-                  child: Text(
-                    room,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+          // Highlighted changes get a line each where the card is tall
+          // enough; squeezed into one line they would be unreadable.
+          if ((isSubstituted || isRoomChanged) &&
+              !heightCompact &&
+              showRoomPart &&
+              showTeacherPart)
+            Column(
+              key: const ValueKey('lesson-clean-meta-row'),
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [roomPart(), const SizedBox(height: 2), teacherPart()],
+            )
+          else
+            Row(
+              key: const ValueKey('lesson-clean-meta-row'),
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showRoomPart) Flexible(child: roomPart()),
+                if (showRoomPart && showTeacherPart)
+                  Text(
+                    ' • ',
                     style: untisThemeTextStyle(
                       context,
-                      fontSize: effectiveRoomFontSize,
-                      fontWeight: FontWeight.w700,
-                      color: effectiveSecondaryTextColor,
+                      fontSize: effectiveRoomFontSize * 0.9,
+                      fontWeight: FontWeight.w400,
+                      color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
                     ),
                   ),
-                ),
+                if (showTeacherPart) Flexible(child: teacherPart()),
               ],
-              if (showRoom &&
-                  room.isNotEmpty &&
-                  showTeacher &&
-                  teacher.isNotEmpty) ...[
-                Text(
-                  ' • ',
-                  style: untisThemeTextStyle(
-                    context,
-                    fontSize: effectiveRoomFontSize * 0.9,
-                    fontWeight: FontWeight.w400,
-                    color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
-                  ),
-                ),
-              ],
-              if (showTeacher && teacher.isNotEmpty) ...[
-                Flexible(
-                  child: Text(
-                    teacher,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: untisThemeTextStyle(
-                      context,
-                      fontSize: effectiveTeacherFontSize,
-                      fontWeight: isSubstituted
-                          ? FontWeight.w800
-                          : FontWeight.w600,
-                      color: isSubstituted
-                          ? effectiveTextColor
-                          : effectiveSecondaryTextColor,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
-        ],
-        if (isSubstituted &&
-            (availableHeight == null || availableHeight! >= 54)) ...[
-          Text(
-            originalTeacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveTeacherFontSize * 0.88,
-              fontWeight: FontWeight.w500,
-              color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
-              decoration: TextDecoration.lineThrough,
-              decorationColor: fgColor.withValues(alpha: 0.55),
-              decorationThickness: 1.4,
             ),
-          ),
         ],
       ],
     );
@@ -7114,6 +7251,7 @@ class TimetableLessonCard extends StatelessWidget {
     required bool showTeacher,
     required bool showRoom,
     required bool isSubstituted,
+    required bool isRoomChanged,
   }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -7175,7 +7313,9 @@ class TimetableLessonCard extends StatelessWidget {
                     ? Icons.assignment_turned_in_rounded
                     : Icons.assignment_rounded,
                 size: (effectiveSubjectFontSize * 0.9).clamp(10.0, 16.0),
-                color: effectiveTextColor.withValues(alpha: 0.8),
+                color: hasExam && !isCancelled
+                    ? lessonExamColor(isDark: isDark)
+                    : effectiveTextColor.withValues(alpha: 0.8),
               ),
             ],
             if (isTeacherMissing && !widthCompact) ...[
@@ -7198,53 +7338,129 @@ class TimetableLessonCard extends StatelessWidget {
         ),
         if (!heightMinimal &&
             showTeacher &&
-            teacher.isNotEmpty &&
+            (teacher.isNotEmpty || isSubstituted) &&
             (availableHeight == null || availableHeight! >= 42))
-          Text(
-            teacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveTeacherFontSize,
-              fontWeight: isSubstituted ? FontWeight.w800 : FontWeight.w600,
-              color: isSubstituted
-                  ? effectiveTextColor
-                  : effectiveSecondaryTextColor,
-            ),
-          ),
-        if (isSubstituted &&
-            (availableHeight == null || availableHeight! >= 54))
-          Text(
-            originalTeacher,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveTeacherFontSize * 0.9,
-              fontWeight: FontWeight.w500,
-              color: effectiveSecondaryTextColor.withValues(alpha: 0.6),
-              decoration: TextDecoration.lineThrough,
-              decorationColor: fgColor.withValues(alpha: 0.55),
-              decorationThickness: 1.4,
-            ),
+          _changedValueText(
+            context,
+            key: const ValueKey('lesson-teacher-text'),
+            current: teacher,
+            original: isSubstituted ? originalTeacher : '',
+            fontSize: effectiveTeacherFontSize,
+            fontWeight: FontWeight.w600,
+            color: effectiveSecondaryTextColor,
           ),
         if (!heightCompact &&
             showRoom &&
-            room.isNotEmpty &&
+            (room.isNotEmpty || isRoomChanged) &&
             (availableHeight == null || availableHeight! >= 58))
-          Text(
-            room,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: untisThemeTextStyle(
-              context,
-              fontSize: effectiveRoomFontSize,
-              fontWeight: FontWeight.w600,
-              color: effectiveSecondaryTextColor,
-            ),
+          _changedValueText(
+            context,
+            key: const ValueKey('lesson-room-text'),
+            current: room,
+            original: isRoomChanged ? originalRoom : '',
+            fontSize: effectiveRoomFontSize,
+            fontWeight: FontWeight.w600,
+            color: effectiveSecondaryTextColor,
           ),
       ],
+    );
+  }
+
+  /// [current] followed by the struck-through [original] it replaced, like
+  /// the Untis app shows teacher and room changes: the changed value sits on
+  /// a highlight in [fgColor]. Without [current] the element was removed and
+  /// only the struck-through original remains, highlighted itself.
+  Widget _changedValueText(
+    BuildContext context, {
+    Key? key,
+    required String current,
+    required String original,
+    required double fontSize,
+    required FontWeight fontWeight,
+    required Color color,
+  }) {
+    if (original.isEmpty) {
+      return Text(
+        current,
+        key: key,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: untisThemeTextStyle(
+          context,
+          fontSize: fontSize,
+          fontWeight: fontWeight,
+          color: color,
+        ),
+      );
+    }
+    final highlight = fgColor.withValues(alpha: isDark ? 0.85 : 0.9);
+    // Black or white, whichever contrasts more with the highlight.
+    final onHighlight =
+        Color.alphaBlend(highlight, bgColor).computeLuminance() > 0.18
+        ? Colors.black87
+        : Colors.white;
+    final struckStyle = untisThemeTextStyle(
+      context,
+      fontSize: fontSize * 0.9,
+      fontWeight: FontWeight.w600,
+      color: current.isEmpty ? onHighlight : color.withValues(alpha: 0.7),
+      decoration: TextDecoration.lineThrough,
+      decorationColor: current.isEmpty
+          ? onHighlight
+          : color.withValues(alpha: 0.85),
+      decorationThickness: 2,
+    );
+    Widget pill(String text, TextStyle style) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      decoration: BoxDecoration(
+        color: highlight,
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: style,
+      ),
+    );
+    if (current.isEmpty) {
+      return Row(
+        key: key,
+        mainAxisSize: MainAxisSize.min,
+        children: [Flexible(child: pill(original, struckStyle))],
+      );
+    }
+    // The new value keeps its width; the struck original gets what is left.
+    return LayoutBuilder(
+      key: key,
+      builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: pill(
+              current,
+              untisThemeTextStyle(
+          context,
+          fontSize: fontSize,
+          fontWeight: FontWeight.w800,
+          color: onHighlight,
+        ),
+            ),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(
+                original,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: struckStyle,
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

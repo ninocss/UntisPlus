@@ -139,6 +139,11 @@ final _cancelledLessonColorPreference = intPreference(
   defaultValue: 0xFFFF1744,
   notifier: cancelledLessonColorNotifier,
 );
+final _changedLessonColorPreference = intPreference(
+  key: 'changedLessonColor',
+  defaultValue: defaultChangedLessonColor,
+  notifier: changedLessonColorNotifier,
+);
 final _monochromeLessonsPreference = boolPreference(
   key: 'monochromeLessons',
   defaultValue: false,
@@ -488,6 +493,9 @@ Future<void> _settingsSetCustomColorSeed(int value) =>
 Future<void> _settingsSetCancelledLessonColor(int value) =>
     SettingsStore.instance.write(_cancelledLessonColorPreference, value);
 
+Future<void> _settingsSetChangedLessonColor(int value) =>
+    SettingsStore.instance.write(_changedLessonColorPreference, value);
+
 Future<void> _settingsSetMonochromeLessons(bool value) =>
     SettingsStore.instance.write(_monochromeLessonsPreference, value);
 
@@ -811,6 +819,7 @@ Future<void> _settingsSyncFromPrefs() async {
   await store.load(_amoledPreference);
   await store.load(_customColorSeedPreference);
   await store.load(_cancelledLessonColorPreference);
+  await store.load(_changedLessonColorPreference);
   await store.load(_monochromeLessonsPreference);
   await store.load(_monochromeLessonColorPreference);
   await store.load(_lessonCardStylePreference);

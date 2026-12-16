@@ -32,6 +32,7 @@ import 'core/time_utils.dart';
 import 'widgets/progressive_edge_blur.dart';
 import 'widgets/expressive_lesson_card.dart';
 import 'widgets/expressive_subject_card.dart';
+import 'widgets/lesson_exam_marker.dart';
 import 'widgets/expressive_now_wave_indicator.dart';
 import 'widgets/tablet_glass_sidebar.dart';
 export 'widgets/expressive_lesson_card.dart';
@@ -86,6 +87,7 @@ import 'package:provider/provider.dart' show ChangeNotifierProvider;
 import 'features/absences/data/absence_repository.dart';
 import 'features/absences/domain/absence.dart';
 import 'features/timetable/domain/timetable_lesson_status.dart';
+import 'features/timetable/domain/timetable_element_changes.dart';
 import 'features/ai/domain/ai_models.dart';
 import 'features/ai/application/ai_request_coordinator.dart';
 import 'features/ai/data/ai_chat_history_store.dart';
@@ -236,6 +238,8 @@ bool _hasMissingTeacher(dynamic lesson) {
     return true;
   }
   final teachers = lesson['te'];
+  // The only teachers were taken out without a replacement.
+  if (hasOnlyRemovedTimetableElements(teachers)) return true;
   if (teachers is List &&
       teachers.any((teacher) {
         if (teacher is! Map) return false;
@@ -577,6 +581,8 @@ void main() async {
       (prefs.getInt('timetableSwitchAnimation') ?? 0).clamp(0, 2);
   cancelledLessonColorNotifier.value =
       prefs.getInt('cancelledLessonColor') ?? 0xFFFF1744;
+  changedLessonColorNotifier.value =
+      prefs.getInt('changedLessonColor') ?? defaultChangedLessonColor;
   monochromeLessonsNotifier.value = prefs.getBool('monochromeLessons') ?? false;
   monochromeLessonColorNotifier.value =
       prefs.getInt('monochromeLessonColor') ?? 0xFF757575;

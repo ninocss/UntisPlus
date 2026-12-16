@@ -5,6 +5,7 @@ import '../../../core/time_utils.dart';
 import '../../../data/webuntis/webuntis_client.dart';
 import '../../../data/webuntis/webuntis_session_manager.dart';
 import '../../accounts/domain/untis_account.dart';
+import '../domain/timetable_element_changes.dart';
 import 'timetable_repository.dart';
 
 /// Outcome of loading the fused timetable of a merged account.
@@ -441,6 +442,13 @@ class MergedTimetableRepository {
     bool unresolved(dynamic entries, Map<int, String> map) {
       for (final entry in _entries(entries)) {
         if (entry is! Map) continue;
+        // Replaced and removed elements are struck through by name.
+        if (hasUnnamedOriginalTimetableElement(
+          entry,
+          lookup: (id) => map[id],
+        )) {
+          return true;
+        }
         if ((entry['name'] ?? '').toString().trim().isNotEmpty) continue;
         final id = asIntOrNull(entry['id']);
         if (id != null && id > 0 && !map.containsKey(id)) return true;
@@ -556,10 +564,25 @@ class MergedTimetableRepository {
         : (subjects.first['longname'] ?? subjectShort).toString();
     tagged['_subjectShort'] = subjectShort;
     tagged['_subjectLong'] = subjectLong;
-    tagged['_teacherShort'] = joinNames(teachers, 'name');
-    tagged['_teacherFull'] = joinNames(teachers, 'longName');
+    // Removed teachers and rooms are struck through, not listed as current.
+    final currentTeachers = [
+      for (final teacher in teachers)
+        if (!isRemovedTimetableElement(teacher)) teacher,
+    ];
+    final currentRooms = [
+      for (final room in rooms)
+        if (!isRemovedTimetableElement(room)) room,
+    ];
+    tagged['_teacherShort'] = joinNames(currentTeachers, 'name');
+    tagged['_teacherFull'] = joinNames(currentTeachers, 'longName');
     tagged['_teacher'] = tagged['_teacherShort'];
-    tagged['_room'] = joinNames(rooms, 'name');
+    tagged['_room'] = joinNames(currentRooms, 'name');
+    writeTimetableElementChanges(
+      tagged,
+      teacherShortLookup: (id) => names.teacherShort[id],
+      teacherFullLookup: (id) => names.teacherLong[id],
+      roomLookup: (id) => names.rooms[id],
+    );
     tagged['_classNames'] = joinNames(classes, 'name');
     tagged[mergedLessonSourceAccountField] = account.id;
     tagged[mergedLessonSourceLabelField] = account.sourceLabel;

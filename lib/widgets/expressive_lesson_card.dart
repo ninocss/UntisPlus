@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 
+import 'lesson_exam_marker.dart';
+
 /// The 7 distinct asymmetric corner radius variants for Material 3 Expressive cards.
 enum ExpressiveShapeVariant {
   shape0, // ma: 34, 34, 12, 34
@@ -232,14 +234,25 @@ class ExpressiveLessonCard extends StatefulWidget {
   final String subject;
   final String? subjectShort;
   final String teacher;
+
+  /// Teacher WebUntis replaced or removed; struck through after [teacher].
   final String originalTeacher;
   final String room;
+
+  /// Room WebUntis replaced or removed; struck through after [room].
+  final String originalRoom;
   final String? timeRange;
   final bool isCancelled;
   final bool isNow;
   final bool isSubstitution;
+
+  /// WebUntis changed the lesson; it gets a strong outline in [fgColor].
+  final bool isChanged;
   final bool hasHomework;
   final bool hasExam;
+
+  /// Text of the exam label, shown on exam lessons where it fits.
+  final String examLabel;
   final bool isTeacherMissing;
   final ExpressiveShapeVariant shapeVariant;
   final ExpressiveTone? tone;
@@ -260,12 +273,15 @@ class ExpressiveLessonCard extends StatefulWidget {
     required this.teacher,
     this.originalTeacher = '',
     required this.room,
+    this.originalRoom = '',
     this.timeRange,
     required this.isCancelled,
     this.isNow = false,
     this.isSubstitution = false,
+    this.isChanged = false,
     this.hasHomework = false,
     this.hasExam = false,
+    this.examLabel = '',
     this.isTeacherMissing = false,
     this.shapeVariant = ExpressiveShapeVariant.shape0,
     this.tone,
@@ -455,6 +471,10 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
         widget.subjectIcon != null &&
         (trimmedShort.isEmpty || trimmedShort.length > 4);
 
+    final showExam = widget.hasExam && !widget.isCancelled;
+    final teacherChanged = _teacherChanged;
+    final roomChanged = _roomChanged;
+
     Widget buildAnimatedBody(double pressT) {
       final morphT = pressT.clamp(0.0, 1.0);
       final scale = (1.0 - (pressT * 0.032)).clamp(0.94, 1.03);
@@ -473,10 +493,14 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
           border: Border.all(
             color: widget.isCancelled
                 ? const Color(0xFF633B48).withValues(alpha: 0.30)
+                : widget.isChanged
+                ? primaryColor.withValues(alpha: isDark ? 0.95 : 0.85)
                 : widget.isNow
                 ? primaryColor.withValues(alpha: isDark ? 0.72 : 0.55)
                 : primaryColor.withValues(alpha: isDark ? 0.32 : 0.18),
-            width: widget.isNow ? 1.8 : 1.0,
+            width: widget.isChanged && !widget.isCancelled
+                ? 2.0
+                : (widget.isNow ? 1.8 : 1.0),
           ),
           boxShadow: widget.isNow
               ? [
@@ -573,6 +597,25 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                       ),
                     ),
                   Padding(padding: effectivePadding, child: content),
+                  if (showExam)
+                    Positioned.fill(
+                      child: LessonExamOutline(
+                        borderRadius: effectiveRadius,
+                        isDark: isDark,
+                      ),
+                    ),
+                  if (showExam &&
+                      widget.examLabel.isNotEmpty &&
+                      !isWidthNarrow &&
+                      effectiveHeight >= 76)
+                    Positioned(
+                      right: 10,
+                      top: 8,
+                      child: LessonExamTag(
+                        label: widget.examLabel,
+                        isDark: isDark,
+                      ),
+                    ),
                 ],
               );
             },
@@ -592,7 +635,13 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
 
     return Semantics(
       button: true,
-      label: '${widget.subject}, ${widget.teacher}, ${widget.room}',
+      label: [
+        widget.subject,
+        if (widget.teacher.isNotEmpty) widget.teacher,
+        if (teacherChanged) widget.originalTeacher,
+        if (widget.room.isNotEmpty) widget.room,
+        if (roomChanged) widget.originalRoom,
+      ].join(', '),
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) => _handlePointerDown(),
@@ -635,11 +684,22 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
     required double morphT,
   }) {
     final strike = widget.isCancelled ? TextDecoration.lineThrough : null;
+    final teacherChanged = _teacherChanged;
+    final roomChanged = _roomChanged;
+    final hasTeacher = widget.teacher.isNotEmpty || teacherChanged;
+    final hasRoom = widget.room.isNotEmpty || roomChanged;
+    final examInk = widget.hasExam && !widget.isCancelled
+        ? lessonExamColor(isDark: isDark)
+        : null;
 
     if (isHeightMinimal) {
-      final primaryLabel = hasLongSubject
-          ? widget.subject
-          : (widget.teacher.isNotEmpty ? widget.teacher : widget.subject);
+      final labelStyle = TextStyle(
+        color: cardInkColor,
+        fontWeight: FontWeight.w700,
+        fontSize: 10.5,
+        height: 1.1,
+        decoration: strike,
+      );
       return Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
@@ -654,35 +714,39 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
           ),
           const SizedBox(width: 6),
           Expanded(
-            child: Text(
-              primaryLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: cardInkColor,
-                fontWeight: FontWeight.w700,
-                fontSize: 10.5,
-                height: 1.1,
-                decoration: strike,
-              ),
-            ),
+            child: hasLongSubject || !hasTeacher
+                ? Text(
+                    widget.subject,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: labelStyle,
+                  )
+                : _changedValueText(
+                    current: widget.teacher,
+                    original: teacherChanged ? widget.originalTeacher : '',
+                    style: labelStyle,
+                    inkColor: cardInkColor,
+                  ),
           ),
-          if (widget.room.isNotEmpty) ...[
+          if (hasRoom) ...[
             const SizedBox(width: 4),
             ConstrainedBox(
               constraints: BoxConstraints(
-                maxWidth: (effectiveWidth * 0.34).clamp(24.0, 96.0),
+                maxWidth: (effectiveWidth * (roomChanged ? 0.5 : 0.34)).clamp(
+                  24.0,
+                  roomChanged ? 140.0 : 96.0,
+                ),
               ),
-              child: Text(
-                widget.room,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: _changedValueText(
+                current: widget.room,
+                original: roomChanged ? widget.originalRoom : '',
                 style: TextStyle(
                   color: cardInkColor.withValues(alpha: 0.72),
                   fontWeight: FontWeight.w600,
                   fontSize: 9.0,
                   decoration: strike,
                 ),
+                inkColor: cardInkColor,
               ),
             ),
           ],
@@ -737,7 +801,9 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                               ? Icons.assignment_turned_in_rounded
                               : Icons.assignment_rounded),
                     size: 10,
-                    color: cardInkColor.withValues(alpha: 0.72),
+                    color: !widget.isSubstitution && examInk != null
+                        ? examInk
+                        : cardInkColor.withValues(alpha: 0.72),
                   ),
                 ),
             ],
@@ -759,11 +825,10 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                 ),
               ),
             ),
-          if (widget.room.isNotEmpty && effectiveHeight >= 48)
-            Text(
-              widget.room,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          if (hasRoom && effectiveHeight >= 48)
+            _changedValueText(
+              current: widget.room,
+              original: roomChanged ? widget.originalRoom : '',
               style: TextStyle(
                 color: cardInkColor.withValues(alpha: 0.75),
                 fontWeight: FontWeight.w600,
@@ -771,12 +836,12 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                 height: 1.15,
                 decoration: strike,
               ),
+              inkColor: cardInkColor,
             ),
-          if (widget.teacher.isNotEmpty && effectiveHeight >= 76)
-            Text(
-              widget.teacher,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
+          if (hasTeacher && effectiveHeight >= 76)
+            _changedValueText(
+              current: widget.teacher,
+              original: teacherChanged ? widget.originalTeacher : '',
               style: TextStyle(
                 color: cardInkColor.withValues(alpha: 0.65),
                 fontWeight: FontWeight.w500,
@@ -784,15 +849,16 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                 height: 1.15,
                 decoration: strike,
               ),
+              inkColor: cardInkColor,
             ),
         ],
       );
     }
 
     // Standard / Compact / Tall horizontal card
-    final headlineText = hasLongSubject
-        ? widget.subject
-        : (widget.teacher.isNotEmpty ? widget.teacher : widget.subject);
+    // Without a long subject, the teacher is the headline; a removed one
+    // stays visible struck through.
+    final teacherIsHeadline = !hasLongSubject && hasTeacher;
     final headlineFontSize = hasLongSubject
         ? (isHeightCompact ? 12.0 : 14.0)
         : (isHeightCompact ? 11.0 : 13.0);
@@ -800,10 +866,9 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
         ? ((isHeightTall && effectiveWidth < 210) ? 2 : 1)
         : (isHeightTall ? 2 : 1);
 
-    final showSeparateTeacherLine =
-        hasLongSubject && widget.teacher.isNotEmpty && isHeightTall;
+    final showSeparateTeacherLine = hasLongSubject && hasTeacher && isHeightTall;
     final showInlineTeacherWithRoom =
-        hasLongSubject && widget.teacher.isNotEmpty && !isHeightTall;
+        hasLongSubject && hasTeacher && !isHeightTall;
     final useRoomPill = !isHeightCompact && effectiveWidth >= 140;
 
     return Row(
@@ -825,26 +890,46 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                headlineText,
-                maxLines: headlineMaxLines,
-                overflow: TextOverflow.ellipsis,
-                softWrap: true,
-                style: TextStyle(
-                  color: cardInkColor,
-                  fontWeight: hasLongSubject ? FontWeight.w800 : FontWeight.w700,
-                  fontSize: headlineFontSize,
-                  height: 1.12,
-                  letterSpacing: -0.15,
-                  decoration: strike,
+              if (teacherIsHeadline)
+                _changedValueText(
+                  key: const ValueKey('expressive-lesson-teacher-text'),
+                  current: widget.teacher,
+                  original: teacherChanged ? widget.originalTeacher : '',
+                  style: TextStyle(
+                    color: cardInkColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: headlineFontSize,
+                    height: 1.12,
+                    letterSpacing: -0.15,
+                    decoration: strike,
+                  ),
+                  inkColor: cardInkColor,
+                  maxLines: headlineMaxLines,
+                )
+              else
+                Text(
+                  widget.subject,
+                  maxLines: headlineMaxLines,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: true,
+                  style: TextStyle(
+                    color: cardInkColor,
+                    fontWeight: hasLongSubject
+                        ? FontWeight.w800
+                        : FontWeight.w700,
+                    fontSize: headlineFontSize,
+                    height: 1.12,
+                    letterSpacing: -0.15,
+                    decoration: strike,
+                  ),
                 ),
-              ),
               if (showSeparateTeacherLine) ...[
                 const SizedBox(height: 2),
-                Text(
-                  widget.teacher,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                _changedValueText(
+                  key: const ValueKey('expressive-lesson-teacher-text'),
+                  current: widget.teacher,
+                  original: teacherChanged ? widget.originalTeacher : '',
+                  inkColor: cardInkColor,
                   style: TextStyle(
                     color: cardInkColor.withValues(
                       alpha: widget.isCancelled ? 0.55 : 0.78,
@@ -861,10 +946,11 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                 children: [
                   if (showInlineTeacherWithRoom) ...[
                     Flexible(
-                      child: Text(
-                        widget.teacher,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
+                      child: _changedValueText(
+                        key: const ValueKey('expressive-lesson-teacher-text'),
+                        current: widget.teacher,
+                        original: teacherChanged ? widget.originalTeacher : '',
+                        inkColor: cardInkColor,
                         style: TextStyle(
                           color: cardInkColor.withValues(
                             alpha: widget.isCancelled ? 0.50 : 0.76,
@@ -912,8 +998,10 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                           ? Icons.assignment_turned_in_rounded
                           : Icons.assignment_rounded,
                       size: isHeightCompact ? 10.0 : 11.0,
-                      inkColor: cardInkColor,
-                      bgColor: cardInkColor.withValues(alpha: 0.12),
+                      inkColor: examInk ?? cardInkColor,
+                      bgColor: (examInk ?? cardInkColor).withValues(
+                        alpha: 0.12,
+                      ),
                     ),
                   ],
                   if (widget.isTeacherMissing) ...[
@@ -936,6 +1024,100 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
     );
   }
 
+  bool get _teacherChanged =>
+      widget.originalTeacher.isNotEmpty &&
+      widget.originalTeacher != widget.teacher;
+
+  bool get _roomChanged =>
+      widget.originalRoom.isNotEmpty && widget.originalRoom != widget.room;
+
+  /// [current] followed by the struck-through [original] it replaced, the
+  /// changed value on a highlight like in the Untis app; without [current]
+  /// the element was removed and only the highlighted original remains.
+  Widget _changedValueText({
+    Key? key,
+    required String current,
+    required String original,
+    required TextStyle style,
+    required Color inkColor,
+    int maxLines = 1,
+  }) {
+    if (original.isEmpty) {
+      return Text(
+        current,
+        key: key,
+        maxLines: maxLines,
+        overflow: TextOverflow.ellipsis,
+        softWrap: maxLines > 1,
+        style: style,
+      );
+    }
+    final highlight = (widget.fgColor ?? inkColor).withValues(
+      alpha: widget.isDark ? 0.85 : 0.9,
+    );
+    // Black or white, whichever contrasts more with the highlight.
+    final onHighlight = highlight.computeLuminance() > 0.18
+        ? Colors.black87
+        : Colors.white;
+    final struckStyle = style.copyWith(
+      color: current.isEmpty
+          ? onHighlight
+          : (style.color ?? inkColor).withValues(alpha: 0.7),
+      fontWeight: FontWeight.w600,
+      fontSize: (style.fontSize ?? 10) * 0.9,
+      decoration: TextDecoration.lineThrough,
+      decorationColor: current.isEmpty ? onHighlight : inkColor,
+      decorationThickness: 2,
+    );
+    Widget pill(String text, TextStyle textStyle) => Container(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+      decoration: BoxDecoration(
+        color: highlight,
+        borderRadius: BorderRadius.circular(5),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: textStyle,
+      ),
+    );
+    if (current.isEmpty) {
+      return Row(
+        key: key,
+        mainAxisSize: MainAxisSize.min,
+        children: [Flexible(child: pill(original, struckStyle))],
+      );
+    }
+    // The new value keeps its width; the struck original gets what is left.
+    return LayoutBuilder(
+      key: key,
+      builder: (context, constraints) => Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
+            child: pill(
+              current,
+              style.copyWith(color: onHighlight, fontWeight: FontWeight.w800),
+            ),
+          ),
+          Flexible(
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Text(
+                original,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: struckStyle,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildRoomMetadata({
     required bool isHeightCompact,
     required bool usePill,
@@ -955,10 +1137,11 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
         ),
         const SizedBox(width: 2.5),
         Flexible(
-          child: Text(
-            widget.room.isNotEmpty ? widget.room : '—',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
+          child: _changedValueText(
+            key: const ValueKey('expressive-lesson-room-text'),
+            current: widget.room.isNotEmpty || _roomChanged ? widget.room : '—',
+            original: _roomChanged ? widget.originalRoom : '',
+            inkColor: cardInkColor,
             style: TextStyle(
               color: cardInkColor.withValues(alpha: textAlpha),
               fontWeight: FontWeight.w600,

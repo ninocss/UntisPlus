@@ -33,6 +33,8 @@ class WebUntisExamRepository {
   }) async {
     final query =
         'startDate=${formatUntisDate(start)}&endDate=${formatUntisDate(end)}';
+    // The WebUntis exam list requires `klasseId`; -1 asks for the exams of
+    // the signed-in user, like the web client does.
     final paths = <String>[
       '/WebUntis/api/exams?klasseId=-1&withGrades=true',
       '/WebUntis/api/exams',
@@ -72,6 +74,9 @@ class WebUntisExamRepository {
       return const [];
     }
 
+    // With an account an expired session is renewed once. Endpoints a school
+    // does not offer are skipped by [request]; they must not hide the exams
+    // of the endpoint that does work.
     Future<List<Map<String, dynamic>>> serverExams() => account == null
         ? request(context)
         : _sessionManager.runAuthenticated(
@@ -81,6 +86,8 @@ class WebUntisExamRepository {
           );
     if (account == null) return serverExams();
 
+    // Exams scheduled as timetable periods are only visible through the
+    // Untis Mobile API; the web client list often stays empty for students.
     Object? serverError;
     var listed = const <Map<String, dynamic>>[];
     try {
@@ -107,6 +114,8 @@ class WebUntisExamRepository {
     return mergeExamLists(listed, periods);
   }
 
+  /// [listed] exams plus every exam of [periods] that [listed] lacks. An
+  /// exam found in both keeps the listed details and gains the period.
   static List<Map<String, dynamic>> mergeExamLists(
     List<Map<String, dynamic>> listed,
     List<Map<String, dynamic>> periods,

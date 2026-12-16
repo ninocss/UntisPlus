@@ -1,3 +1,4 @@
+import '../../../core/sync_state.dart';
 import '../../../core/time_utils.dart';
 import '../../../data/security/credential_vault.dart';
 import '../../../data/webuntis/webuntis_auth.dart';
@@ -5,6 +6,15 @@ import '../../../data/webuntis/webuntis_client.dart';
 import '../../../data/webuntis/webuntis_session_manager.dart';
 import '../../timetable/domain/timetable_exam.dart';
 
+/// Exams as the official Untis app sees them.
+///
+/// Many schools schedule exams as periods of their own that the public
+/// JSON-RPC timetable returns as plain lessons (no subject, the exam name as
+/// lesson text), and the exam list of the web client stays empty for
+/// students. The internal `getTimetable2017` method, which the Untis app uses,
+/// flags such periods with `is: ['EXAM']` and names the exam. It needs the
+/// account's app secret: the stored login key, or the secret WebUntis hands
+/// out for the password via `getAppSharedSecret`.
 class WebUntisTimetableExamSource {
   WebUntisTimetableExamSource({
     required WebUntisClient client,
@@ -17,8 +27,12 @@ class WebUntisTimetableExamSource {
   final Future<AccountCredentials> Function(String accountId) _readCredentials;
   final Map<String, String> _secrets = {};
 
+  /// The longest range requested at once; longer ranges are split.
   static const Duration maxRange = Duration(days: 28);
 
+  /// Exams of [account] between [start] and [end] in the shape of the web
+  /// client exam list (`examDate`, `startTime`, `name`, ...). Each exam also
+  /// names the timetable period it takes place in as `_periodId`.
   Future<List<Map<String, dynamic>>> fetch({
     required WebUntisRequestContext context,
     required WebUntisAccountLogin account,
@@ -29,14 +43,15 @@ class WebUntisTimetableExamSource {
     if (secret == null) return const [];
     final exams = <Map<String, dynamic>>[];
     final seen = <String>{};
+    // Master data (names of subjects, rooms, ...) only comes with the first
+    // request; later ones pass its timestamp and reuse it.
     Map<dynamic, dynamic>? masterData;
     var chunkStart = DateTime(start.year, start.month, start.day);
     final last = DateTime(end.year, end.month, end.day);
-
     while (!chunkStart.isAfter(last)) {
       var chunkEnd = chunkStart.add(maxRange - const Duration(days: 1));
       if (chunkEnd.isAfter(last)) chunkEnd = last;
-      final result = await _fetchTimetable(
+      final result = await _timetable(
         context: context,
         account: account,
         secret: secret,
@@ -61,7 +76,7 @@ class WebUntisTimetableExamSource {
     return exams;
   }
 
-  Future<Map<dynamic, dynamic>?> _fetchTimetable({
+  Future<Map<dynamic, dynamic>?> _timetable({
     required WebUntisRequestContext context,
     required WebUntisAccountLogin account,
     required String secret,
@@ -104,26 +119,32 @@ class WebUntisTimetableExamSource {
     if (account.username.isEmpty || account.personId == 0) return null;
     final credentials = await _readCredentials(account.accountId);
     if (credentials.password.isEmpty) return null;
-
     var secret = '';
     if (credentials.credentialMode == 'loginKey') {
       secret = normalizeWebUntisSecret(credentials.password);
     } else {
-      final response = await _client.rpc(
-        context: context,
-        method: 'getAppSharedSecret',
-        internal: true,
-        requestId: 'app_secret_${account.accountId}',
-        params: [
-          {'userName': account.username, 'password': credentials.password},
-        ],
-      );
-      secret = normalizeWebUntisSecret((response['result'] ?? '').toString());
+      try {
+        final response = await _client.rpc(
+          context: context,
+          method: 'getAppSharedSecret',
+          internal: true,
+          requestId: 'app_secret_${account.accountId}',
+          params: [
+            {'userName': account.username, 'password': credentials.password},
+          ],
+        );
+        secret = normalizeWebUntisSecret((response['result'] ?? '').toString());
+      } on WebUntisFailure {
+        // Accounts with two-factor login or disabled app access get no
+        // secret; their exams stay limited to the web client list.
+        secret = '';
+      }
     }
     _secrets[account.accountId] = secret;
     return secret.isEmpty ? null : secret;
   }
 
+  /// Name of the Untis Mobile element type for a WebUntis person type.
   static String elementTypeName(int personType) => switch (personType) {
     1 => 'CLASS',
     2 => 'TEACHER',
@@ -137,6 +158,7 @@ class WebUntisTimetableExamSource {
       '${value.day.toString().padLeft(2, '0')}';
 }
 
+/// Exams of the exam periods in a `getTimetable2017` [result].
 List<Map<String, dynamic>> examsFromTimetable2017(
   Map<dynamic, dynamic>? result, {
   Map<dynamic, dynamic>? masterData,
@@ -146,7 +168,6 @@ List<Map<String, dynamic>> examsFromTimetable2017(
   final periods = timetable is Map ? timetable['periods'] : null;
   if (periods is! List) return const [];
   final lookup = masterData ?? result['masterData'];
-
   Map<String, Map<dynamic, dynamic>> index(String key) {
     final values = lookup is Map ? lookup[key] : null;
     return {
@@ -159,8 +180,8 @@ List<Map<String, dynamic>> examsFromTimetable2017(
   final rooms = index('rooms');
   final teachers = index('teachers');
   final classes = index('klassen');
-  final exams = <Map<String, dynamic>>[];
 
+  final exams = <Map<String, dynamic>>[];
   for (final period in periods.whereType<Map>()) {
     final states = period['is'];
     final exam = period['exam'];
@@ -186,8 +207,9 @@ List<Map<String, dynamic>> examsFromTimetable2017(
       ].where((name) => name.isNotEmpty).toSet().toList(growable: false);
     }
 
-    final examMap = exam is Map ? exam : const <dynamic, dynamic>{};
     final text = period['text'];
+    final examMap = exam is Map ? exam : const <dynamic, dynamic>{};
+    final name = (examMap['name'] ?? '').toString().trim();
     final lessonText = text is Map
         ? (text['lesson'] ?? '').toString().trim()
         : '';
@@ -203,15 +225,15 @@ List<Map<String, dynamic>> examsFromTimetable2017(
       'examType': (examMap['examtype'] ?? examMap['examType'] ?? '')
           .toString()
           .trim(),
-      'name': (examMap['name'] ?? '').toString().trim().isNotEmpty
-          ? (examMap['name'] ?? '').toString().trim()
-          : lessonText,
+      'name': name.isNotEmpty ? name : lessonText,
       '_lessonText': lessonText,
       'text': description.isNotEmpty ? description : info,
       'examDate': start.$1,
       'date': start.$1,
       'startTime': start.$2,
       'endTime': end.$2,
+      // Exam periods often carry a placeholder subject such as EXAM_8593.
+      // Without a real one the exam page falls back to the exam name.
       if (subject.isNotEmpty) 'subject': subject,
       'rooms': elementNames('ROOM', rooms),
       'teachers': elementNames('TEACHER', teachers),
@@ -221,6 +243,9 @@ List<Map<String, dynamic>> examsFromTimetable2017(
   return exams;
 }
 
+/// Date (`yyyyMMdd`) and clock time (`HHmm`) of an Untis Mobile date time
+/// such as `2026-12-17T09:55` or `2026-12-17T09:55:00Z`. The value is local
+/// school time; a trailing `Z` is part of the format, not UTC.
 (int, int)? _dateTimeParts(Object? value) {
   final match = RegExp(
     r'^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})',

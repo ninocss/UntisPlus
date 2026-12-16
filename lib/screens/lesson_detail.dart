@@ -22,6 +22,8 @@ void _showLessonDetail(
   BuildContext context,
   dynamic lesson, {
   String originalTeacher = '',
+  String originalRoom = '',
+  bool matchExams = true,
 }) {
   if (lesson is! Map) return;
   unawaited(AppHaptics.confirmation());
@@ -40,21 +42,57 @@ void _showLessonDetail(
         : originalSubject,
   );
   final rawSubjectShort = lesson['_subjectShort']?.toString().trim() ?? '';
-  final subjectShort = rawSubjectShort == '?' ? '' : rawSubjectShort;
+  final plainSubjectShort = rawSubjectShort == '?' ? '' : rawSubjectShort;
   final hasCustomName =
       customPresentation != null && customPresentation.name.trim().isNotEmpty;
   final subject = hasCustomName
       ? customPresentation.name.trim()
       : (originalSubject != '---'
             ? originalSubject
-            : _displaySubject(subjectShort));
+            : _displaySubject(plainSubjectShort));
   final rawRoom = lesson['_room']?.toString().trim() ?? '';
   final room = (rawRoom.isNotEmpty && rawRoom != '?') ? rawRoom : '---';
-  final teacher = displayTeacherForLesson(lesson);
+  final roomChanged = originalRoom.isNotEmpty && originalRoom != rawRoom;
   final time =
       '${formatUntisTime(lesson['startTime'].toString())} – ${formatUntisTime(lesson['endTime'].toString())}';
-  final isSubstitution = isTimetableSubstitution(lesson);
   final isCancelled = isTimetableCancelled(lesson);
+  // A teacher or room WebUntis replaced or removed is no regular lesson
+  // either, even without the `irregular` code.
+  final isSubstitution =
+      isTimetableSubstitution(lesson) ||
+      (!isCancelled &&
+          (roomChanged ||
+              lessonOriginalTeacher(lesson, full: false).isNotEmpty));
+  // Exams planned in the exam module keep a regular timetable period, so look
+  // the lesson up among the known exams as well.
+  final exam = matchExams ? timetableExamForLesson(lesson) : null;
+  final isExam =
+      !isCancelled && (isTimetableExamPeriod(lesson) || exam != null);
+  // Exam periods carry a placeholder subject such as `EXAM_8593`.
+  final hidesPlaceholder =
+      isExam &&
+      (isTimetableExamPlaceholderSubject(lesson['_subjectShort']) ||
+          isTimetableExamPlaceholderSubject(lesson['_subjectLong']) ||
+          originalSubject == '---');
+  final title = hidesPlaceholder
+      ? timetableExamDisplayTitle(
+          lesson,
+          exam,
+          fallback: appL10nFor(appLocaleNotifier.value).detailExam,
+        )
+      : subject;
+  // Exam periods often come without a teacher; the exam names who supervises.
+  final lessonTeacher = displayTeacherForLesson(lesson);
+  final examTeachers = exam?['teachers'];
+  final teacher = lessonTeacher.isNotEmpty || examTeachers is! List
+      ? lessonTeacher
+      : examTeachers.map((name) => '$name'.trim()).where((name) => name.isNotEmpty).join(', ');
+  final subjectShort =
+      hidesPlaceholder &&
+          (isTimetableExamPlaceholderSubject(plainSubjectShort) ||
+              plainSubjectShort == title)
+      ? ''
+      : plainSubjectShort;
   final info =
       (lesson['info'] ?? lesson['substText'] ?? lesson['_lessonInfo'] ?? '')
           .toString()
@@ -71,15 +109,6 @@ void _showLessonDetail(
   final canExcludeFromMerged =
       activeMergedAccount != null &&
       (lesson[mergedLessonSourceAccountField]?.toString() ?? '').isNotEmpty;
-  final l = appL10nFor(appLocaleNotifier.value);
-  final exam = timetableExamForLesson(lesson.cast<dynamic, dynamic>());
-  final isExam =
-      !isCancelled && (isTimetableExamPeriod(lesson) || exam != null);
-  final examType = exam == null ? '' : timetableExamTypeLabel(exam);
-  final examDetails = exam == null ? '' : timetableExamDetails(exam);
-  final displaySubject = isExam
-      ? timetableExamDisplayTitle(lesson, exam, fallback: l.widgetExam)
-      : subject;
 
   // Attach homework and class-register notes for this specific lesson. The
   // lesson id alone is not unique across dates, so match on date as well.
@@ -118,18 +147,19 @@ void _showLessonDetail(
     isScrollControlled: true,
     useSafeArea: false,
     builder: (_) => LessonDetailSheet(
-      subject: displaySubject,
+      subject: title,
       subjectShort: subjectShort,
       room: room,
       teacher: teacher,
       originalTeacher: originalTeacher,
+      originalRoom: roomChanged ? originalRoom : '',
       time: time,
       isCancelled: isCancelled,
       isSubstitution: isSubstitution,
       isExam: isExam,
-      examType: examType,
+      examType: exam == null ? '' : timetableExamTypeLabel(exam),
+      examDetails: exam == null ? '' : timetableExamDetails(exam),
       info: info,
-      examDetails: examDetails,
       lessonNr: lessonNr,
       eventName: eventName,
       classNames: classNames,
@@ -174,11 +204,12 @@ void _showLessonDetail(
 
 class LessonDetailSheet extends StatelessWidget {
   final String subject, subjectShort, room, teacher, time, info, lessonNr;
-  final String originalTeacher;
+  /// Teacher and room WebUntis replaced or removed, shown struck through.
+  final String originalTeacher, originalRoom;
   final String eventName, classNames, activityType;
-  final String examType, examDetails;
   final String studentNotes, registerNotes, homework;
   final String sourceLabel;
+  final String examType, examDetails;
   final bool isCancelled, isSubstitution, isExam;
   final VoidCallback? onHideSubject;
   final VoidCallback? onExcludeFromMerged;
@@ -194,13 +225,14 @@ class LessonDetailSheet extends StatelessWidget {
     required this.isSubstitution,
     this.isExam = false,
     this.examType = '',
+    this.examDetails = '',
     required this.info,
     required this.lessonNr,
     this.originalTeacher = '',
+    this.originalRoom = '',
     this.eventName = '',
     this.classNames = '',
     this.activityType = '',
-    this.examDetails = '',
     this.studentNotes = '',
     this.registerNotes = '',
     this.homework = '',
@@ -283,6 +315,62 @@ class LessonDetailSheet extends StatelessWidget {
     );
   }
 
+  /// A teacher or room WebUntis replaced or removed, struck through.
+  Widget _originalRow(
+    BuildContext context, {
+    Key? key,
+    required String label,
+    required IconData icon,
+    required String value,
+  }) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      key: key,
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(
+              color: cs.tertiary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(14),
+            ),
+            child: Icon(icon, size: 20, color: cs.tertiary),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: untisOutfit(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurface.withValues(alpha: 0.5),
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  value,
+                  style: untisOutfit(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w600,
+                    color: cs.onSurfaceVariant,
+                    decoration: TextDecoration.lineThrough,
+                    decorationColor: cs.tertiary.withValues(alpha: 0.7),
+                    decorationThickness: 2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
@@ -293,6 +381,14 @@ class LessonDetailSheet extends StatelessWidget {
     final cancelledColor = Color(
       cancelledLessonColorNotifier.value,
     ).harmonizeWith(cs.primary);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final examColor = lessonExamColor(isDark: isDark);
+    // Changed lessons use the changed-lesson color of their cards; darkened
+    // in light mode so the label stays readable.
+    final changedColor = Color(changedLessonColorNotifier.value);
+    final changedInk = isDark
+        ? changedColor
+        : Color.lerp(changedColor, Colors.black, 0.4)!;
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.88,
@@ -340,14 +436,52 @@ class LessonDetailSheet extends StatelessWidget {
                       ],
                     ),
                   )
+                else if (isExam)
+                  Flexible(
+                    child: Container(
+                      key: const ValueKey('lesson-detail-exam-chip'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: examColor.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(20),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.assignment_turned_in_rounded,
+                            size: 16,
+                            color: examColor,
+                          ),
+                          const SizedBox(width: 6),
+                          Flexible(
+                            child: Text(
+                              examType.isNotEmpty ? examType : l.detailExam,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: untisOutfit(
+                                color: examColor,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 13,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
                 else if (isSubstitution)
                   Container(
+                    key: const ValueKey('lesson-detail-changed-chip'),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: cs.tertiaryContainer,
+                      color: changedColor.withValues(alpha: 0.18),
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Row(
@@ -356,45 +490,13 @@ class LessonDetailSheet extends StatelessWidget {
                         Icon(
                           Icons.swap_horiz_rounded,
                           size: 16,
-                          color: cs.onTertiaryContainer,
+                          color: changedInk,
                         ),
                         const SizedBox(width: 6),
                         Text(
                           l.timetableSubstitution,
                           style: untisOutfit(
-                            color: cs.onTertiaryContainer,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 13,
-                          ),
-                        ),
-                      ],
-                    ),
-                  )
-                else if (isExam)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: const Color(0xFFFFB951).withValues(alpha: 0.18),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        const Icon(
-                          Icons.assignment_turned_in_rounded,
-                          size: 16,
-                          color: Color(0xFFB25E00),
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          examType.isNotEmpty
-                              ? examType
-                              : appL10nFor(appLocaleNotifier.value).widgetExam,
-                          style: untisOutfit(
-                            color: const Color(0xFFB25E00),
+                            color: changedInk,
                             fontWeight: FontWeight.w800,
                             fontSize: 13,
                           ),
@@ -489,59 +591,37 @@ class LessonDetailSheet extends StatelessWidget {
             const SizedBox(height: 16),
 
             _row(context, Icons.access_time_rounded, l.detailTime, time),
+            if (isExam && examDetails.isNotEmpty)
+              _row(
+                context,
+                Icons.assignment_turned_in_rounded,
+                l.detailExam,
+                examDetails,
+                iconColor: examColor,
+              ),
             _row(context, Icons.person_rounded, l.detailTeacher, teacher),
             if (originalTeacher.isNotEmpty && originalTeacher != teacher)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: cs.tertiary.withValues(alpha: 0.14),
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                      child: Icon(
-                        Icons.swap_horiz_rounded,
-                        size: 20,
-                        color: cs.tertiary,
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            l.detailOriginalTeacher,
-                            style: untisOutfit(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurface.withValues(alpha: 0.5),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            originalTeacher,
-                            style: untisOutfit(
-                              fontSize: 17,
-                              fontWeight: FontWeight.w600,
-                              color: cs.onSurfaceVariant,
-                              decoration: TextDecoration.lineThrough,
-                              decorationColor: cs.tertiary.withValues(
-                                alpha: 0.7,
-                              ),
-                              decorationThickness: 2,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
+              _originalRow(
+                context,
+                key: const ValueKey('lesson-detail-original-teacher'),
+                // Without a current teacher, the struck name is the teacher.
+                label: teacher.isEmpty
+                    ? l.detailTeacher
+                    : l.detailOriginalTeacher,
+                icon: teacher.isEmpty
+                    ? Icons.person_off_rounded
+                    : Icons.swap_horiz_rounded,
+                value: originalTeacher,
               ),
             _row(context, Icons.room_rounded, l.detailRoom, room),
+            if (originalRoom.isNotEmpty)
+              _originalRow(
+                context,
+                key: const ValueKey('lesson-detail-original-room'),
+                label: room == '---' ? l.detailRoom : l.detailOriginalRoom,
+                icon: Icons.swap_horiz_rounded,
+                value: originalRoom,
+              ),
             if (classNames.isNotEmpty)
               _row(context, Icons.group_rounded, l.detailClass, classNames),
             if (sourceLabel.isNotEmpty)
@@ -610,14 +690,6 @@ class LessonDetailSheet extends StatelessWidget {
                   l.detailHomework,
                   homework,
                 ),
-              ),
-            if (examDetails.isNotEmpty)
-              _row(
-                context,
-                Icons.assignment_outlined,
-                appL10nFor(appLocaleNotifier.value).widgetExam,
-                examDetails,
-                iconColor: const Color(0xFFB25E00),
               ),
             if (info.isNotEmpty)
               _row(

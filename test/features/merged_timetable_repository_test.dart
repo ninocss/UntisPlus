@@ -13,6 +13,7 @@ class _SchoolsClient extends WebUntisClient {
   final requests = <String>[];
   final timetableOptions = <Map<String, dynamic>>[];
   final failingSchools = <String>{};
+  final lessonOverrides = <String, List<Map<String, dynamic>>>{};
   final outOfYearSchools = <String>{};
 
   /// Valid session per school; any other session is rejected.
@@ -126,7 +127,7 @@ class _SchoolsClient extends WebUntisClient {
         timetableOptions.add(
           Map<String, dynamic>.from((params as Map)['options'] as Map),
         );
-        return {'result': _lessons[school]};
+        return {'result': lessonOverrides[school] ?? _lessons[school]};
       case 'getSubjects':
         return {'result': _subjects[school]};
       case 'getTeachers':
@@ -242,6 +243,42 @@ void main() {
       ),
       isTrue,
     );
+  });
+
+  test('strikes through removed teachers and rooms by name', () async {
+    client.lessonOverrides['alpha.webuntis.com'] = [
+      {
+        'id': 1,
+        'date': 20261214,
+        'startTime': 800,
+        'endTime': 845,
+        'code': 'irregular',
+        'su': [
+          {'id': 1},
+        ],
+        'te': [
+          {'id': 0, 'orgid': 1},
+        ],
+        'ro': [
+          {'id': 0, 'orgid': 1},
+        ],
+      },
+    ];
+    client.lessonOverrides['beta.webuntis.com'] = const [];
+
+    final result = await repository.fetch(
+      merged: merged(),
+      accounts: [alpha, beta],
+      startDate: monday,
+      endDate: monday,
+    );
+
+    final lesson = result.lessons.single;
+    expect(lesson['_teacher'], '');
+    expect(lesson['_room'], '');
+    expect(lesson['_teacherOriginal'], 'MUE');
+    expect(lesson['_teacherOriginalFull'], 'Anna Müller');
+    expect(lesson['_roomOriginal'], 'A101');
   });
 
   test('applies the lesson selection of every source', () async {

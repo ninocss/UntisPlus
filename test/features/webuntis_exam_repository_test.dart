@@ -46,6 +46,10 @@ void main() {
       'startDate': '20260902',
       'endDate': '20261003',
     });
+    expect(requests[1].url.queryParameters, {
+      'startDate': '20260902',
+      'endDate': '20261003',
+    });
     expect(
       requests.first.headers['cookie'],
       'JSESSIONID=session-123; schoolname=Example School',
