@@ -65,6 +65,7 @@ PreferredSizeWidget buildUntisPageTabBar(
   bool isScrollable = false,
 }) {
   final cs = Theme.of(context).colorScheme;
+  final compactTabs = !isScrollable && items.length >= 3;
   return TabBar(
     controller: controller,
     isScrollable: isScrollable,
@@ -77,7 +78,9 @@ PreferredSizeWidget buildUntisPageTabBar(
     indicatorWeight: 3,
     dividerColor: Colors.transparent,
     labelPadding: EdgeInsets.symmetric(
-      horizontal: isScrollable ? UntisSpacing.lg : UntisSpacing.sm,
+      horizontal: isScrollable
+          ? UntisSpacing.lg
+          : (compactTabs ? UntisSpacing.xs : UntisSpacing.sm),
     ),
     labelStyle: GoogleFonts.outfit(fontWeight: FontWeight.w800, fontSize: 14),
     unselectedLabelStyle: GoogleFonts.outfit(
@@ -90,6 +93,7 @@ PreferredSizeWidget buildUntisPageTabBar(
           items[i],
           selected: selectedIndex == i,
           isScrollable: isScrollable,
+          compact: compactTabs,
         ),
     ],
   );
@@ -99,6 +103,7 @@ Tab _buildTabItem(
   UntisPageTab item, {
   required bool selected,
   required bool isScrollable,
+  bool compact = false,
 }) {
   final iconData = selected && item.selectedIcon != null
       ? item.selectedIcon!
@@ -118,7 +123,7 @@ Tab _buildTabItem(
       mainAxisSize: isScrollable ? MainAxisSize.min : MainAxisSize.max,
       children: [
         iconWidget,
-        const SizedBox(width: UntisSpacing.sm),
+        SizedBox(width: compact ? 5 : UntisSpacing.sm),
         if (isScrollable)
           Text(
             item.label,
@@ -128,11 +133,13 @@ Tab _buildTabItem(
           )
         else
           Flexible(
-            child: Text(
-              item.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textAlign: TextAlign.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                item.label,
+                maxLines: 1,
+                textAlign: TextAlign.center,
+              ),
             ),
           ),
       ],

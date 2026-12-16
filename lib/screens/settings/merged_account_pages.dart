@@ -193,23 +193,21 @@ class _MergedAccountEditorPageState extends State<MergedAccountEditorPage> {
     return SettingsPageShell(
       title: isNew ? l.mergedAccountNew : l.mergedAccountEdit,
       actions: [
-        Padding(
-          padding: const EdgeInsets.only(right: 8),
-          child: _saving
-              ? const Padding(
-                  padding: EdgeInsets.all(12),
-                  child: SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  ),
-                )
-              : FilledButton(
-                  key: const ValueKey('mergedAccountSave'),
-                  onPressed: _save,
-                  child: Text(isNew ? l.mergedAccountCreateAction : l.save),
+        _saving
+            ? const Padding(
+                padding: EdgeInsets.all(12),
+                child: SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
                 ),
-        ),
+              )
+            : IconButton(
+                key: const ValueKey('mergedAccountSave'),
+                tooltip: isNew ? l.mergedAccountCreateAction : l.save,
+                onPressed: _save,
+                icon: const Icon(Icons.check_rounded),
+              ),
       ],
       children: [
         SettingsGroup(
@@ -256,6 +254,21 @@ class _MergedAccountEditorPageState extends State<MergedAccountEditorPage> {
               _buildProfileTile(context, profile, l, cs),
           ],
         ),
+        if (profiles.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 12),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                onPressed: _saving ? null : _save,
+                icon: const Icon(Icons.check_rounded),
+                label: Text(isNew ? l.mergedAccountCreateAction : l.save),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 15),
+                ),
+              ),
+            ),
+          ),
         if (!isNew)
           SettingsGroup(
             children: [
@@ -430,7 +443,9 @@ class _MergedLessonSelectionPageState extends State<MergedLessonSelectionPage> {
             if (courses != null && courses.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                child: Row(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
                   children: [
                     TextButton.icon(
                       onPressed: () => _update(

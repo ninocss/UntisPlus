@@ -318,10 +318,13 @@ class _AbsencesContent extends StatelessWidget {
           const SizedBox(height: UntisSpacing.md),
           Wrap(
             spacing: UntisSpacing.sm,
-            runSpacing: 4,
+            runSpacing: UntisSpacing.xs,
             children: [
               for (final entry in _absenceFilters())
                 ChoiceChip(
+                  avatar: Icon(entry.$3, size: 16),
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
                   label: Text(entry.$2),
                   selected: filter == entry.$1,
                   onSelected: (_) => onFilterChanged(entry.$1),

@@ -7047,25 +7047,12 @@ class TimetableLessonCard extends StatelessWidget {
                   isRoomChanged: isRoomChanged,
                 ),
         ),
-        // Exams get an amber outline and, where it fits, a label, so they
-        // stand out like in the official Untis app.
+        // Exams get an amber outline and, where it fits, an inline label, so
+        // they stand out like in the official Untis app without overlapping
+        // room or teacher metadata.
         if (hasExam && !isCancelled)
           Positioned.fill(
             child: LessonExamOutline(borderRadius: cardRadius, isDark: isDark),
-          ),
-        if (hasExam &&
-            !isCancelled &&
-            !widthCompact &&
-            // Below this height the label would cover the room line.
-            (availableHeight == null || availableHeight! >= 76))
-          Positioned(
-            right: 5,
-            bottom: 5,
-            child: LessonExamTag(
-              label: appL10nFor(appLocaleNotifier.value).detailExam,
-              isDark: isDark,
-              fontSize: 8.5,
-            ),
           ),
       ],
     );
@@ -7106,6 +7093,11 @@ class TimetableLessonCard extends StatelessWidget {
     required bool isSubstituted,
     required bool isRoomChanged,
   }) {
+    final showExamTag =
+        hasExam &&
+        !isCancelled &&
+        !widthCompact &&
+        (availableHeight == null || availableHeight! >= 76);
     final showRoomPart = showRoom && (room.isNotEmpty || isRoomChanged);
     final showTeacherPart =
         showTeacher && (teacher.isNotEmpty || isSubstituted);
@@ -7169,7 +7161,7 @@ class TimetableLessonCard extends StatelessWidget {
                 ),
               ),
             ),
-            if ((hasExam || hasHomework) && !widthCompact) ...[
+            if ((hasExam || hasHomework) && !widthCompact && !showExamTag) ...[
               const SizedBox(width: 4),
               Icon(
                 hasExam
@@ -7179,6 +7171,14 @@ class TimetableLessonCard extends StatelessWidget {
                 color: hasExam && !isCancelled
                     ? lessonExamColor(isDark: isDark)
                     : effectiveTextColor.withValues(alpha: 0.85),
+              ),
+            ],
+            if (showExamTag) ...[
+              const SizedBox(width: 4),
+              LessonExamTag(
+                label: appL10nFor(appLocaleNotifier.value).detailExam,
+                isDark: isDark,
+                fontSize: 8.5,
               ),
             ],
             if (isTeacherMissing && !widthCompact) ...[
@@ -7204,7 +7204,7 @@ class TimetableLessonCard extends StatelessWidget {
           // Highlighted changes get a line each where the card is tall
           // enough; squeezed into one line they would be unreadable.
           if ((isSubstituted || isRoomChanged) &&
-              !heightCompact &&
+              (availableHeight == null || availableHeight! >= 74) &&
               showRoomPart &&
               showTeacherPart)
             Column(
@@ -7255,6 +7255,11 @@ class TimetableLessonCard extends StatelessWidget {
     required bool isSubstituted,
     required bool isRoomChanged,
   }) {
+    final showExamTag =
+        hasExam &&
+        !isCancelled &&
+        !widthCompact &&
+        (availableHeight == null || availableHeight! >= 76);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
@@ -7308,7 +7313,7 @@ class TimetableLessonCard extends StatelessWidget {
               ),
               const SizedBox(width: 3.5),
             ],
-            if ((hasExam || hasHomework) && !widthCompact) ...[
+            if ((hasExam || hasHomework) && !widthCompact && !showExamTag) ...[
               const SizedBox(width: 4),
               Icon(
                 hasExam
@@ -7318,6 +7323,14 @@ class TimetableLessonCard extends StatelessWidget {
                 color: hasExam && !isCancelled
                     ? lessonExamColor(isDark: isDark)
                     : effectiveTextColor.withValues(alpha: 0.8),
+              ),
+            ],
+            if (showExamTag) ...[
+              const SizedBox(width: 4),
+              LessonExamTag(
+                label: appL10nFor(appLocaleNotifier.value).detailExam,
+                isDark: isDark,
+                fontSize: 8.5,
               ),
             ],
             if (isTeacherMissing && !widthCompact) ...[
@@ -7435,34 +7448,43 @@ class TimetableLessonCard extends StatelessWidget {
     // The new value keeps its width; the struck original gets what is left.
     return LayoutBuilder(
       key: key,
-      builder: (context, constraints) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: pill(
-              current,
-              untisThemeTextStyle(
+      builder: (context, constraints) {
+        final currentStyle = untisThemeTextStyle(
           context,
           fontSize: fontSize,
           fontWeight: FontWeight.w800,
           color: onHighlight,
-        ),
+        );
+        if (constraints.hasBoundedWidth && constraints.maxWidth < 54) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Flexible(child: pill(current, currentStyle))],
+          );
+        }
+        final pillMaxWidth = constraints.hasBoundedWidth
+            ? (constraints.maxWidth - 4).clamp(0.0, double.infinity)
+            : double.infinity;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: pillMaxWidth),
+              child: pill(current, currentStyle),
             ),
-          ),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Text(
-                original,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: struckStyle,
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  original,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: struckStyle,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 }

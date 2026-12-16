@@ -2,7 +2,9 @@
 part of '../../main.dart';
 
 class SettingsBackupPage extends StatefulWidget {
-  const SettingsBackupPage({super.key});
+  const SettingsBackupPage({super.key, this.importOnly = false});
+
+  final bool importOnly;
 
   @override
   State<SettingsBackupPage> createState() => _SettingsBackupPageState();
@@ -474,10 +476,13 @@ class _SettingsBackupPageState extends State<SettingsBackupPage> {
     final cs = Theme.of(context).colorScheme;
 
     return SettingsPageShell(
-      title: l.settingsHubDataBackup,
+      title: widget.importOnly
+          ? l.settingsBackupImportAllTitle
+          : l.settingsHubDataBackup,
       children: [
-            // ── GROUP 1: EXPORT ──
-            SettingsGroup(
+            if (!widget.importOnly)
+              // ── GROUP 1: EXPORT ──
+              SettingsGroup(
               title: l.settingsHubDataBackup,
               children: [
                 SettingsSwitchTile(

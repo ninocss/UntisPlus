@@ -537,7 +537,7 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
               final isHeightMinimal = effectiveHeight < 42;
               final isHeightCompact = effectiveHeight < 60;
               final isHeightTall = effectiveHeight >= 80;
-              final isWidthNarrow = effectiveWidth < 96;
+              final isWidthNarrow = effectiveWidth < 112;
 
               final badgeSize = isHeightMinimal
                   ? 24.0
@@ -555,6 +555,11 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                             vertical: 7,
                           ));
 
+              final showExamTag =
+                  showExam &&
+                  widget.examLabel.isNotEmpty &&
+                  effectiveWidth >= 165 &&
+                  effectiveHeight >= 76;
               final content = _buildResponsiveContent(
                 context: context,
                 cs: cs,
@@ -566,6 +571,7 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                 isHeightTall: isHeightTall,
                 isWidthNarrow: isWidthNarrow,
                 hasLongSubject: hasLongSubject,
+                showExamTag: showExamTag,
                 badgeSize: badgeSize,
                 badgeFontSize: badgeFontSize,
                 badgeLabel: badgeLabel,
@@ -601,18 +607,6 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                     Positioned.fill(
                       child: LessonExamOutline(
                         borderRadius: effectiveRadius,
-                        isDark: isDark,
-                      ),
-                    ),
-                  if (showExam &&
-                      widget.examLabel.isNotEmpty &&
-                      !isWidthNarrow &&
-                      effectiveHeight >= 76)
-                    Positioned(
-                      right: 10,
-                      top: 8,
-                      child: LessonExamTag(
-                        label: widget.examLabel,
                         isDark: isDark,
                       ),
                     ),
@@ -674,6 +668,7 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
     required bool isHeightTall,
     required bool isWidthNarrow,
     required bool hasLongSubject,
+    required bool showExamTag,
     required double badgeSize,
     required double badgeFontSize,
     required String badgeLabel,
@@ -890,39 +885,53 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
             mainAxisAlignment: MainAxisAlignment.center,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (teacherIsHeadline)
-                _changedValueText(
-                  key: const ValueKey('expressive-lesson-teacher-text'),
-                  current: widget.teacher,
-                  original: teacherChanged ? widget.originalTeacher : '',
-                  style: TextStyle(
-                    color: cardInkColor,
-                    fontWeight: FontWeight.w700,
-                    fontSize: headlineFontSize,
-                    height: 1.12,
-                    letterSpacing: -0.15,
-                    decoration: strike,
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    child: teacherIsHeadline
+                        ? _changedValueText(
+                            key: const ValueKey(
+                              'expressive-lesson-teacher-text',
+                            ),
+                            current: widget.teacher,
+                            original: teacherChanged
+                                ? widget.originalTeacher
+                                : '',
+                            style: TextStyle(
+                              color: cardInkColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: headlineFontSize,
+                              height: 1.12,
+                              letterSpacing: -0.15,
+                              decoration: strike,
+                            ),
+                            inkColor: cardInkColor,
+                            maxLines: headlineMaxLines,
+                          )
+                        : Text(
+                            widget.subject,
+                            maxLines: headlineMaxLines,
+                            overflow: TextOverflow.ellipsis,
+                            softWrap: true,
+                            style: TextStyle(
+                              color: cardInkColor,
+                              fontWeight: hasLongSubject
+                                  ? FontWeight.w800
+                                  : FontWeight.w700,
+                              fontSize: headlineFontSize,
+                              height: 1.12,
+                              letterSpacing: -0.15,
+                              decoration: strike,
+                            ),
+                          ),
                   ),
-                  inkColor: cardInkColor,
-                  maxLines: headlineMaxLines,
-                )
-              else
-                Text(
-                  widget.subject,
-                  maxLines: headlineMaxLines,
-                  overflow: TextOverflow.ellipsis,
-                  softWrap: true,
-                  style: TextStyle(
-                    color: cardInkColor,
-                    fontWeight: hasLongSubject
-                        ? FontWeight.w800
-                        : FontWeight.w700,
-                    fontSize: headlineFontSize,
-                    height: 1.12,
-                    letterSpacing: -0.15,
-                    decoration: strike,
-                  ),
-                ),
+                  if (showExamTag) ...[
+                    const SizedBox(width: 6),
+                    LessonExamTag(label: widget.examLabel, isDark: isDark),
+                  ],
+                ],
+              ),
               if (showSeparateTeacherLine) ...[
                 const SizedBox(height: 2),
                 _changedValueText(
@@ -991,7 +1000,7 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
                       bgColor: cardInkColor.withValues(alpha: 0.12),
                     ),
                   ],
-                  if (widget.hasHomework || widget.hasExam) ...[
+                  if (widget.hasHomework || (widget.hasExam && !showExamTag)) ...[
                     const SizedBox(width: 4),
                     _buildMicroBadge(
                       icon: widget.hasExam
@@ -1092,29 +1101,41 @@ class _ExpressiveLessonCardState extends State<ExpressiveLessonCard>
     // The new value keeps its width; the struck original gets what is left.
     return LayoutBuilder(
       key: key,
-      builder: (context, constraints) => Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: constraints.maxWidth),
-            child: pill(
-              current,
-              style.copyWith(color: onHighlight, fontWeight: FontWeight.w800),
+      builder: (context, constraints) {
+        final currentStyle = style.copyWith(
+          color: onHighlight,
+          fontWeight: FontWeight.w800,
+        );
+        if (constraints.hasBoundedWidth && constraints.maxWidth < 54) {
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [Flexible(child: pill(current, currentStyle))],
+          );
+        }
+        final pillMaxWidth = constraints.hasBoundedWidth
+            ? (constraints.maxWidth - 4).clamp(0.0, double.infinity)
+            : double.infinity;
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: pillMaxWidth),
+              child: pill(current, currentStyle),
             ),
-          ),
-          Flexible(
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Text(
-                original,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: struckStyle,
+            Flexible(
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Text(
+                  original,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: struckStyle,
+                ),
               ),
             ),
-          ),
-        ],
-      ),
+          ],
+        );
+      },
     );
   }
 

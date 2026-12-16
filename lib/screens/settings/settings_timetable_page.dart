@@ -500,62 +500,69 @@ class _SettingsLessonDesignPageState extends State<SettingsLessonDesignPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                width: double.infinity,
-                child: SegmentedButton<int>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
-                      value: 0,
-                      label: Text(
-                        l.settingsLessonPreviewRegular,
-                        style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
-                        ),
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final showIcons = constraints.maxWidth >= 430;
+                  Widget segmentLabel(String text) => FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      style: GoogleFonts.outfit(
+                        fontWeight: FontWeight.w600,
+                        fontSize: showIcons ? 12.5 : 12.0,
                       ),
-                      icon: const Icon(Icons.schedule_rounded, size: 16),
                     ),
-                    ButtonSegment(
-                      value: 1,
-                      label: Text(
-                        l.settingsLessonPreviewActive,
-                        style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
+                  );
+                  return SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<int>(
+                      showSelectedIcon: false,
+                      style: showIcons
+                          ? null
+                          : const ButtonStyle(
+                              padding: WidgetStatePropertyAll(
+                                EdgeInsets.symmetric(horizontal: 6),
+                              ),
+                            ),
+                      segments: [
+                        ButtonSegment(
+                          value: 0,
+                          label: segmentLabel(l.settingsLessonPreviewRegular),
+                          icon: showIcons
+                              ? const Icon(Icons.schedule_rounded, size: 16)
+                              : null,
                         ),
-                      ),
-                      icon: const Icon(Icons.flash_on_rounded, size: 16),
-                    ),
-                    ButtonSegment(
-                      value: 2,
-                      label: Text(
-                        l.settingsLessonPreviewCancelled,
-                        style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
+                        ButtonSegment(
+                          value: 1,
+                          label: segmentLabel(l.settingsLessonPreviewActive),
+                          icon: showIcons
+                              ? const Icon(Icons.flash_on_rounded, size: 16)
+                              : null,
                         ),
-                      ),
-                      icon: const Icon(Icons.event_busy_rounded, size: 16),
-                    ),
-                    ButtonSegment(
-                      value: 3,
-                      label: Text(
-                        l.settingsLessonPreviewChanged,
-                        style: GoogleFonts.outfit(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 12.5,
+                        ButtonSegment(
+                          value: 2,
+                          label: segmentLabel(l.settingsLessonPreviewCancelled),
+                          icon: showIcons
+                              ? const Icon(Icons.event_busy_rounded, size: 16)
+                              : null,
                         ),
-                      ),
-                      icon: const Icon(Icons.swap_horiz_rounded, size: 16),
+                        ButtonSegment(
+                          value: 3,
+                          label: segmentLabel(l.settingsLessonPreviewChanged),
+                          icon: showIcons
+                              ? const Icon(Icons.swap_horiz_rounded, size: 16)
+                              : null,
+                        ),
+                      ],
+                      selected: {_previewState},
+                      onSelectionChanged: (set) {
+                        AppHaptics.selection();
+                        setState(() => _previewState = set.first);
+                      },
                     ),
-                  ],
-                  selected: {_previewState},
-                  onSelectionChanged: (set) {
-                    AppHaptics.selection();
-                    setState(() => _previewState = set.first);
-                  },
-                ),
+                  );
+                },
               ),
               const SizedBox(height: 16),
               Center(
