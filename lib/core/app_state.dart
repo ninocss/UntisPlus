@@ -161,9 +161,89 @@ Future<bool> _writeActiveAccountFields(
   return storedSecurely;
 }
 
+/// Regular accounts whose secure credentials could not be read during the last
+/// hydration (for example while the iOS keychain was locked by a background
+/// launch). They stay usable and are re-hydrated by
+/// [retryPendingCredentialHydration].
+Set<String> _credentialHydrationPendingIds = const {};
+
+/// Bumped whenever credentials that were unavailable at startup could be
+/// loaded later, so pages that skipped their network load can retry.
+final ValueNotifier<int> accountCredentialsRestoredNotifier = ValueNotifier(0);
+
+/// Whether [account] has no credentials in memory only because the secure
+/// store could not be read, not because none are stored.
+bool _accountAwaitsCredentials(
+  UntisAccount account,
+  Iterable<UntisAccount> accounts,
+) {
+  if (_credentialHydrationPendingIds.isEmpty) return false;
+  if (!account.isMerged) {
+    return _credentialHydrationPendingIds.contains(account.id);
+  }
+  return accounts
+      .sourcesOf(account)
+      .any((source) => _credentialHydrationPendingIds.contains(source.id));
+}
+
+/// Whether the active account is configured. Credentials that are merely
+/// unreadable right now still count, so a locked keystore never sends an
+/// existing user back to the setup flow.
+bool get hasUsableActiveAccount {
+  final activeId = activeUntisAccountId;
+  if (activeId == null) return false;
+  final accounts = untisAccountsNotifier.value;
+  final account = accounts.byId(activeId);
+  if (account == null) return false;
+  return _accountCanSignIn(account, accounts) ||
+      _accountAwaitsCredentials(account, accounts);
+}
+
+Future<void>? _credentialRetryInFlight;
+
+/// Re-reads credentials that were unavailable during startup. Cheap no-op when
+/// nothing is pending.
+Future<void> retryPendingCredentialHydration() {
+  if (_credentialHydrationPendingIds.isEmpty || demoModeNotifier.value) {
+    return Future.value();
+  }
+  return _credentialRetryInFlight ??= _performCredentialRetry().whenComplete(
+    () => _credentialRetryInFlight = null,
+  );
+}
+
+Future<void> _performCredentialRetry() async {
+  final prefs = SettingsStore.instance.preferences;
+  final result = await _accountStore(prefs).readHydratedAccountsDetailed();
+  final recovered = _credentialHydrationPendingIds.difference(
+    result.unavailableCredentialIds,
+  );
+  if (recovered.isEmpty) return;
+  _credentialHydrationPendingIds = result.unavailableCredentialIds;
+  final accounts = result.accounts;
+  final active = accounts.byId(activeUntisAccountId);
+  if (active == null) {
+    untisAccountsNotifier.value = List.unmodifiable(accounts);
+  } else {
+    final storedSecurely = await _writeActiveAccountFields(
+      prefs,
+      active,
+      accounts: accounts,
+    );
+    await _writeUntisAccounts(
+      prefs,
+      accounts,
+      includeSecrets: !storedSecurely,
+    );
+  }
+  accountCredentialsRestoredNotifier.value++;
+}
+
 /// Migrates the former one-account preference layout on first launch.
 Future<void> initializeUntisAccounts(SharedPreferences prefs) async {
-  var accounts = await _readHydratedUntisAccounts(prefs);
+  final hydration = await _accountStore(prefs).readHydratedAccountsDetailed();
+  _credentialHydrationPendingIds = hydration.unavailableCredentialIds;
+  var accounts = hydration.accounts;
   if (accounts.isEmpty) {
     final username = prefs.getString('username') ?? '';
     final url = prefs.getString('schoolUrl') ?? '';
@@ -216,8 +296,13 @@ Future<void> initializeUntisAccounts(SharedPreferences prefs) async {
       break;
     }
   }
+  if (accounts.isEmpty) {
+    // Never persist an empty list over data that may only be unreadable
+    // right now; a real removal goes through removeUntisAccount.
+    untisAccountsNotifier.value = const [];
+    return;
+  }
   await _writeUntisAccounts(prefs, accounts, includeSecrets: !canStripSecrets);
-  if (accounts.isEmpty) return;
   final requestedId = prefs.getString(activeUntisAccountStorageKey);
   UntisAccount active = accounts.first;
   for (final account in accounts) {

@@ -36,6 +36,29 @@ void main() {
     },
   );
 
+  test(
+    'reports unreadable credentials instead of migrating over them',
+    () async {
+      final account = _account(id: 'account-1');
+      SharedPreferences.setMockInitialValues({
+        untisAccountsStorageKey: jsonEncode([account.toJson()]),
+        activeUntisAccountStorageKey: account.id,
+      });
+      final credentials = _FakeCredentialStore()..unavailable = true;
+      final store = UntisAccountStore(
+        preferences: await SharedPreferences.getInstance(),
+        credentials: credentials,
+      );
+
+      final result = await store.readHydratedAccountsDetailed();
+
+      expect(result.accounts.single.id, account.id);
+      expect(result.accounts.single.password, isEmpty);
+      expect(result.unavailableCredentialIds, {account.id});
+      expect(credentials.saved, isEmpty);
+    },
+  );
+
   test('writes newest accounts first without leaking secrets', () async {
     final preferences = await SharedPreferences.getInstance();
     final store = UntisAccountStore(
@@ -99,10 +122,12 @@ UntisAccount _account({required String id, DateTime? lastUsedAt}) =>
 
 class _FakeCredentialStore implements AccountCredentialStore {
   final saved = <String, AccountCredentials>{};
+  bool unavailable = false;
 
   @override
-  Future<AccountCredentials> read(String accountId) async =>
-      saved[accountId] ??
+  Future<AccountCredentials?> read(String accountId) async => unavailable
+      ? null
+      : saved[accountId] ??
       const AccountCredentials(
         password: '',
         credentialMode: 'password',
