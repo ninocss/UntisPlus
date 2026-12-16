@@ -5,6 +5,8 @@ import 'package:untisplus/main.dart';
 void main() {
   setUp(() {
     lessonCleanDesignNotifier.value = false;
+    // The expressive card (default on) replaces the classic/clean layouts.
+    lessonExpressiveDesignNotifier.value = false;
     lessonShowSubjectIconsNotifier.value = true;
     lessonShowTeacherNotifier.value = true;
     lessonShowRoomNotifier.value = true;

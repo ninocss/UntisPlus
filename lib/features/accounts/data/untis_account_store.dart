@@ -61,10 +61,26 @@ class UntisAccountStore {
     // Read every account's secure credentials together; the migration writes
     // below still run sequentially in account order.
     final storedCredentials = await Future.wait(
-      publicAccounts.map((account) => _credentials.read(account.id)),
+      publicAccounts.map(
+        (account) => account.isMerged
+            ? Future.value(
+                const AccountCredentials(
+                  password: '',
+                  credentialMode: 'password',
+                  sessionId: '',
+                ),
+              )
+            : _credentials.read(account.id),
+      ),
     );
     for (var index = 0; index < publicAccounts.length; index++) {
       final account = publicAccounts[index];
+      // Merged accounts are virtual: their sources own the credentials, so
+      // there is nothing to hydrate or migrate for them.
+      if (account.isMerged) {
+        hydrated.add(account);
+        continue;
+      }
       var credentials = storedCredentials[index];
       final isRequestedActive = account.id == requestedActiveId;
       final legacyPassword = account.password.isNotEmpty
@@ -164,6 +180,7 @@ class UntisAccountStore {
 
   static bool _isUsableAccount(UntisAccount account) =>
       account.id.isNotEmpty &&
-      account.schoolUrl.isNotEmpty &&
-      account.schoolName.isNotEmpty;
+      (account.isMerged
+          ? account.mergedSources.isNotEmpty
+          : account.schoolUrl.isNotEmpty && account.schoolName.isNotEmpty);
 }

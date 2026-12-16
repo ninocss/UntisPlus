@@ -122,6 +122,8 @@ class TimetableRepository {
     bool showSubjects = true,
     bool showTeachers = true,
     bool showClasses = true,
+    bool showLessonNumber = false,
+    bool showStudentGroup = false,
   }) async {
     final response = await _client.rpc(
       context: context,
@@ -140,6 +142,8 @@ class TimetableRepository {
           if (showSubjects) 'showSubjects': true,
           if (showTeachers) 'showTeachers': true,
           if (showClasses) 'showClasses': true,
+          if (showLessonNumber) 'showLsNumber': true,
+          if (showStudentGroup) 'showStudentgroup': true,
         },
       },
     );

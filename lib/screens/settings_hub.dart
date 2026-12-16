@@ -1030,8 +1030,9 @@ class _SettingsHubPageState extends State<SettingsHubPage> {
             break;
           }
         }
-        final rawUser =
-            activeAccount?.username ?? (prefs.getString('username') ?? '');
+        final rawUser = activeAccount != null && activeAccount.isMerged
+            ? activeAccount.label
+            : activeAccount?.username ?? (prefs.getString('username') ?? '');
         final isDemo = demoModeNotifier.value;
         final isDev = devModeNotifier.value;
 

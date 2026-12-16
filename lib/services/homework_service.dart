@@ -27,6 +27,7 @@ class HomeworkService {
     WebUntisAccountLogin? account,
     DateTime? startDate,
     DateTime? endDate,
+    WebUntisSessionManager? sessions,
   }) async {
     final now = DateTime.now();
     final start = startDate ?? now.subtract(const Duration(days: 30));
@@ -55,7 +56,7 @@ class HomeworkService {
           );
       final response = account == null
           ? await request(context)
-          : await _sessions.runAuthenticated(
+          : await (sessions ?? _sessions).runAuthenticated(
               account: account,
               currentSessionId: sessionId,
               request: request,

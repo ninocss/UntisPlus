@@ -24,6 +24,14 @@ class _MessageAttachment {
 
 class _SchoolNotificationItem {
   final String id;
+
+  /// Id used by WebUntis. Differs from [id] for merged accounts, where ids
+  /// are prefixed with their profile because they are only unique per school.
+  final String remoteId;
+
+  /// Profile of a merged account the item came from; empty otherwise.
+  final String sourceAccountId;
+  final String sourceLabel;
   final String title;
   final String body;
   final String fullBody;
@@ -41,7 +49,10 @@ class _SchoolNotificationItem {
     this.author,
     this.url,
     this.attachments = const [],
-  });
+    String? remoteId,
+    this.sourceAccountId = '',
+    this.sourceLabel = '',
+  }) : remoteId = remoteId ?? id;
 
   int get sortValue => date?.millisecondsSinceEpoch ?? 0;
 
@@ -61,6 +72,9 @@ class _SchoolNotificationItem {
   }
 }
 
+/// Sub-tabs of the Info tab.
+enum SchoolInfoSection { news, inbox, absences }
+
 // --- INFO / SCHUL-BENACHRICHTIGUNGEN ---
 class SchoolNotificationsPage extends StatefulWidget {
   const SchoolNotificationsPage({super.key, this.isActive = true});
@@ -76,14 +90,36 @@ class SchoolNotificationsPage extends StatefulWidget {
 
 class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
     with TickerProviderStateMixin {
-  late final TabController _tabController;
+  late TabController _tabController;
   List<_SchoolNotificationItem> _newsItems = const [];
   List<_SchoolNotificationItem> _inboxItems = const [];
-  bool _showInbox = false;
+  SchoolInfoSection _section = SchoolInfoSection.news;
+  bool get _showInbox => _section == SchoolInfoSection.inbox;
+  bool get _showAbsences => _section == SchoolInfoSection.absences;
   String? _selectedNotificationId;
   bool _loading = true;
   String? _newsError;
   String? _inboxError;
+
+  /// Partial failures of a merged account: some profiles loaded, these not.
+  String? _newsWarning;
+  String? _inboxWarning;
+
+  // Absences section.
+  CombinedAbsences? _absences;
+  bool _absencesLoading = false;
+  Future<void>? _absencesFuture;
+  AbsenceStatus? _absenceFilter;
+
+  /// Hidden once every profile is known not to provide absences.
+  bool _absencesAvailable = true;
+
+  /// Visible sub-tabs in tab order.
+  List<SchoolInfoSection> get _sections => [
+    SchoolInfoSection.news,
+    SchoolInfoSection.inbox,
+    if (_absencesAvailable) SchoolInfoSection.absences,
+  ];
   bool _refreshing = false;
   Future<void>? _reloadFuture;
   final TextEditingController _searchController = TextEditingController();
@@ -98,17 +134,30 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
   }
 
   void _onTabChanged() {
-    final showInbox = _tabController.index == 1;
-    if (showInbox == _showInbox) return;
+    final sections = _sections;
+    if (_tabController.index >= sections.length) return;
+    final section = sections[_tabController.index];
+    if (section == _section) return;
     if (!_tabController.indexIsChanging) {
       unawaited(AppHaptics.selection());
     }
-    setState(() {
-      _showInbox = showInbox;
-      _selectedNotificationId = _firstNotificationId(
-        showInbox ? _inboxItems : _newsItems,
-      );
-    });
+    _selectSection(section);
+  }
+
+  /// Rebuilds the tab controller after the absences tab appeared or
+  /// disappeared, keeping the selected section.
+  void _syncTabController() {
+    final sections = _sections;
+    if (_tabController.length == sections.length) return;
+    _tabController
+      ..removeListener(_onTabChanged)
+      ..dispose();
+    _tabController = TabController(
+      length: sections.length,
+      vsync: this,
+      initialIndex: sections.indexOf(_section).clamp(0, sections.length - 1),
+    );
+    _tabController.addListener(_onTabChanged);
   }
 
   String _infoLabel(AppL10n l, String key) {
@@ -220,11 +269,138 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
     }
   }
 
+  // --- Absences ---
+
+  /// Loads the absences of every profile of the active account: cached copy
+  /// first, then the current school year from WebUntis.
+  Future<void> _loadAbsences() {
+    final active = _absencesFuture;
+    if (active != null) return active;
+    late final Future<void> tracked;
+    tracked = _performAbsencesLoad().whenComplete(() {
+      if (identical(_absencesFuture, tracked)) _absencesFuture = null;
+    });
+    _absencesFuture = tracked;
+    return tracked;
+  }
+
+  Future<void> _performAbsencesLoad() async {
+    final accountId = activeUntisAccountId;
+    bool isCurrent() => mounted && accountId == activeUntisAccountId;
+    if (demoModeNotifier.value) {
+      if (!mounted) return;
+      setState(() {
+        _absences = demoSchoolAbsences();
+        _absencesLoading = false;
+      });
+      return;
+    }
+    final profiles = activeSchoolDataProfiles;
+    if (profiles.isEmpty) return;
+    if (mounted) setState(() => _absencesLoading = true);
+    try {
+      final cached = await loadCachedSchoolAbsences(profiles);
+      if (!isCurrent()) return;
+      setState(() {
+        _absences = CombinedAbsences(
+          state: cached.state.copyWith(
+            phase: cached.state.hasData
+                ? SyncPhase.refreshing
+                : SyncPhase.loading,
+          ),
+        );
+      });
+      final refreshed = await refreshSchoolAbsences(profiles);
+      if (!isCurrent()) return;
+      setState(() => _absences = refreshed);
+      await _refreshAbsencesAvailability(probeUnknown: false);
+    } catch (error) {
+      // An unreadable cache or store must not leave a spinner behind.
+      if (isCurrent()) {
+        setState(
+          () => _absences = CombinedAbsences(
+            state: SyncState(
+              data: _absences?.state.data ?? const [],
+              phase: SyncPhase.failed,
+              failure: WebUntisFailure(
+                WebUntisFailureKind.unknown,
+                '$error',
+                cause: error,
+              ),
+            ),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _absencesLoading = false);
+    }
+  }
+
+  /// Shows the absences section unless every profile is known not to provide
+  /// absences. The section is only ever hidden when the page opens
+  /// ([allowHide]); results that arrive later never pull it away while the
+  /// user is looking. Profiles that have to be asked are probed in the
+  /// background.
+  Future<void> _refreshAbsencesAvailability({
+    bool probeUnknown = true,
+    bool allowHide = false,
+  }) async {
+    if (demoModeNotifier.value) {
+      if (mounted && !_absencesAvailable) {
+        setState(() {
+          _absencesAvailable = true;
+          _syncTabController();
+        });
+      }
+      return;
+    }
+    final profiles = activeSchoolDataProfiles;
+    final available = await schoolAbsencesMayBeAvailable(profiles);
+    if (!mounted) return;
+    if (available != _absencesAvailable && (available || allowHide)) {
+      setState(() {
+        _absencesAvailable = available;
+        if (!available && _showAbsences) _section = SchoolInfoSection.news;
+        _syncTabController();
+      });
+    }
+    if (probeUnknown &&
+        available &&
+        _absences == null &&
+        await schoolAbsencesCapabilityUnknown(profiles)) {
+      unawaited(_loadAbsences());
+    }
+  }
+
+  void _selectSection(SchoolInfoSection section) {
+    if (section == _section) return;
+    setState(() {
+      _section = section;
+      _selectedNotificationId = switch (section) {
+        SchoolInfoSection.news => _firstNotificationId(_newsItems),
+        SchoolInfoSection.inbox => _firstNotificationId(_inboxItems),
+        SchoolInfoSection.absences => null,
+      };
+    });
+    if (section == SchoolInfoSection.absences && _absences == null) {
+      unawaited(_loadAbsences());
+    }
+  }
+
+  /// Pull-to-refresh and the refresh button reload the visible section.
+  Future<void> _refreshVisibleSection() =>
+      _showAbsences ? _loadAbsences() : _reload();
+
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: _sections.length, vsync: this);
     _tabController.addListener(_onTabChanged);
+    // Reads only the local capability cache, so a school known to lack
+    // absences never shows the tab.
+    unawaited(
+      _refreshAbsencesAvailability(probeUnknown: false, allowHide: true),
+    );
     if (widget.isActive) {
       unawaited(_reload(showSpinner: true));
     }
@@ -303,6 +479,8 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
         _loading = false;
         _newsError = null;
         _inboxError = null;
+        _newsWarning = null;
+        _inboxWarning = null;
         _lastUpdated = DateTime.now();
       });
       unreadInboxMessagesNotifier.value = 0;
@@ -321,7 +499,9 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
       return;
     }
 
-    if (sessionID.isEmpty || schoolUrl.isEmpty || schoolName.isEmpty) {
+    final isMerged = activeMergedAccount != null;
+    if (!isMerged &&
+        (sessionID.isEmpty || schoolUrl.isEmpty || schoolName.isEmpty)) {
       final reAuthenticated = await _reAuthenticate();
       if (!reAuthenticated ||
           sessionID.isEmpty ||
@@ -363,6 +543,15 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
         _inboxError = fetched.inboxFailure == null
             ? null
             : _messageForFailure(fetched.inboxFailure!);
+        final l = appL10nFor(appLocaleNotifier.value);
+        _newsWarning = fetched.newsFailedProfiles.isEmpty
+            ? null
+            : l.mergedProfilesUnavailable(fetched.newsFailedProfiles.join(', '));
+        _inboxWarning = fetched.inboxFailedProfiles.isEmpty
+            ? null
+            : l.mergedProfilesUnavailable(
+                fetched.inboxFailedProfiles.join(', '),
+              );
         final active = _showInbox ? _inboxItems : _newsItems;
         final hasExistingSelection = active.any(
           (item) => item.id == _selectedNotificationId,
@@ -376,6 +565,7 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
       if (fetched.inboxFailure == null) {
         unawaited(_refreshInboxUnread(fetched.inbox));
       }
+      unawaited(_refreshAbsencesAvailability());
       if (fetched.newsFailure == null &&
           !kIsWeb &&
           (Platform.isAndroid || Platform.isIOS)) {
@@ -409,6 +599,8 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
       List<_SchoolNotificationItem> news,
       WebUntisFailure? inboxFailure,
       WebUntisFailure? newsFailure,
+      List<String> inboxFailedProfiles,
+      List<String> newsFailedProfiles,
     })
   >
   _fetchSchoolNotifications() async {
@@ -495,9 +687,14 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
                 .trim();
         if (title.isEmpty && body.isEmpty) continue;
 
-        final id =
+        final remoteId =
             (map['id'] ?? map['messageId'] ?? map['uuid'] ?? '$title-$body')
                 .toString();
+        final sourceAccountId =
+            map[mergedLessonSourceAccountField]?.toString() ?? '';
+        final id = sourceAccountId.isEmpty
+            ? remoteId
+            : '$sourceAccountId|$remoteId';
         if (!seen.add(id)) continue;
 
         final dt = _parseNotificationDate(
@@ -532,6 +729,9 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
                       .trim(),
             url: _pickNotificationUrl(map),
             attachments: parseMessageAttachments(map),
+            remoteId: remoteId,
+            sourceAccountId: sourceAccountId,
+            sourceLabel: map[mergedLessonSourceLabelField]?.toString() ?? '',
           ),
         );
       }
@@ -540,6 +740,21 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
       return items;
     }
 
+    final merged = activeMergedAccount;
+    if (merged != null) {
+      // Every source profile is asked with its own session. Schools without
+      // messaging or announcements are skipped as long as another profile
+      // has them.
+      final combined = await fetchMergedSchoolInfo(merged);
+      return (
+        inbox: toItems(combined.inbox),
+        news: toItems(combined.news),
+        inboxFailure: combined.inboxFailure,
+        newsFailure: combined.newsFailure,
+        inboxFailedProfiles: combined.inboxFailedProfiles,
+        newsFailedProfiles: combined.newsFailedProfiles,
+      );
+    }
     final fetched = await SchoolInfoRepository().fetch(
       schoolUrl: schoolUrl,
       schoolName: schoolName,
@@ -551,6 +766,8 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
       news: toItems(fetched.news),
       inboxFailure: fetched.inboxFailure,
       newsFailure: fetched.newsFailure,
+      inboxFailedProfiles: const <String>[],
+      newsFailedProfiles: const <String>[],
     );
   }
 
@@ -733,10 +950,14 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
                             ),
                           ),
                         ],
-                        if (item.date != null) ...[
+                        if (item.date != null ||
+                            item.sourceLabel.isNotEmpty) ...[
                           const SizedBox(height: 3),
                           Text(
-                            _formatDate(item.date),
+                            [
+                              if (item.date != null) _formatDate(item.date),
+                              if (item.sourceLabel.isNotEmpty) item.sourceLabel,
+                            ].join(' · '),
                             style: GoogleFonts.outfit(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w500,
@@ -774,8 +995,8 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
       _buildBouncyRoute(const _MessageComposePage()),
     );
     if (!mounted || sent != true) return;
-    _tabController.animateTo(1);
-    setState(() => _showInbox = true);
+    _tabController.animateTo(_sections.indexOf(SchoolInfoSection.inbox));
+    _selectSection(SchoolInfoSection.inbox);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(appL10nFor(appLocaleNotifier.value).messageSent),
@@ -911,6 +1132,12 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
                   label: item.author!,
                   maxWidth: 160,
                 ),
+              if (item.sourceLabel.isNotEmpty)
+                UntisBadge.meta(
+                  icon: Icons.merge_rounded,
+                  label: item.sourceLabel,
+                  maxWidth: 160,
+                ),
               if (item.attachments.isNotEmpty)
                 UntisBadge.meta(
                   icon: Icons.attach_file_rounded,
@@ -942,10 +1169,13 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
   Widget _buildTabContent(BuildContext context, {required bool isInbox}) {
     final l = appL10nFor(appLocaleNotifier.value);
     final isExpressive = _usesExpressiveComponents(context);
-    final isCurrentTab = isInbox == _showInbox;
+    final isCurrentTab =
+        _section ==
+        (isInbox ? SchoolInfoSection.inbox : SchoolInfoSection.news);
     final rawItems = isInbox ? _inboxItems : _newsItems;
     final activeItems = _filterItems(rawItems);
     final error = isInbox ? _inboxError : _newsError;
+    final warning = isInbox ? _inboxWarning : _newsWarning;
     final isExpanded = UntisLayout.isTablet(context);
     final masterWidth = (MediaQuery.sizeOf(context).width * 0.34)
         .clamp(280.0, 360.0)
@@ -986,6 +1216,12 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
                   margin: const EdgeInsets.only(top: UntisSpacing.md),
                   message: error,
                   tone: UntisStatusTone.error,
+                ),
+              if (error == null && warning != null)
+                UntisStatusBanner(
+                  margin: const EdgeInsets.only(top: UntisSpacing.md),
+                  message: warning,
+                  tone: UntisStatusTone.warning,
                 ),
               const SizedBox(height: UntisSpacing.lg),
               Expanded(
@@ -1095,6 +1331,12 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
               message: error,
               tone: UntisStatusTone.error,
             ),
+          if (error == null && warning != null)
+            UntisStatusBanner(
+              margin: const EdgeInsets.only(top: UntisSpacing.md),
+              message: warning,
+              tone: UntisStatusTone.warning,
+            ),
           const SizedBox(height: UntisSpacing.lg),
           if (rawItems.isEmpty)
             buildUnifiedEmptyState(
@@ -1119,10 +1361,69 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
     );
   }
 
+  Widget _buildAbsencesTab(BuildContext context) {
+    final l = appL10nFor(appLocaleNotifier.value);
+    final absences = _absences;
+    final query = _searchQuery.trim().toLowerCase();
+    return UntisScrollBody(
+      isTabPage: true,
+      onRefresh: _loadAbsences,
+      children: [
+        UntisSearchBar(
+          fieldKey: _showAbsences ? const ValueKey('info-search-field') : null,
+          controller: _searchController,
+          hintText: _infoLabel(l, 'search_hint'),
+          hasText: _searchQuery.isNotEmpty,
+          onChanged: (value) => setState(() => _searchQuery = value),
+          onClear: () => setState(() => _searchQuery = ''),
+        ),
+        if (absences == null)
+          const UntisLoadingState(topPadding: 100)
+        else ...[
+          if (absences.unavailableProfiles.isNotEmpty &&
+              absences.state.failure == null)
+            UntisStatusBanner(
+              margin: const EdgeInsets.only(top: UntisSpacing.md),
+              message: l.absencesUnavailableFor(
+                absences.unavailableProfiles.join(', '),
+              ),
+            ),
+          if (absences.failedProfiles.isNotEmpty)
+            UntisStatusBanner(
+              margin: const EdgeInsets.only(top: UntisSpacing.md),
+              message: l.mergedProfilesUnavailable(
+                absences.failedProfiles.join(', '),
+              ),
+              tone: UntisStatusTone.warning,
+            ),
+          const SizedBox(height: UntisSpacing.md),
+          _AbsencesContent(
+            state: absences.state,
+            filter: _absenceFilter,
+            onFilterChanged: (value) => setState(() => _absenceFilter = value),
+            matches: query.isEmpty
+                ? null
+                : (absence) {
+                    final text =
+                        '${absence.subject} ${absence.reason} ${absence.text} '
+                                '${absence.sourceLabel}'
+                            .toLowerCase();
+                    return query
+                        .split(RegExp(r'\s+'))
+                        .where((term) => term.isNotEmpty)
+                        .every(text.contains);
+                  },
+          ),
+        ],
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l = appL10nFor(appLocaleNotifier.value);
     final cs = Theme.of(context).colorScheme;
+    final busy = _showAbsences ? _absencesLoading : _refreshing;
 
     return UntisPageScaffold(
       title: l.infoTitle,
@@ -1140,10 +1441,10 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
             tooltip: _lastUpdated == null
                 ? l.reload
                 : '${l.reload} (${_formatDate(_lastUpdated)})',
-            onPressed: _refreshing ? null : _reload,
+            onPressed: busy ? null : _refreshVisibleSection,
             icon: AnimatedSwitcher(
               duration: const Duration(milliseconds: 180),
-              child: _refreshing
+              child: busy
                   ? SizedBox(
                       key: const ValueKey('notifications-refreshing'),
                       width: 20,
@@ -1165,16 +1466,7 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
         context,
         controller: _tabController,
         selectedIndex: _tabController.index,
-        onTap: (index) {
-          final showInbox = index == 1;
-          if (showInbox == _showInbox) return;
-          setState(() {
-            _showInbox = showInbox;
-            _selectedNotificationId = _firstNotificationId(
-              showInbox ? _inboxItems : _newsItems,
-            );
-          });
-        },
+        onTap: (index) => _selectSection(_sections[index]),
         items: [
           UntisPageTab(
             icon: Icons.campaign_outlined,
@@ -1187,6 +1479,14 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
             label: l.notifications,
             badgeCount: _unreadMessageIds.length,
           ),
+          // Only shown while at least one profile may provide absences;
+          // some schools do not offer that module.
+          if (_absencesAvailable)
+            UntisPageTab(
+              icon: Icons.event_busy_outlined,
+              selectedIcon: Icons.event_busy_rounded,
+              label: l.infoAbsences,
+            ),
         ],
       ),
       body: Builder(
@@ -1195,6 +1495,7 @@ class _SchoolNotificationsPageState extends State<SchoolNotificationsPage>
           children: [
             _buildTabContent(context, isInbox: false),
             _buildTabContent(context, isInbox: true),
+            if (_absencesAvailable) _buildAbsencesTab(context),
           ],
         ),
       ),

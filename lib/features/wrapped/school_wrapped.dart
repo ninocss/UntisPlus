@@ -5,6 +5,8 @@ import '../../core/sync_state.dart';
 import '../../data/cache/offline_cache_store.dart';
 import '../../data/webuntis/webuntis_client.dart';
 import '../../data/webuntis/webuntis_session_manager.dart';
+import '../absences/data/absence_repository.dart';
+import '../absences/domain/absence.dart';
 import '../accounts/domain/untis_account.dart';
 import '../exams/data/webuntis_exam_repository.dart';
 import '../timetable/data/timetable_repository.dart';
@@ -254,37 +256,14 @@ class SchoolWrappedRepository {
     }
     var succeeded = false;
     try {
-      final response = await _run(
+      final absences = await _run(
         account,
-        (context) => _client.rpc(
-          context: context,
-          method: 'getTimetableWithAbsences',
-          requestId: 'wrapped_capture_absences',
-          params: {
-            'options': {
-              'startDate': untisDateInt(year.start),
-              'endDate': untisDateInt(now),
-            },
-          },
-        ),
+        (context) => _fetchAbsences(account, context, year.start, now),
       );
-      final value = response['result'];
-      if (value is! List &&
-          !(value is Map && value['periodsWithAbsences'] is List)) {
-        throw const FormatException('Unexpected absence response');
-      }
-      final raw = value is List
-          ? value
-          : value is Map && value['periodsWithAbsences'] is List
-          ? value['periodsWithAbsences'] as List
-          : const <dynamic>[];
       await recordAbsences(
         accountId: account.id,
         year: year,
-        items: raw
-            .whereType<Map>()
-            .map((e) => Map<String, dynamic>.from(e))
-            .toList(),
+        items: absences.map((absence) => absence.toJson()).toList(),
       );
       succeeded = true;
     } catch (_) {}
@@ -388,6 +367,22 @@ class SchoolWrappedRepository {
     ),
     currentSessionId: account.sessionId,
     request: request,
+  );
+
+  /// Same sources as the absences view: the class register endpoint for
+  /// students, JSON-RPC as fallback.
+  Future<List<Absence>> _fetchAbsences(
+    UntisAccount account,
+    WebUntisRequestContext context,
+    DateTime start,
+    DateTime end,
+  ) => AbsenceRepository(client: _client).fetchAbsences(
+    context,
+    start: start,
+    end: end,
+    studentId: account.personType == 5 || account.personType == 0
+        ? account.personId
+        : null,
   );
 
   Future<void> fillMissing({
@@ -494,35 +489,12 @@ class SchoolWrappedRepository {
         ))?.value['complete'] !=
         true) {
       try {
-        final response = await _run(
+        final absences = await _run(
           account,
-          (context) => _client.rpc(
-            context: context,
-            method: 'getTimetableWithAbsences',
-            requestId: 'wrapped_absences_${year.id}',
-            params: {
-              'options': {
-                'startDate': untisDateInt(year.start),
-                'endDate': untisDateInt(lastDay),
-              },
-            },
-          ),
+          (context) => _fetchAbsences(account, context, year.start, lastDay),
         );
-        final value = response['result'];
-        if (value is! List &&
-            !(value is Map && value['periodsWithAbsences'] is List)) {
-          throw const FormatException('Unexpected absence response');
-        }
-        final raw = value is List
-            ? value
-            : value is Map && value['periodsWithAbsences'] is List
-            ? value['periodsWithAbsences'] as List
-            : const <dynamic>[];
         await _store.write(_key(account.id, 'Absences', year.id), {
-          'items': raw
-              .whereType<Map>()
-              .map((e) => Map<String, dynamic>.from(e))
-              .toList(),
+          'items': absences.map((absence) => absence.toJson()).toList(),
           'complete': true,
         });
       } catch (_) {}
@@ -738,16 +710,14 @@ WrappedSnapshot buildWrappedSnapshot({
         '$date|${absence['id'] ?? ''}|'
         '${absence['startTime']}|${absence['endTime']}';
     if (!absenceIds.add(key)) continue;
-    final status = (absence['status'] ?? absence['excuseStatus'] ?? '')
-        .toString()
-        .toLowerCase();
-    if (absence['excused'] == true ||
-        status == 'excused' ||
-        status == 'entschuldigt') {
-      excused++;
-    }
-    if (status == 'unexcused' || status == 'unentschuldigt') {
-      unexcused++;
+    // Shared parsing understands flags and localized, abbreviated texts.
+    switch (Absence.fromJson(absence).status) {
+      case AbsenceStatus.excused:
+        excused++;
+      case AbsenceStatus.unexcused:
+        unexcused++;
+      case AbsenceStatus.open || AbsenceStatus.unknown:
+        break;
     }
     final from = untisTimeToMinutes(absence['startTime']);
     final to = untisTimeToMinutes(absence['endTime']);

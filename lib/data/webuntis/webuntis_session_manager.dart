@@ -62,9 +62,6 @@ class WebUntisSessionManager {
   final Map<String, Future<WebUntisSession>> _renewals = {};
   final Map<String, WebUntisSession> _latestSessions = {};
 
-  String? latestSessionId(String accountId) =>
-      _latestSessions[accountId]?.sessionId;
-
   Future<T> runAuthenticated<T>({
     required WebUntisAccountLogin account,
     required String currentSessionId,
@@ -83,6 +80,12 @@ class WebUntisSessionManager {
 
     final renewed = await renewSession(account);
     return request(_context(account, renewed.sessionId));
+  }
+
+  /// The newest session this manager obtained for [accountId], if any.
+  String? latestSessionId(String accountId) {
+    final session = _latestSessions[accountId]?.sessionId;
+    return session == null || session.isEmpty ? null : session;
   }
 
   Future<WebUntisSession> renewSession(WebUntisAccountLogin account) {

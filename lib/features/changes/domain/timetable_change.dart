@@ -1,3 +1,5 @@
+import '../../accounts/domain/merged_account.dart';
+
 enum TimetableChangeType {
   added,
   removed,
@@ -64,9 +66,15 @@ class TimetableLessonSnapshot {
             .toString()
             .trim();
     final rawId = json['id'] ?? json['lsid'];
-    final identity = rawId != null && rawId.toString().isNotEmpty
+    final localIdentity = rawId != null && rawId.toString().isNotEmpty
         ? 'id:$rawId'
         : 'fallback:$date|$start|$end|$subject';
+    // Lesson ids are only unique within one school. Lessons of a merged
+    // account carry their source profile, which keeps identities distinct.
+    final source = json[mergedLessonSourceAccountField]?.toString() ?? '';
+    final identity = source.isEmpty
+        ? localIdentity
+        : 'src:$source|$localIdentity';
     final code = json['code']?.toString().toLowerCase() ?? '';
     return TimetableLessonSnapshot(
       identity: identity,
