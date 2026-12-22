@@ -418,6 +418,77 @@ jobs:
               "${release_flags[@]}" \
               --target "$GITHUB_SHA"
           fi
+
+      - name: Update AltStore source
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          from datetime import datetime, timezone
+
+          tag = os.environ["RELEASE_TAG"]
+          version = tag.lstrip("v")
+          notes = Path("release-notes.md").read_text(encoding="utf-8").strip()
+          short = notes.split("\n")[0].strip()[:220] if notes else f"Version {version}."
+
+          ipa = None
+          for f in Path("release-assets").iterdir():
+              if f.suffix == ".ipa":
+                  ipa = f
+                  break
+          if not ipa:
+              raise SystemExit("No IPA found in release-assets")
+          size = ipa.stat().st_size
+          download_url = f"https://github.com/ninocss/UntisPlus/releases/download/{tag}/{ipa.name}"
+
+          source = Path("altstore/source.json")
+          data = json.loads(source.read_text(encoding="utf-8"))
+          app = data["apps"][0]
+
+          new_version = {
+              "version": version,
+              "buildVersion": version,
+              "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+              "localizedDescription": short,
+              "downloadURL": download_url,
+              "size": size,
+              "minOSVersion": "15.0",
+          }
+          app["versions"] = [v for v in app["versions"] if v["version"] != version]
+          app["versions"].insert(0, new_version)
+
+          news_item = {
+              "title": f"Untis+ {version} is here",
+              "identifier": f"untisplus-release-{version.replace('.', '-')}",
+              "caption": short,
+              "date": datetime.now(timezone.utc).strftime("%Y-%m-%d"),
+              "tintColor": "4A90D9",
+              "imageURL": "https://raw.githubusercontent.com/ninocss/UntisPlus/main/assets/icon.png",
+              "appID": "com.ninocss.untisplus",
+              "notify": True,
+          }
+          data["news"] = [n for n in data["news"] if n["identifier"] != news_item["identifier"]]
+          data["news"].insert(0, news_item)
+
+          source.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
+          print(f"Updated altstore/source.json for {version} ({size} bytes)")
+          PY
+
+      - name: Commit AltStore source
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add altstore/source.json
+          git commit -m "chore: update AltStore source for ${{ inputs.release_tag || github.ref_name }}" || echo "nothing to commit"
+          git push origin HEAD:main
+
           release_url="$(gh release view "$RELEASE_TAG" --json url --jq .url)"
           release_type="Stable"
           if [[ "$IS_PRERELEASE" == "true" ]]; then

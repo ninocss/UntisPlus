@@ -35,12 +35,39 @@
       ],
       "versions": [
         {
-          "version": "5.6.3",
-          "buildVersion": "5.6.3",
+          "version": "6.0.0",
+          "buildVersion": "6.0.0",
+          "date": "2026-12-15",
+          "localizedDescription": "The Material 3 Expressive Update — a ground-up redesign of the timetable, settings, onboarding, and navigation with a new floating tablet sidebar, expressive lesson cards, WebUntis exam integration, a new U+ app icon, and faster startup.",
+          "downloadURL": "https://github.com/ninocss/UntisPlus/releases/download/v6.0.0/UntisPlus-v6.0.0.ipa",
+          "size": 55888736,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "5.7.1",
+          "buildVersion": "5.7.1",
+          "date": "2026-11-17",
+          "localizedDescription": "Updates to expressive UI widgets alongside dependency upgrades and repository maintenance, including the current hour, next hour, daily overview, lesson card, now wave indicator, and widget editor components.",
+          "downloadURL": "https://github.com/ninocss/UntisPlus/releases/download/v5.7.1/UntisPlus-v5.7.1.ipa",
+          "size": 55614068,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "5.7.0",
+          "buildVersion": "5.7.0",
           "date": "2026-11-07",
-          "localizedDescription": "This update brings a fresh Material 3 Expressive UI redesign to settings, onboarding, and navigation, along with major layout enhancements for tablets. We also restored week swipe navigation in the timetable and fixed several display issues.",
+          "localizedDescription": "A comprehensive Material 3 Expressive UI redesign across settings, onboarding, navigation, and timetable views, alongside enhanced tablet layouts and localized period labels.",
           "downloadURL": "https://github.com/ninocss/UntisPlus/releases/download/v5.7.0/UntisPlus-v5.7.0.ipa",
           "size": 55602896,
+          "minOSVersion": "15.0"
+        },
+        {
+          "version": "5.6.3",
+          "buildVersion": "5.6.3",
+          "date": "2026-11-03",
+          "localizedDescription": "Adds a dedicated room search feature with slot filtering and detail views, a clean lesson design toggle, localization updates, and bug fixes for stability and WebUntis message handling.",
+          "downloadURL": "https://github.com/ninocss/UntisPlus/releases/download/v5.6.3/UntisPlus-v5.6.3.ipa",
+          "size": 55555464,
           "minOSVersion": "15.0"
         },
         {
