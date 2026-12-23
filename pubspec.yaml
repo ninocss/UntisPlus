@@ -24,7 +24,7 @@ dependencies:
       url: https://github.com/Telosnex/fllama.git
       # Pin native code so CI and local builds do not silently drift.
       ref: 18a8baf67e4e93d8f835bdf1da36a0895be6692b
-  path_provider: ^2.1.5
+  path_provider: ^2.1.7
   
   cupertino_icons: ^1.0.8
   home_widget: 0.11.0
