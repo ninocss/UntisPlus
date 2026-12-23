@@ -655,6 +655,8 @@ String _settingsApiKeyHintForProvider(String provider) {
       return 'sk-...';
     case 'mistral':
       return 'mistral-...';
+    case 'nvidia':
+      return 'nvapi-...';
     case 'custom':
       return 'token-...';
     case 'gemini':
@@ -669,6 +671,8 @@ String _settingsApiKeyPortalUrlForProvider(String provider) {
       return 'https://platform.openai.com/api-keys';
     case 'mistral':
       return 'https://console.mistral.ai/api-keys/';
+    case 'nvidia':
+      return 'https://build.nvidia.com/explore/discover';
     case 'gemini':
       return 'https://aistudio.google.com/app/apikey';
     case 'custom':

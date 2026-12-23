@@ -63,6 +63,8 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
         return openAiApiKey;
       case 'mistral':
         return mistralApiKey;
+      case 'nvidia':
+        return nvidiaApiKey;
       case 'custom':
         return customAiApiKey;
       case 'gemini':
@@ -1972,6 +1974,10 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
                       Icons.cloud_rounded,
                       l.settingsAiProviderMistralDesc,
                     ),
+                    'nvidia' => (
+                      Icons.speed_rounded,
+                      l.settingsAiProviderNvidiaDesc,
+                    ),
                     'custom' => (
                       Icons.settings_ethernet_rounded,
                       l.settingsAiProviderCustomDesc,
@@ -2080,6 +2086,7 @@ class _SettingsAiPageState extends State<SettingsAiPage> {
                   'gemini' => Icons.auto_awesome_rounded,
                   'openai' => Icons.chat_bubble_outline_rounded,
                   'mistral' => Icons.cloud_rounded,
+                  'nvidia' => Icons.speed_rounded,
                   'custom' => Icons.settings_ethernet_rounded,
                   'local' => Icons.memory_rounded,
                   _ => Icons.hub_rounded,

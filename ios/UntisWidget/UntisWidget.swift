@@ -4,26 +4,43 @@ import AppIntents
 import ActivityKit
 import ExpressiveUI
 
-/// Material 3 colour roles mapped onto a single Untis+ accent, so every
-/// ExpressiveUI component below the theme picks up the app's accent.
+/// Material 3 Expressive colour roles mapped onto a single Untis+ accent.
+/// Provides full M3E colour semantics for expressive components below the theme.
 enum UntisExpressiveTheme {
     static func accent(_ color: Color) -> ExpressiveColors {
         ExpressiveColors(
+            // Core brand roles
             primary: color,
             onPrimary: .white,
-            onPrimaryContainer: Color(uiColor: .white),
-            surfaceContainerHighest: color.opacity(0.24),
-            outline: color.opacity(0.6),
             primaryContainer: color.opacity(0.28),
-            surfaceContainer: color.opacity(0.14),
-            onSurfaceVariant: Color(uiColor: .secondaryLabel),
+            onPrimaryContainer: color.opacity(0.88),
+
+            // Surface hierarchy (M3E elevated surfaces)
+            surface: Color(uiColor: .systemBackground),
             onSurface: Color(uiColor: .label),
-            surfaceContainerLow: color.opacity(0.10),
-            secondaryContainer: color.opacity(0.16),
-            onSecondaryContainer: Color(uiColor: .label),
-            outlineVariant: color.opacity(0.38),
-            tertiaryContainer: color.opacity(0.20),
-            onTertiaryContainer: Color(uiColor: .label)
+            surfaceContainerLow: color.opacity(0.08),
+            surfaceContainer: color.opacity(0.12),
+            surfaceContainerHigh: color.opacity(0.16),
+            surfaceContainerHighest: color.opacity(0.22),
+            onSurfaceVariant: Color(uiColor: .secondaryLabel),
+
+            // Outlines & dividers
+            outline: color.opacity(0.48),
+            outlineVariant: color.opacity(0.28),
+
+            // Secondary / tertiary for expressive accents
+            secondaryContainer: color.opacity(0.14),
+            onSecondaryContainer: color.opacity(0.88),
+            tertiaryContainer: color.opacity(0.18),
+            onTertiaryContainer: color.opacity(0.88),
+
+            // Error / inverse / shadow
+            error: Color(uiColor: .systemRed),
+            onError: .white,
+            inverseSurface: Color(uiColor: .label),
+            inverseOnSurface: Color(uiColor: .systemBackground),
+            inversePrimary: color.opacity(0.6),
+            shadow: Color(uiColor: .systemBackground)
         )
     }
 
@@ -32,6 +49,27 @@ enum UntisExpressiveTheme {
 
     /// Lesson Live Activity: blue, matching the schedule.
     static let lesson = accent(Color(uiColor: .systemBlue))
+
+    /// Widget neutral (system) theme for widgets using custom colors.
+    static let neutral = ExpressiveColors(
+        primary: Color(uiColor: .label),
+        onPrimary: .white,
+        primaryContainer: Color(uiColor: .systemGray5),
+        onPrimaryContainer: Color(uiColor: .label),
+        surface: Color(uiColor: .systemBackground),
+        onSurface: Color(uiColor: .label),
+        surfaceContainerLow: Color(uiColor: .systemGray6),
+        surfaceContainer: Color(uiColor: .secondarySystemBackground),
+        surfaceContainerHigh: Color(uiColor: .tertiarySystemBackground),
+        surfaceContainerHighest: Color(uiColor: .systemGray5),
+        onSurfaceVariant: Color(uiColor: .secondaryLabel),
+        outline: Color(uiColor: .separator),
+        outlineVariant: Color(uiColor: .systemGray4),
+        secondaryContainer: Color(uiColor: .systemGray5),
+        onSecondaryContainer: Color(uiColor: .label),
+        tertiaryContainer: Color(uiColor: .systemGray4),
+        onTertiaryContainer: Color(uiCode: .label)
+    )
 }
 
 func untisWidgetValue(_ key: String, accountId: String? = nil) -> String? {
@@ -71,17 +109,99 @@ func untisWidgetURL(accountId: String) -> URL {
     return components.url ?? URL(string: "untisplus://widget")!
 }
 
-struct UntisStatusPill: View {
+/// M3E status chip with expressive rounded shape and tonal container.
+struct UntisStatusChip: View {
     let text: String
+    let variant: Variant
     @Environment(\.expressiveColors) private var colors
+
+    enum Variant {
+        case tonal, outlined, elevated
+    }
+
     var body: some View {
         Text(text)
-            .font(.caption2)
-            .fontWeight(.semibold)
-            .foregroundStyle(colors.primary)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(colors.primaryContainer))
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(foregroundColor)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 4)
+            .background(backgroundShape)
+    }
+
+    private var backgroundShape: some View {
+        Capsule()
+            .fill(backgroundColor)
+            .overlay { variant == .outlined ? Capsule().stroke(colors.outline, lineWidth: 1) : nil }
+            .shadow(color: variant == .elevated ? Color.black.opacity(0.12) : .clear, radius: 4, y: 2)
+    }
+
+    private var backgroundColor: Color {
+        switch variant {
+        case .tonal: colors.primaryContainer
+        case .outlined: .clear
+        case .elevated: colors.surfaceContainerHigh
+        }
+    }
+
+    private var foregroundColor: Color {
+        switch variant {
+        case .tonal: colors.onPrimaryContainer
+        case .outlined: colors.primary
+        case .elevated: colors.onSurface
+        }
+    }
+}
+
+/// M3E expressive lesson card – generously rounded, elevated surface, typographic hierarchy.
+struct UntisLessonCard: View {
+    let title: String
+    let subtitle: String
+    let timeRemaining: String?
+    let status: String?
+    let accent: Color
+    @Environment(\.expressiveColors) private var colors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Text(title)
+                    .font(.title3.weight(.bold))
+                    .foregroundStyle(colors.onSurface)
+                    .lineLimit(2)
+                Spacer(minLength: 8)
+                if let status {
+                    UntisStatusChip(text: status, variant: .tonal)
+                }
+            }
+
+            Text(subtitle)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(colors.onSurfaceVariant)
+                .lineLimit(2)
+
+            if let timeRemaining, !timeRemaining.isEmpty {
+                HStack(spacing: 6) {
+                    Image(systemName: "clock.fill")
+                        .font(.caption2)
+                    Text(timeRemaining)
+                        .font(.caption.monospacedDigit().weight(.semibold))
+                }
+                .foregroundStyle(accent)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 4)
+                .background(Capsule().fill(accent.opacity(0.14)))
+            }
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(colors.surfaceContainer)
+                .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(colors.outlineVariant, lineWidth: 0.5)
+        )
     }
 }
 
@@ -197,42 +317,18 @@ struct UntisCurrentLessonWidget: Widget {
 @available(iOSApplicationExtension 17.0, *)
 struct UntisCurrentLessonView: View {
     var entry: UntisLessonEntry
+    @Environment(\.expressiveColors) private var colors
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
-                Text(entry.accountLabel)
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                Spacer(minLength: 8)
-                if !entry.status.isEmpty {
-                    UntisStatusPill(text: entry.status)
-                }
-            }
-
-            Text(entry.currentLesson)
-                .font(.headline)
-                .lineLimit(2)
-
-            Text(entry.nextLesson)
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-
-            Spacer(minLength: 0)
-
-            HStack {
-                if !entry.timeRemaining.isEmpty {
-                    UntisStatusPill(text: entry.timeRemaining)
-                }
-                Spacer()
-            }
-        }
-        .padding()
+        UntisLessonCard(
+            title: entry.currentLesson,
+            subtitle: entry.nextLesson,
+            timeRemaining: entry.timeRemaining.isEmpty ? nil : entry.timeRemaining,
+            status: entry.status.isEmpty ? nil : entry.status,
+            accent: colors.primary
+        )
         .expressiveColors(UntisExpressiveTheme.lesson)
-        .containerBackground(for: .widget) { Color(UIColor.systemBackground) }
+        .containerBackground(for: .widget) { colors.surface }
         .widgetURL(untisWidgetURL(accountId: entry.accountId))
     }
 }
@@ -280,31 +376,59 @@ struct UntisAccountSummaryProvider: AppIntentTimelineProvider {
     }
 }
 
+/// M3E summary card for homework / notifications – expressive typography, tonal container.
+struct UntisSummaryCard: View {
+    let title: String
+    let body: String
+    let accent: Color
+    let status: String?
+    @Environment(\.expressiveColors) private var colors
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top) {
+                Text(title.uppercased())
+                    .font(.caption.weight(.bold))
+                    .foregroundStyle(accent)
+                    .kerning(0.5)
+                Spacer(minLength: 8)
+                if let status {
+                    UntisStatusChip(text: status, variant: .outlined)
+                }
+            }
+
+            Text(body)
+                .font(.title3.weight(.medium))
+                .foregroundStyle(colors.onSurface)
+                .lineLimit(3)
+        }
+        .padding(16)
+        .background(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(colors.surfaceContainer)
+                .shadow(color: Color.black.opacity(0.08), radius: 12, x: 0, y: 4)
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .stroke(colors.outlineVariant, lineWidth: 0.5)
+        )
+    }
+}
+
 @available(iOSApplicationExtension 17.0, *)
 struct UntisSummaryView: View {
     let entry: UntisSummaryEntry
+    @Environment(\.expressiveColors) private var colors
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .top) {
-                Text(entry.title).font(.caption).fontWeight(.bold).foregroundStyle(.blue)
-                Spacer(minLength: 8)
-                Text(entry.accountLabel)
-                    .font(.caption)
-                    .fontWeight(.semibold)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            Text(entry.body).font(.headline).lineLimit(2)
-            Spacer(minLength: 0)
-            HStack {
-                if !entry.status.isEmpty {
-                    UntisStatusPill(text: entry.status)
-                }
-                Spacer()
-            }
-        }.padding()
+        UntisSummaryCard(
+            title: entry.title,
+            body: entry.body,
+            accent: colors.primary,
+            status: entry.status.isEmpty ? nil : entry.status
+        )
         .expressiveColors(UntisExpressiveTheme.lesson)
-        .containerBackground(for: .widget) { Color(UIColor.systemBackground) }
+        .containerBackground(for: .widget) { colors.surface }
         .widgetURL(untisWidgetURL(accountId: entry.accountId))
     }
 }
@@ -407,44 +531,96 @@ struct UntisCustomWidget: Widget {
     }
 }
 
+/// M3E custom widget with expressive cards and generously rounded containers.
 @available(iOSApplicationExtension 17.0, *)
 struct UntisCustomView: View {
     let entry: UntisCustomEntry
+    @Environment(\.expressiveColors) private var colors
+
     func value(_ block: String) -> String {
-        let keys = ["current": "current_lesson", "next": "next_lesson", "schedule": "daily_schedule", "homework": "homework_summary", "exams": "exam_summary", "notices": "notification_summary", "account": "account_label", "status": "status"]
+        let keys = ["current": "current_lesson", "next": "next_lesson", "schedule": "daily_schedule",
+                    "homework": "homework_summary", "exams": "exam_summary",
+                    "notices": "notification_summary", "account": "account_label", "status": "status"]
         return entry.values[keys[block] ?? "status"] ?? ""
     }
-    func icon(_ block: String) -> String { ["current": "play.circle.fill", "next": "forward.fill", "schedule": "list.bullet", "homework": "checklist", "exams": "calendar", "notices": "bell", "account": "person.circle", "status": "clock"][block] ?? "square.grid.2x2" }
+
+    func icon(_ block: String) -> String {
+        ["current": "play.circle.fill", "next": "forward.fill", "schedule": "list.bullet.rectangle",
+         "homework": "checklist", "exams": "calendar", "notices": "bell.badge",
+         "account": "person.circle.fill", "status": "clock.fill"][block] ?? "square.grid.2x2.fill"
+    }
+
+    var accentColor: Color { untisCustomColor(entry.accent) }
+    var backgroundColor: Color { untisCustomColor(entry.background, opacity: entry.opacity) }
+    var textColor: Color { untisCustomColor(entry.text) }
+
     var body: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: entry.radius)
-                .fill(untisCustomColor(entry.background, opacity: entry.opacity))
+            // M3E surface with subtle elevation
+            RoundedRectangle(cornerRadius: max(entry.radius, 24), style: .continuous)
+                .fill(backgroundColor)
                 .overlay {
-                    RoundedRectangle(cornerRadius: entry.radius)
-                        .stroke(untisCustomColor(entry.accent, opacity: 0.55), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: max(entry.radius, 24), style: .continuous)
+                        .stroke(accentColor.opacity(0.3), lineWidth: 1)
                 }
-                .shadow(color: .black.opacity(0.2), radius: 10, x: 0, y: 10)
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(entry.blocks.prefix(4).enumerated()), id: \.offset) { _, block in
-                    HStack(alignment: .top, spacing: 8) {
-                        if entry.icons {
-                            Image(systemName: icon(block))
-                                .foregroundStyle(untisCustomColor(entry.accent))
-                                .font(.system(size: 18))
-                        }
-                        Text(value(block))
-                            .font(.system(size: 14 * entry.scale, weight: block == "current" ? .black : .semibold))
-                            .foregroundStyle(untisCustomColor(entry.text))
-                            .lineSpacing(3.5)
-                            .lineLimit(block == "schedule" ? 3 : 2)
+                .shadow(color: .black.opacity(0.15), radius: 16, x: 0, y: 8)
+
+            VStack(alignment: .leading, spacing: 12) {
+                ForEach(Array(entry.blocks.prefix(4).enumerated()), id: \.offset) { idx, block in
+                    let text = value(block)
+                    if !text.isEmpty {
+                        M3ECustomBlock(
+                            icon: icon(block),
+                            text: text,
+                            isPrimary: block == "current",
+                            accentColor: accentColor,
+                            textColor: textColor,
+                            scale: entry.scale,
+                            showIcon: entry.icons
+                        )
+                        .transition(.opacity.combined(with: .move(edge: .top)))
                     }
-                    .padding(.bottom, 8)
                 }
                 Spacer(minLength: 0)
             }
             .padding(18)
-        }.containerBackground(for: .widget) { Color.clear }
+            .animation(.spring(response: 0.3, dampingFraction: 0.8), value: entry.blocks)
+        }
+        .containerBackground(for: .widget) { Color.clear }
         .widgetURL(untisWidgetURL(accountId: entry.accountId))
+    }
+}
+
+/// Individual M3E-styled block within the custom widget.
+private struct M3ECustomBlock: View {
+    let icon: String
+    let text: String
+    let isPrimary: Bool
+    let accentColor: Color
+    let textColor: Color
+    let scale: Double
+    let showIcon: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 10) {
+            if showIcon {
+                ZStack {
+                    Circle()
+                        .fill(accentColor.opacity(0.14))
+                        .frame(width: 32, height: 32)
+                    Image(systemName: icon)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(accentColor)
+                }
+            }
+            Text(text)
+                .font(.system(size: 15 * scale, weight: isPrimary ? .bold : .semibold))
+                .foregroundStyle(textColor)
+                .lineSpacing(3.5)
+                .lineLimit(isPrimary ? 3 : 2)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
     }
 }
 

@@ -332,6 +332,12 @@ AIProvider createAIProvider(
         settings: settings,
         endpoint: 'https://api.mistral.ai/v1/chat/completions',
       );
+    case 'nvidia':
+      return OpenAICompatibleProvider(
+        apiKey: configuration.apiKey,
+        settings: settings,
+        endpoint: 'https://integrate.api.nvidia.com/v1/chat/completions',
+      );
     case 'custom':
       final compat = _normalizeAiCustomCompatibility(
         configuration.customCompatibility,

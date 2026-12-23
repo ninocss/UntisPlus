@@ -925,6 +925,7 @@ Future<bool> schoolAbsencesCapabilityUnknown(
 String geminiApiKey = "";
 String openAiApiKey = "";
 String mistralApiKey = "";
+String nvidiaApiKey = "";
 String customAiApiKey = "";
 
 Future<void> loadSecureAiApiKeys(SharedPreferences prefs) async {
@@ -932,6 +933,7 @@ Future<void> loadSecureAiApiKeys(SharedPreferences prefs) async {
   geminiApiKey = keys['gemini'] ?? geminiApiKey;
   openAiApiKey = keys['openai'] ?? openAiApiKey;
   mistralApiKey = keys['mistral'] ?? mistralApiKey;
+  nvidiaApiKey = keys['nvidia'] ?? nvidiaApiKey;
   customAiApiKey = keys['custom'] ?? customAiApiKey;
 }
 
@@ -943,6 +945,9 @@ Future<void> setSecureAiApiKey(String provider, String key) async {
       break;
     case 'mistral':
       mistralApiKey = key;
+      break;
+    case 'nvidia':
+      nvidiaApiKey = key;
       break;
     case 'custom':
       customAiApiKey = key;
@@ -1070,6 +1075,7 @@ Future<void> loadAiPreferences(
     geminiApiKey = preloadedKeys['gemini'] ?? '';
     openAiApiKey = preloadedKeys['openai'] ?? '';
     mistralApiKey = preloadedKeys['mistral'] ?? '';
+    nvidiaApiKey = preloadedKeys['nvidia'] ?? '';
     customAiApiKey = preloadedKeys['custom'] ?? '';
   } else {
     await loadSecureAiApiKeys(prefs);
@@ -1153,6 +1159,7 @@ Future<void> saveAiProviderPreferences(SharedPreferences prefs) async {
     CredentialVault.instance.writeAiApiKey('gemini', geminiApiKey),
     CredentialVault.instance.writeAiApiKey('openai', openAiApiKey),
     CredentialVault.instance.writeAiApiKey('mistral', mistralApiKey),
+    CredentialVault.instance.writeAiApiKey('nvidia', nvidiaApiKey),
     CredentialVault.instance.writeAiApiKey('custom', customAiApiKey),
   ]);
 }
@@ -1161,6 +1168,7 @@ const List<String> kSupportedAiProviders = [
   'gemini',
   'openai',
   'mistral',
+  'nvidia',
   'custom',
   'local',
 ];
@@ -1303,6 +1311,13 @@ List<String> _modelsForProvider(
         'mistral-medium-latest',
         'ministral-8b-latest',
       ];
+    case 'nvidia':
+      return const [
+        'meta/llama-3.3-70b-instruct',
+        'nvidia/nemotron-3-ultra',
+        'nvidia/llama-3.1-nemotron-70b-instruct',
+        'mistralai/mixtral-8x22b-instruct',
+      ];
     case 'local':
       return _localModelIds();
     case 'custom':
@@ -1344,6 +1359,8 @@ String _activeAiApiKey() {
       return openAiApiKey;
     case 'mistral':
       return mistralApiKey;
+    case 'nvidia':
+      return nvidiaApiKey;
     case 'custom':
       return customAiApiKey;
     case 'gemini':
@@ -1358,6 +1375,8 @@ String _localizedAiProviderLabel(AppL10n l, String provider) {
       return l.settingsAiProviderOpenAi;
     case 'mistral':
       return l.settingsAiProviderMistral;
+    case 'nvidia':
+      return l.settingsAiProviderNvidia;
     case 'custom':
       return l.settingsAiProviderCustom;
     case 'local':
