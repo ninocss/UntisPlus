@@ -26,12 +26,12 @@
         ]
       },
       "screenshotURLs": [
-        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/welcome.png",
-        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/timetable.png",
-        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/lesson_inspect.png",
-        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/Ready_to_go.png",
-        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/Appearance.png",
-        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/AI_assistant.png"
+        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/timetable-day.png",
+        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/timetable-week.png",
+        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/lesson-details.png",
+        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/ai-assistant.png",
+        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/school-info.png",
+        "https://raw.githubusercontent.com/ninocss/UntisPlus/refs/heads/main/assets/github/settings.png"
       ],
       "versions": [
         {
