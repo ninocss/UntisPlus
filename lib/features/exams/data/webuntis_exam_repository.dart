@@ -33,6 +33,7 @@ class WebUntisExamRepository {
   }) async {
     final query =
         'startDate=${formatUntisDate(start)}&endDate=${formatUntisDate(end)}';
+    final effectivePersonId = effectiveWebUntisPersonId(personId);
     // The WebUntis exam list requires `klasseId`; -1 asks for the exams of
     // the signed-in user, like the web client does.
     final paths = <String>[
@@ -40,7 +41,8 @@ class WebUntisExamRepository {
       '/WebUntis/api/exams',
       '/WebUntis/api/classreg/exams',
       '/WebUntis/api/rest/view/v1/exams',
-      if (personId != 0) '/WebUntis/api/exams/student/$personId',
+      if (effectivePersonId != 0)
+        '/WebUntis/api/exams/student/$effectivePersonId',
       '/WebUntis/api/exams/my',
     ];
 
@@ -59,7 +61,7 @@ class WebUntisExamRepository {
               if (requestContext.sessionId.isNotEmpty)
                 'Cookie':
                     'JSESSIONID=${requestContext.sessionId}; '
-                    'schoolname=${requestContext.cookieSchoolName ?? requestContext.schoolName}',
+                    'schoolname=${effectiveWebUntisSchoolName(requestContext.cookieSchoolName ?? requestContext.schoolName)}',
             },
           );
           final exams = _decodeExamList(decoded);

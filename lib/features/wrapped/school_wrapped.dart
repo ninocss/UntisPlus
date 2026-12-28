@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../../core/time_utils.dart';
 import '../../core/sync_state.dart';
 import '../../data/cache/offline_cache_store.dart';
+import '../../data/webuntis/untis_endpoint.dart';
 import '../../data/webuntis/webuntis_client.dart';
 import '../../data/webuntis/webuntis_session_manager.dart';
 import '../absences/data/absence_repository.dart';
@@ -288,7 +289,7 @@ class SchoolWrappedRepository {
         account,
         (context) => WebUntisExamRepository(client: _client).fetch(
           context: context,
-          personId: account.personId,
+          personId: effectiveWebUntisPersonId(account.personId),
           start: examStart,
           end: now.add(const Duration(days: 60)),
         ),
@@ -317,8 +318,10 @@ class SchoolWrappedRepository {
             requestId: 'wrapped_capture_hw_${untisDateString(chunkStart)}',
             params: [
               {
-                'id': account.personId,
-                'type': account.personType == 5 ? 'STUDENT' : 'TEACHER',
+                'id': effectiveWebUntisPersonId(account.personId),
+                'type': effectiveWebUntisPersonType(account.personType) == 5
+                    ? 'STUDENT'
+                    : 'TEACHER',
                 'startDate': untisDateInt(chunkStart),
                 'endDate': untisDateInt(chunkEnd),
               },
@@ -435,8 +438,8 @@ class SchoolWrappedRepository {
           account,
           (context) => timetable.fetchTimetable(
             context: context,
-            elementId: account.personId,
-            elementType: account.personType,
+            elementId: effectiveWebUntisPersonId(account.personId),
+            elementType: effectiveWebUntisPersonType(account.personType),
             startDate: weekStart.isBefore(year.start) ? year.start : weekStart,
             endDate: weekStart.add(const Duration(days: 4)).isAfter(lastDay)
                 ? lastDay
@@ -510,7 +513,7 @@ class SchoolWrappedRepository {
           account,
           (context) => WebUntisExamRepository(client: _client).fetch(
             context: context,
-            personId: account.personId,
+            personId: effectiveWebUntisPersonId(account.personId),
             start: year.start,
             end: lastDay,
           ),
@@ -545,8 +548,10 @@ class SchoolWrappedRepository {
               requestId: 'wrapped_hw_${untisDateString(from)}',
               params: [
                 {
-                  'id': account.personId,
-                  'type': account.personType == 5 ? 'STUDENT' : 'TEACHER',
+                  'id': effectiveWebUntisPersonId(account.personId),
+                  'type': effectiveWebUntisPersonType(account.personType) == 5
+                      ? 'STUDENT'
+                      : 'TEACHER',
                   'startDate': untisDateInt(from),
                   'endDate': untisDateInt(to),
                 },

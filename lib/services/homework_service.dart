@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../core/sync_state.dart';
 import '../core/time_utils.dart';
 import '../data/cache/offline_cache_store.dart';
+import '../data/webuntis/untis_endpoint.dart';
 import '../data/webuntis/webuntis_capabilities.dart';
 import '../data/webuntis/webuntis_client.dart';
 import '../data/webuntis/webuntis_session_manager.dart';
@@ -33,6 +34,8 @@ class HomeworkService {
     final start = startDate ?? now.subtract(const Duration(days: 30));
     final end = endDate ?? now.add(const Duration(days: 30));
     final scopedAccountId = accountId?.trim() ?? '';
+    final effectivePersonId = effectiveWebUntisPersonId(personId);
+    final effectivePersonType = effectiveWebUntisPersonType(personType);
     final context = WebUntisRequestContext(
       schoolUrl: schoolUrl,
       schoolName: schoolName,
@@ -47,8 +50,8 @@ class HomeworkService {
             requestId: 'homework_${untisDateInt(start)}_${untisDateInt(end)}',
             params: [
               {
-                'id': personId,
-                'type': personType == 5 ? 'STUDENT' : 'TEACHER',
+                'id': effectivePersonId,
+                'type': effectivePersonType == 5 ? 'STUDENT' : 'TEACHER',
                 'startDate': untisDateInt(start),
                 'endDate': untisDateInt(end),
               },

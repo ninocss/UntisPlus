@@ -1,5 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:http/io_client.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Where WebUntis requests are sent.
 ///
@@ -10,6 +14,13 @@ import 'package:http/http.dart' as http;
 
 /// Default address of a locally running UntisPlus development server.
 const String kDefaultDevServerUrl = 'localhost:3000';
+
+/// Defaults matching the development server's seed contract.
+const String kDefaultDevServerSchoolName = 'demo';
+const String kDefaultDevServerUsername = 'testuser';
+const String kDefaultDevServerPassword = 'testpass';
+const int kDefaultDevServerPersonId = 123;
+const int kDefaultDevServerPersonType = 5;
 
 /// Source of the development server itself, linked from the developer-mode
 /// settings so it can be cloned and started. The README there is the
@@ -45,19 +56,25 @@ final ValueNotifier<String> devServerUrlNotifier = ValueNotifier(
 );
 
 /// Whether development-server requests use `https://` instead of `http://`.
-/// School servers are always reached over HTTPS; only developer mode can opt
-/// out, because local development servers usually run plain HTTP.
-final ValueNotifier<bool> devUseHttpsNotifier = ValueNotifier(false);
+/// School servers are always reached over HTTPS. The development server only
+/// speaks HTTPS, so this defaults to `true`.
+final ValueNotifier<bool> devUseHttpsNotifier = ValueNotifier(true);
 
 /// School name for the development server (used for authentication, like a
 /// real school login).
-final ValueNotifier<String> devServerSchoolNameNotifier = ValueNotifier('');
+final ValueNotifier<String> devServerSchoolNameNotifier = ValueNotifier(
+  kDefaultDevServerSchoolName,
+);
 
 /// Username for the development server authentication.
-final ValueNotifier<String> devServerUsernameNotifier = ValueNotifier('');
+final ValueNotifier<String> devServerUsernameNotifier = ValueNotifier(
+  kDefaultDevServerUsername,
+);
 
 /// Password for the development server authentication.
-final ValueNotifier<String> devServerPasswordNotifier = ValueNotifier('');
+final ValueNotifier<String> devServerPasswordNotifier = ValueNotifier(
+  kDefaultDevServerPassword,
+);
 
 /// How to notify the user that dev mode is active and using the dev server.
 final ValueNotifier<DevModeNotificationStyle> devModeNotificationStyleNotifier =
@@ -77,6 +94,54 @@ String normalizeDevServerUrl(String value) {
   return host.isEmpty ? kDefaultDevServerUrl : host;
 }
 
+/// Loads the persisted developer-mode preferences. Background isolates and
+/// the app entry point both call this before any WebUntis request.
+void loadDevModePreferences(SharedPreferences prefs) {
+  devModeNotifier.value = prefs.getBool('devMode') ?? false;
+  devServerUrlNotifier.value = normalizeDevServerUrl(
+    prefs.getString('devServerUrl') ?? kDefaultDevServerUrl,
+  );
+  devUseHttpsNotifier.value = prefs.getBool('devUseHttps') ?? true;
+  devServerSchoolNameNotifier.value =
+      prefs.getString('devServerSchoolName') ?? kDefaultDevServerSchoolName;
+  devServerUsernameNotifier.value =
+      prefs.getString('devServerUsername') ?? kDefaultDevServerUsername;
+  devServerPasswordNotifier.value =
+      prefs.getString('devServerPassword') ?? kDefaultDevServerPassword;
+  final style = prefs.getString('devModeNotificationStyle');
+  devModeNotificationStyleNotifier.value = DevModeNotificationStyle.values
+      .firstWhere(
+        (value) => value.name == style,
+        orElse: () => DevModeNotificationStyle.popup,
+      );
+}
+
+String effectiveDevSchoolName() {
+  final value = devServerSchoolNameNotifier.value.trim();
+  return value.isEmpty ? kDefaultDevServerSchoolName : value;
+}
+
+/// School name sent to WebUntis. Developer mode always uses the development
+/// server's configured school; normal mode keeps the account's school.
+String effectiveWebUntisSchoolName(String schoolName) =>
+    shouldUseDevServer() ? effectiveDevSchoolName() : schoolName;
+
+String effectiveDevUsername() {
+  final value = devServerUsernameNotifier.value.trim();
+  return value.isEmpty ? kDefaultDevServerUsername : value;
+}
+
+String effectiveDevPassword() {
+  final value = devServerPasswordNotifier.value;
+  return value.isEmpty ? kDefaultDevServerPassword : value;
+}
+
+int effectiveWebUntisPersonId(int personId) =>
+    shouldUseDevServer() ? kDefaultDevServerPersonId : personId;
+
+int effectiveWebUntisPersonType(int personType) =>
+    shouldUseDevServer() ? kDefaultDevServerPersonType : personType;
+
 /// Base URL of the configured development server, or `null` when developer
 /// mode is off.
 String? _devServerBaseUrl() {
@@ -85,18 +150,25 @@ String? _devServerBaseUrl() {
   return '$scheme://${normalizeDevServerUrl(devServerUrlNotifier.value)}';
 }
 
+/// HTTP client for WebUntis traffic. Developer mode disables TLS certificate
+/// verification because the local development server uses a self-signed
+/// certificate. Turning developer mode off restores normal verification.
+http.Client createWebUntisHttpClient() {
+  final client = HttpClient()
+    ..badCertificateCallback = (certificate, host, port) =>
+        devModeNotifier.value;
+  return IOClient(client);
+}
+
 /// Base URL a WebUntis request for [schoolUrl] is sent to.
 ///
 /// A school server is always reached over HTTPS. Developer mode is the single
 /// exception: it targets the configured local server and honours the explicit
-/// HTTP/HTTPS choice, but only when the dev server is reachable (or no school
-/// is configured, in which case we always try the dev server).
+/// HTTP/HTTPS choice, regardless of whether that server currently answers.
 String untisBaseUrl({required String schoolUrl}) {
-  final useDev = shouldUseDevServer(
-    schoolUrl: schoolUrl,
-    requireReachable: schoolUrl.trim().isNotEmpty,
-  );
-  return useDev ? _devServerBaseUrl()! : 'https://${schoolUrl.trim()}';
+  return shouldUseDevServer()
+      ? _devServerBaseUrl()!
+      : 'https://${schoolUrl.trim()}';
 }
 
 /// Base URL of the public WebUntis school directory.
@@ -105,8 +177,6 @@ String untisBaseUrl({required String schoolUrl}) {
 /// is still part of the onboarding flow, so developer mode redirects it to the
 /// local server and lets backend work be exercised without querying the real
 /// Untis infrastructure. Callers keep the same request and response shape.
-/// Dev mode only redirects when the dev server is reachable (or no school is
-/// configured, in which case we always try the dev server).
 String untisDirectoryBaseUrl() =>
     shouldUseDevServer() ? _devServerBaseUrl()! : 'https://mobile.webuntis.com';
 
@@ -128,11 +198,11 @@ Future<bool> checkDevServerReachable() async {
   try {
     // Try a lightweight endpoint that the dev server should expose.
     // Using a short timeout so startup isn't blocked.
-    final client = http.Client();
+    final client = createWebUntisHttpClient();
     try {
       final response = await client
           .get(
-            Uri.parse('$baseUrl/api/health'),
+            Uri.parse('$baseUrl/healthz'),
             headers: {'Accept': 'application/json'},
           )
           .timeout(const Duration(seconds: 3));
@@ -148,19 +218,6 @@ Future<bool> checkDevServerReachable() async {
   }
 }
 
-/// Whether the dev server should be used for requests.
-///
-/// Returns true if:
-/// - Dev mode is enabled AND the dev server is reachable, OR
-/// - Dev mode is enabled AND [requireReachable] is false (for cases where
-///   we always want to try the dev server, like when no school is configured).
-bool shouldUseDevServer({String? schoolUrl, bool requireReachable = true}) {
-  if (!devModeNotifier.value) return false;
-
-  // If no school is configured and we don't require reachability, always try the dev server
-  final hasSchool = schoolUrl != null && schoolUrl.trim().isNotEmpty;
-  if (!hasSchool && !requireReachable) return true;
-
-  // Otherwise, only use dev server if it's reachable
-  return devServerReachableNotifier.value;
-}
+/// Whether the dev server should be used for requests. Whenever developer mode
+/// is enabled, all WebUntis requests go to the dev server instead of a school.
+bool shouldUseDevServer() => devModeNotifier.value;

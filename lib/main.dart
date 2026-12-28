@@ -504,6 +504,7 @@ void main() async {
   final packageInfoFuture = PackageInfo.fromPlatform();
   final settingsStore = await SettingsStore.initialize();
   final prefs = settingsStore.preferences;
+  loadDevModePreferences(prefs);
   appLocaleNotifier.value = prefs.getString('appLocale') ?? 'de';
   final dateFormattingFuture = ensureDateFormattingForLocale(
     appLocaleNotifier.value,

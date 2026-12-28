@@ -5,7 +5,7 @@ void main() {
   tearDown(() {
     devModeNotifier.value = false;
     devServerUrlNotifier.value = kDefaultDevServerUrl;
-    devUseHttpsNotifier.value = false;
+    devUseHttpsNotifier.value = true;
     devServerReachableNotifier.value = false;
   });
 
@@ -19,9 +19,14 @@ void main() {
     });
 
     test('strips a scheme, path, query and fragment', () {
-      expect(normalizeDevServerUrl('http://localhost:3000/api?x=1#frag'),
-          'localhost:3000');
-      expect(normalizeDevServerUrl('https://dev.example.com/'), 'dev.example.com');
+      expect(
+        normalizeDevServerUrl('http://localhost:3000/api?x=1#frag'),
+        'localhost:3000',
+      );
+      expect(
+        normalizeDevServerUrl('https://dev.example.com/'),
+        'dev.example.com',
+      );
     });
 
     test('falls back to the default for empty input', () {
@@ -46,34 +51,40 @@ void main() {
       );
     });
 
-    test('uses dev server when developer mode is on and server is reachable', () {
-      devModeNotifier.value = true;
-      devServerUrlNotifier.value = 'localhost:3000';
-      devServerReachableNotifier.value = true;
-      expect(
-        untisBaseUrl(schoolUrl: 'example.webuntis.com'),
-        'http://localhost:3000',
-      );
-    });
+    test(
+      'uses dev server when developer mode is on and server is reachable',
+      () {
+        devModeNotifier.value = true;
+        devServerUrlNotifier.value = 'localhost:3000';
+        devServerReachableNotifier.value = true;
+        expect(
+          untisBaseUrl(schoolUrl: 'example.webuntis.com'),
+          'https://localhost:3000',
+        );
+      },
+    );
 
-    test('falls back to school server when dev mode is on but server unreachable', () {
-      devModeNotifier.value = true;
-      devServerUrlNotifier.value = 'localhost:3000';
-      devServerReachableNotifier.value = false;
-      expect(
-        untisBaseUrl(schoolUrl: 'example.webuntis.com'),
-        'https://example.webuntis.com',
-      );
-    });
+    test(
+      'uses dev server even when it is not reachable',
+      () {
+        devModeNotifier.value = true;
+        devServerUrlNotifier.value = 'localhost:3000';
+        devServerReachableNotifier.value = false;
+        expect(
+          untisBaseUrl(schoolUrl: 'example.webuntis.com'),
+          'https://localhost:3000',
+        );
+      },
+    );
 
     test('honours the https switch in developer mode', () {
       devModeNotifier.value = true;
       devServerUrlNotifier.value = 'dev.example.com';
-      devUseHttpsNotifier.value = true;
+      devUseHttpsNotifier.value = false;
       devServerReachableNotifier.value = true;
       expect(
         untisBaseUrl(schoolUrl: 'example.webuntis.com'),
-        'https://dev.example.com',
+        'http://dev.example.com',
       );
     });
 
@@ -81,15 +92,17 @@ void main() {
       devModeNotifier.value = true;
       devServerUrlNotifier.value = 'http://localhost:3000/unused';
       devServerReachableNotifier.value = true;
-      expect(untisBaseUrl(schoolUrl: 'example.webuntis.com'),
-          'http://localhost:3000');
+      expect(
+        untisBaseUrl(schoolUrl: 'example.webuntis.com'),
+        'https://localhost:3000',
+      );
     });
 
     test('uses dev server when no school is configured', () {
       devModeNotifier.value = true;
       devServerUrlNotifier.value = 'localhost:3000';
       devServerReachableNotifier.value = false;
-      expect(untisBaseUrl(schoolUrl: ''), 'http://localhost:3000');
+      expect(untisBaseUrl(schoolUrl: ''), 'https://localhost:3000');
     });
   });
 
@@ -98,33 +111,39 @@ void main() {
       expect(untisDirectoryBaseUrl(), 'https://mobile.webuntis.com');
     });
 
-    test('redirects to the dev server while developer mode is on and reachable', () {
-      devModeNotifier.value = true;
-      devServerUrlNotifier.value = 'localhost:3000';
-      devServerReachableNotifier.value = true;
-      expect(untisDirectoryBaseUrl(), 'http://localhost:3000');
-    });
+    test(
+      'redirects to the dev server while developer mode is on and reachable',
+      () {
+        devModeNotifier.value = true;
+        devServerUrlNotifier.value = 'localhost:3000';
+        devServerReachableNotifier.value = true;
+        expect(untisDirectoryBaseUrl(), 'https://localhost:3000');
+      },
+    );
 
-    test('falls back to public directory when dev mode is on but server unreachable', () {
-      devModeNotifier.value = true;
-      devServerUrlNotifier.value = 'localhost:3000';
-      devServerReachableNotifier.value = false;
-      expect(untisDirectoryBaseUrl(), 'https://mobile.webuntis.com');
-    });
+    test(
+      'uses dev server even when it is not reachable',
+      () {
+        devModeNotifier.value = true;
+        devServerUrlNotifier.value = 'localhost:3000';
+        devServerReachableNotifier.value = false;
+        expect(untisDirectoryBaseUrl(), 'https://localhost:3000');
+      },
+    );
 
     test('honours the https switch, unlike a school server', () {
       devModeNotifier.value = true;
       devServerUrlNotifier.value = 'dev.example.com';
-      devUseHttpsNotifier.value = true;
+      devUseHttpsNotifier.value = false;
       devServerReachableNotifier.value = true;
-      expect(untisDirectoryBaseUrl(), 'https://dev.example.com');
+      expect(untisDirectoryBaseUrl(), 'http://dev.example.com');
     });
 
     test('falls back to the default address for a blank dev server', () {
       devModeNotifier.value = true;
       devServerUrlNotifier.value = '  ';
       devServerReachableNotifier.value = true;
-      expect(untisDirectoryBaseUrl(), 'http://$kDefaultDevServerUrl');
+      expect(untisDirectoryBaseUrl(), 'https://$kDefaultDevServerUrl');
     });
   });
 

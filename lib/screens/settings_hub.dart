@@ -304,22 +304,22 @@ final _devServerUrlPreference = stringPreference(
 );
 final _devUseHttpsPreference = boolPreference(
   key: 'devUseHttps',
-  defaultValue: false,
+  defaultValue: true,
   notifier: devUseHttpsNotifier,
 );
 final _devServerSchoolNamePreference = stringPreference(
   key: 'devServerSchoolName',
-  defaultValue: '',
+  defaultValue: kDefaultDevServerSchoolName,
   notifier: devServerSchoolNameNotifier,
 );
 final _devServerUsernamePreference = stringPreference(
   key: 'devServerUsername',
-  defaultValue: '',
+  defaultValue: kDefaultDevServerUsername,
   notifier: devServerUsernameNotifier,
 );
 final _devServerPasswordPreference = stringPreference(
   key: 'devServerPassword',
-  defaultValue: '',
+  defaultValue: kDefaultDevServerPassword,
   notifier: devServerPasswordNotifier,
 );
 final _devModeNotificationStylePreference =
@@ -349,8 +349,8 @@ final _swipeBackGesturePreference = boolPreference(
 /// Developer mode and demo mode never run at the same time: demo mode answers
 /// from local sample data, so the development server would never be reached.
 /// Enabling either one therefore turns the other off.
-/// Dev mode CAN run alongside a real school account — the dev server simply
-/// takes precedence when reachable.
+/// Dev mode CAN run alongside a real school account - the dev server simply
+/// takes precedence while enabled.
 Future<void> _settingsSetDevMode(bool value) async {
   if (value) demoModeNotifier.value = false;
   await SettingsStore.instance.write(_devModePreference, value);
@@ -856,6 +856,10 @@ Future<void> _settingsSyncFromPrefs() async {
   await store.load(_devModePreference);
   await store.load(_devServerUrlPreference);
   await store.load(_devUseHttpsPreference);
+  await store.load(_devServerSchoolNamePreference);
+  await store.load(_devServerUsernamePreference);
+  await store.load(_devServerPasswordPreference);
+  await store.load(_devModeNotificationStylePreference);
   await store.load(_showFullTeacherNamesPreference);
   await store.load(_timetableDaySpanPreference);
   await store.load(_swipeBackGesturePreference);

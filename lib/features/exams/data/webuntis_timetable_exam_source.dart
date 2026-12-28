@@ -1,6 +1,7 @@
 import '../../../core/sync_state.dart';
 import '../../../core/time_utils.dart';
 import '../../../data/security/credential_vault.dart';
+import '../../../data/webuntis/untis_endpoint.dart';
 import '../../../data/webuntis/webuntis_auth.dart';
 import '../../../data/webuntis/webuntis_client.dart';
 import '../../../data/webuntis/webuntis_session_manager.dart';
@@ -91,8 +92,10 @@ class WebUntisTimetableExamSource {
       requestId: 'exam_periods_${account.accountId}',
       params: [
         {
-          'id': account.personId,
-          'type': elementTypeName(account.personType),
+          'id': effectiveWebUntisPersonId(account.personId),
+          'type': elementTypeName(
+            effectiveWebUntisPersonType(account.personType),
+          ),
           'startDate': _isoDate(start),
           'endDate': _isoDate(end),
           'masterDataTimestamp': masterDataTimestamp,
@@ -116,7 +119,10 @@ class WebUntisTimetableExamSource {
   ) async {
     final cached = _secrets[account.accountId];
     if (cached != null) return cached.isEmpty ? null : cached;
-    if (account.username.isEmpty || account.personId == 0) return null;
+    if (account.username.isEmpty ||
+        effectiveWebUntisPersonId(account.personId) == 0) {
+      return null;
+    }
     final credentials = await _readCredentials(account.accountId);
     if (credentials.password.isEmpty) return null;
     var secret = '';

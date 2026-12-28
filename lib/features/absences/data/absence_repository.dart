@@ -140,13 +140,16 @@ class AbsenceRepository {
     int? studentId,
   }) async {
     final failures = <WebUntisFailure>[];
-    if (studentId != null && studentId > 0) {
+    final effectiveStudentId = shouldUseDevServer()
+        ? effectiveWebUntisPersonId(studentId ?? 0)
+        : studentId;
+    if (effectiveStudentId != null && effectiveStudentId > 0) {
       try {
         return await _fetchFromClassRegister(
           context,
           start: start,
           end: end,
-          studentId: studentId,
+          studentId: effectiveStudentId,
         );
       } on WebUntisFailure catch (failure) {
         if (failure.kind == WebUntisFailureKind.authentication) rethrow;
@@ -194,9 +197,11 @@ class AbsenceRepository {
             'excuseStatusId': '-1',
           },
         );
-    final schoolCookie =
-        context.cookieSchoolName ??
-        WebUntisMessageContextResolver.schoolCookies(context.schoolName).first;
+    final schoolCookie = context.cookieSchoolName != null
+        ? effectiveWebUntisSchoolName(context.cookieSchoolName!)
+        : WebUntisMessageContextResolver.schoolCookies(
+            context.schoolName,
+          ).first;
     final decoded = await _client.getJson(
       uri: uri,
       headers: {

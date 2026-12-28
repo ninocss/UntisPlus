@@ -248,8 +248,21 @@ jobs:
       - name: Package TrollStore IPA
         run: bash tool/prepare_trollstore_ipa.sh build/ios/iphoneos/Runner.app release-assets "UntisPlus-${RELEASE_TAG}-trollstore.ipa"
 
-      - name: Verify IPA archive
-        run: unzip -t "release-assets/UntisPlus-${RELEASE_TAG}-trollstore.ipa"
+      - name: Package unsigned IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          work_dir="release-assets/.unsigned"
+          rm -rf "$work_dir"
+          mkdir -p "$work_dir/Payload"
+          ditto --norsrc build/ios/iphoneos/Runner.app "$work_dir/Payload/Runner.app"
+          (cd "$work_dir" && zip -qry "../UntisPlus-${RELEASE_TAG}.ipa" Payload)
+          rm -rf "$work_dir"
+
+      - name: Verify IPA archives
+        run: |
+          unzip -t "release-assets/UntisPlus-${RELEASE_TAG}-trollstore.ipa"
+          unzip -t "release-assets/UntisPlus-${RELEASE_TAG}.ipa"
 
       - name: Upload iOS IPA
         uses: actions/upload-artifact@v7
@@ -435,13 +448,9 @@ jobs:
           notes = Path("release-notes.md").read_text(encoding="utf-8").strip()
           short = notes.split("\n")[0].strip()[:220] if notes else f"Version {version}."
 
-          ipa = None
-          for f in Path("release-assets").iterdir():
-              if f.suffix == ".ipa":
-                  ipa = f
-                  break
-          if not ipa:
-              raise SystemExit("No IPA found in release-assets")
+          ipa = Path("release-assets") / f"UntisPlus-{tag}.ipa"
+          if not ipa.is_file():
+              raise SystemExit(f"Unsigned IPA not found: {ipa}")
           size = ipa.stat().st_size
           download_url = f"https://github.com/ninocss/UntisPlus/releases/download/{tag}/{ipa.name}"
 

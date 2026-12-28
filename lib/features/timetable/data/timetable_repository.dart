@@ -317,7 +317,7 @@ class TimetableRepository {
       headers: {
         if (context.sessionId.isNotEmpty)
           'Cookie':
-              'JSESSIONID=${context.sessionId}; schoolname=${context.schoolName}',
+              'JSESSIONID=${context.sessionId}; schoolname=${effectiveWebUntisSchoolName(context.schoolName)}',
         'Accept': 'application/json',
       },
     );
@@ -353,7 +353,7 @@ class TimetableRepository {
       headers: {
         if (context.sessionId.isNotEmpty)
           'Cookie':
-              'JSESSIONID=${context.sessionId}; schoolname=${context.schoolName}',
+              'JSESSIONID=${context.sessionId}; schoolname=${effectiveWebUntisSchoolName(context.schoolName)}',
         'Accept': 'application/json',
       },
     );
@@ -376,7 +376,7 @@ class TimetableRepository {
       headers: {
         if (context.sessionId.isNotEmpty)
           'Cookie':
-              'JSESSIONID=${context.sessionId}; schoolname=${context.schoolName}',
+              'JSESSIONID=${context.sessionId}; schoolname=${effectiveWebUntisSchoolName(context.schoolName)}',
         'Accept': 'application/json',
       },
     );

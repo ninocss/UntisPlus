@@ -32,17 +32,23 @@ class WebUntisMessageContextResolver {
 
   final WebUntisClient client;
 
-  static List<String> schoolCookies(String schoolName) => <String>{
-    '_${base64Encode(utf8.encode(schoolName))}',
-    schoolName,
-  }.toList(growable: false);
+  static List<String> schoolCookies(String schoolName) {
+    final effectiveName = effectiveWebUntisSchoolName(schoolName);
+    return <String>{
+      '_${base64Encode(utf8.encode(effectiveName))}',
+      effectiveName,
+    }.toList(growable: false);
+  }
 
   Future<WebUntisMessageContext> resolve({
     required String schoolUrl,
     required String schoolName,
     required String sessionId,
   }) async {
-    if (schoolUrl.isEmpty || schoolName.isEmpty || sessionId.isEmpty) {
+    final effectiveSchoolName = effectiveWebUntisSchoolName(schoolName);
+    if ((!shouldUseDevServer() && schoolUrl.isEmpty) ||
+        effectiveSchoolName.isEmpty ||
+        sessionId.isEmpty) {
       throw const WebUntisFailure(
         WebUntisFailureKind.authentication,
         'WebUntis session is missing.',
@@ -50,7 +56,7 @@ class WebUntisMessageContextResolver {
       );
     }
     WebUntisFailure? lastFailure;
-    for (final schoolCookie in schoolCookies(schoolName)) {
+    for (final schoolCookie in schoolCookies(effectiveSchoolName)) {
       final cookie = 'JSESSIONID=$sessionId; schoolname=$schoolCookie';
       try {
         final raw = await client.getText(
@@ -66,7 +72,7 @@ class WebUntisMessageContextResolver {
           final schoolYear = await client.rpc(
             context: WebUntisRequestContext(
               schoolUrl: schoolUrl,
-              schoolName: schoolName,
+              schoolName: effectiveSchoolName,
               sessionId: sessionId,
               cookieSchoolName: schoolCookie,
             ),

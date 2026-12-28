@@ -781,10 +781,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       if (_subjectShortMap.isEmpty || _roomMap.isEmpty || _teacherMap.isEmpty) {
         final publicData = await _timetableRepository.fetchPublicWeeklyData(
           context: _timetableRequestContext,
-          elementId: _viewingClassId ?? personId,
+          elementId: _viewingClassId ?? effectiveWebUntisPersonId(personId),
           elementType: _viewingClassId != null
               ? 1
-              : (personType == 0 ? 5 : personType),
+              : effectiveWebUntisPersonType(personType == 0 ? 5 : personType),
           date: _currentMonday,
         );
         if (publicData != null) {
@@ -1873,8 +1873,10 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
             } else {
               lessons = await _timetableRepository.fetchTimetable(
                 context: _timetableRequestContext,
-                elementId: pid,
-                elementType: pType,
+                elementId: _viewingClassId ?? effectiveWebUntisPersonId(pid),
+                elementType: _viewingClassId != null
+                    ? 1
+                    : effectiveWebUntisPersonType(pType == 0 ? 5 : pType),
                 startDate: adjMonday,
                 endDate: friday,
                 requestId: 'week_prefetch',
@@ -5130,8 +5132,13 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
       } else {
         timetableFuture = _timetableRepository.fetchTimetable(
           context: _timetableRequestContext,
-          elementId: requestPersonId,
-          elementType: requestPersonType,
+          elementId:
+              _viewingClassId ?? effectiveWebUntisPersonId(requestPersonId),
+          elementType: _viewingClassId != null
+              ? 1
+              : effectiveWebUntisPersonType(
+                  requestPersonType == 0 ? 5 : requestPersonType,
+                ),
           startDate: requestedMonday,
           endDate: friday,
           requestId: 'week_req',
@@ -5533,8 +5540,12 @@ class _WeeklyTimetablePageState extends State<WeeklyTimetablePage>
     try {
       final data = await _timetableRepository.fetchPublicWeeklyData(
         context: _timetableRequestContext,
-        elementId: requestPersonId,
-        elementType: requestPersonType,
+        elementId: _viewingClassId ?? effectiveWebUntisPersonId(requestPersonId),
+        elementType: _viewingClassId != null
+            ? 1
+            : effectiveWebUntisPersonType(
+                requestPersonType == 0 ? 5 : requestPersonType,
+              ),
         date: requestedMonday,
       );
       if (data != null) {

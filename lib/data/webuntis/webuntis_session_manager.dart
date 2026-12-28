@@ -2,6 +2,7 @@ import 'dart:async';
 
 import '../../core/sync_state.dart';
 import '../security/credential_vault.dart';
+import 'untis_endpoint.dart';
 import 'webuntis_auth.dart';
 import 'webuntis_client.dart';
 
@@ -68,6 +69,12 @@ class WebUntisSessionManager {
     required Future<T> Function(WebUntisRequestContext context) request,
   }) async {
     final current = _latestSessions[account.accountId]?.sessionId;
+    if (shouldUseDevServer() && (current == null || current.isEmpty)) {
+      // Stored sessions belong to the real school; the dev server only accepts
+      // sessions it created in this process.
+      final renewed = await renewSession(account);
+      return request(_context(account, renewed.sessionId));
+    }
     final initialContext = _context(
       account,
       current != null && current.isNotEmpty ? current : currentSessionId,
@@ -99,6 +106,26 @@ class WebUntisSessionManager {
   Future<WebUntisSession> _authenticateStored(
     WebUntisAccountLogin account,
   ) async {
+    if (shouldUseDevServer()) {
+      if (effectiveDevUsername().isEmpty || effectiveDevPassword().isEmpty) {
+        throw const WebUntisFailure(
+          WebUntisFailureKind.authentication,
+          'No development-server credentials are configured.',
+        );
+      }
+      // Keep the real account's stored session untouched; a new background
+      // run authenticates against the dev server again.
+      final session = await authenticateWithCredentials(
+        account: account,
+        credentials: AccountCredentials(
+          password: effectiveDevPassword(),
+          credentialMode: 'password',
+          sessionId: '',
+        ),
+      );
+      _latestSessions[account.accountId] = session;
+      return session;
+    }
     final credentials = await _readCredentials(account.accountId);
     if (account.username.isEmpty || credentials.password.isEmpty) {
       throw const WebUntisFailure(
@@ -130,13 +157,30 @@ class WebUntisSessionManager {
     required WebUntisAccountLogin account,
     required AccountCredentials credentials,
     String passwordClient = 'UntisPlus',
-  }) => credentials.credentialMode == 'loginKey'
-      ? _authenticateWithLoginKey(account, credentials.password)
-      : _authenticateWithPassword(
-          account,
-          credentials.password,
-          clientName: passwordClient,
-        );
+  }) {
+    if (shouldUseDevServer()) {
+      final devAccount = WebUntisAccountLogin(
+        accountId: account.accountId,
+        username: effectiveDevUsername(),
+        schoolUrl: account.schoolUrl,
+        schoolName: effectiveDevSchoolName(),
+        personId: effectiveWebUntisPersonId(account.personId),
+        personType: effectiveWebUntisPersonType(account.personType),
+      );
+      return _authenticateWithPassword(
+        devAccount,
+        effectiveDevPassword(),
+        clientName: passwordClient,
+      );
+    }
+    return credentials.credentialMode == 'loginKey'
+        ? _authenticateWithLoginKey(account, credentials.password)
+        : _authenticateWithPassword(
+            account,
+            credentials.password,
+            clientName: passwordClient,
+          );
+  }
 
   Future<WebUntisSession> _authenticateWithPassword(
     WebUntisAccountLogin account,
@@ -216,7 +260,7 @@ class WebUntisSessionManager {
     String sessionId,
   ) => WebUntisRequestContext(
     schoolUrl: account.schoolUrl,
-    schoolName: account.schoolName,
+    schoolName: effectiveWebUntisSchoolName(account.schoolName),
     sessionId: sessionId,
   );
 

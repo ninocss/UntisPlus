@@ -84,7 +84,7 @@ String _cookie(String sessionId, String schoolCookie) =>
 /// v2 and then v1 for older installations.
 class WebUntisMessageService {
   WebUntisMessageService({http.Client? client})
-    : _client = client ?? http.Client();
+    : _client = client ?? createWebUntisHttpClient();
 
   final http.Client _client;
 
@@ -93,7 +93,10 @@ class WebUntisMessageService {
     required String schoolName,
     required String sessionId,
   }) async {
-    if (schoolUrl.isEmpty || schoolName.isEmpty || sessionId.isEmpty) {
+    final effectiveSchoolName = effectiveWebUntisSchoolName(schoolName);
+    if ((!shouldUseDevServer() && schoolUrl.isEmpty) ||
+        effectiveSchoolName.isEmpty ||
+        sessionId.isEmpty) {
       throw const WebUntisMessageFailure('Not signed in.', statusCode: 401);
     }
 
@@ -154,7 +157,7 @@ class WebUntisMessageService {
           .post(
             Uri.parse(
               '${untisBaseUrl(schoolUrl: schoolUrl)}/WebUntis/jsonrpc.do'
-              '?school=${Uri.encodeQueryComponent(schoolName)}',
+              '?school=${Uri.encodeQueryComponent(effectiveWebUntisSchoolName(schoolName))}',
             ),
             headers: {
               'Cookie': cookie,
@@ -221,7 +224,8 @@ class WebUntisMessageService {
             statusCode: response.statusCode,
           );
         }
-        if (response.statusCode != 200 || response.body.trim().startsWith('<')) {
+        if (response.statusCode != 200 ||
+            response.body.trim().startsWith('<')) {
           continue;
         }
         final decoded = jsonDecode(response.body);
@@ -265,7 +269,8 @@ class WebUntisMessageService {
             statusCode: response.statusCode,
           );
         }
-        if (response.statusCode != 200 || response.body.trim().startsWith('<')) {
+        if (response.statusCode != 200 ||
+            response.body.trim().startsWith('<')) {
           continue;
         }
         final decoded = jsonDecode(response.body);

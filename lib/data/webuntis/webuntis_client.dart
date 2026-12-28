@@ -57,7 +57,7 @@ class WebUntisClient {
 
   /// Shared transport pool for default clients so repositories reuse TCP/TLS
   /// connections instead of performing a fresh handshake per repository.
-  static final http.Client _sharedHttpClient = http.Client();
+  static final http.Client _sharedHttpClient = createWebUntisHttpClient();
 
   final http.Client _client;
   final bool _ownsClient;
@@ -89,10 +89,14 @@ class WebUntisClient {
     String requestId = 'untisplus',
     bool internal = false,
   }) {
+    final schoolName = effectiveWebUntisSchoolName(context.schoolName);
+    final cookieSchoolName = effectiveWebUntisSchoolName(
+      context.cookieSchoolName ?? context.schoolName,
+    );
     final uri = Uri.parse(
       '${untisBaseUrl(schoolUrl: context.schoolUrl)}/WebUntis/'
       '${internal ? 'jsonrpc_intern.do' : 'jsonrpc.do'}'
-      '?school=${Uri.encodeQueryComponent(context.schoolName)}',
+      '?school=${Uri.encodeQueryComponent(schoolName)}',
     );
     final body = jsonEncode({
       'id': requestId,
@@ -111,7 +115,7 @@ class WebUntisClient {
             if (context.sessionId.isNotEmpty)
               'Cookie':
                   'JSESSIONID=${context.sessionId}; '
-                  'schoolname=${context.cookieSchoolName ?? context.schoolName}',
+                  'schoolname=$cookieSchoolName',
           },
           body: body,
         ),

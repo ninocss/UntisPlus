@@ -76,21 +76,25 @@ class WebUntisLoginRepository {
     String? oneTimeCode,
     bool useLoginKey = false,
   }) async {
+    final devMode = shouldUseDevServer();
     final context = WebUntisRequestContext(
       schoolUrl: schoolUrl.trim(),
-      schoolName: schoolName.trim(),
+      schoolName: effectiveWebUntisSchoolName(schoolName.trim()),
     );
-    return useLoginKey
+    // Keep the login's effective school name in every follow-up call.
+    final effectiveUsername = devMode ? effectiveDevUsername() : username;
+    final effectiveCredential = devMode ? effectiveDevPassword() : credential;
+    return !devMode && useLoginKey
         ? _authenticateWithLoginKey(
             context: context,
-            username: username,
-            loginKey: credential,
+            username: effectiveUsername,
+            loginKey: effectiveCredential,
             requestId: requestId,
           )
         : _authenticateWithPassword(
             context: context,
-            username: username,
-            password: credential,
+            username: effectiveUsername,
+            password: effectiveCredential,
             clientName: clientName,
             requestId: requestId,
             oneTimeCode: oneTimeCode,

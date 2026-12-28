@@ -144,10 +144,26 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
     AppHaptics.lightImpact();
     final l = appL10nFor(appLocaleNotifier.value);
 
-    if (_serverController.text.trim().isEmpty ||
-        _schoolController.text.trim().isEmpty ||
-        _userController.text.trim().isEmpty ||
-        _passwordController.text.isEmpty) {
+    final devMode = devModeNotifier.value;
+    final devSchool = devServerSchoolNameNotifier.value.trim();
+    final devUser = devServerUsernameNotifier.value.trim();
+    final devPassword = devServerPasswordNotifier.value;
+    final loginServer = devMode
+        ? normalizeDevServerUrl(devServerUrlNotifier.value)
+        : _serverController.text.trim();
+    final loginSchool = devMode && devSchool.isNotEmpty
+        ? devSchool
+        : _schoolController.text.trim();
+    final loginUser = devMode && devUser.isNotEmpty
+        ? devUser
+        : _userController.text.trim();
+    final loginPassword = devMode && devPassword.isNotEmpty
+        ? devPassword
+        : _passwordController.text;
+    if (loginServer.isEmpty ||
+        loginSchool.isEmpty ||
+        loginUser.isEmpty ||
+        loginPassword.isEmpty) {
       _showError(l.loginFailed);
       return;
     }
@@ -156,15 +172,15 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
       _inlineError = null;
     });
 
-    schoolUrl = _serverController.text.trim();
-    schoolName = _schoolController.text.trim();
+    schoolUrl = loginServer;
+    schoolName = loginSchool;
 
     try {
       final authResult = await _loginRepository.authenticate(
         schoolUrl: schoolUrl,
         schoolName: schoolName,
-        username: _userController.text.trim(),
-        credential: _passwordController.text,
+        username: loginUser,
+        credential: loginPassword,
         clientName: 'UntisPlus',
         requestId: '1',
         oneTimeCode: _requiresTwoFactor
@@ -190,18 +206,18 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
         final prefs = SettingsStore.instance.preferences;
         await prefs.setString('schoolUrl', schoolUrl);
         await prefs.setString('schoolName', schoolName);
-        await prefs.setString('username', _userController.text.trim());
+        await prefs.setString('username', loginUser);
         await prefs.setInt('personType', personType);
         await prefs.setInt('personId', personId);
         if (demoModeNotifier.value) _clearTransientSchoolData();
         await prefs.setBool('demoMode', false);
         demoModeNotifier.value = false;
         await saveOrUpdateUntisAccount(
-          username: _userController.text.trim(),
-          password: _passwordController.text,
-          credentialMode: _useLoginKey
-              ? _credentialModeLoginKey
-              : _credentialModePassword,
+          username: loginUser,
+          password: loginPassword,
+          credentialMode: devMode || !_useLoginKey
+              ? _credentialModePassword
+              : _credentialModeLoginKey,
         );
 
         updateUntisData().catchError((_) => false);
@@ -429,7 +445,8 @@ class _OnboardingFlowState extends State<OnboardingFlow> {
                               ),
                           transitionBuilder: (child, animation) {
                             final isIncoming =
-                                child.key == ValueKey('onboarding-step-$_currentPage');
+                                child.key ==
+                                ValueKey('onboarding-step-$_currentPage');
                             final sign = _navigatingForward ? 1.0 : -1.0;
                             final beginOffset = Offset(
                               isIncoming ? 0.06 * sign : -0.06 * sign,

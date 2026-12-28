@@ -2,6 +2,7 @@ import '../../../core/defensive_parsers.dart';
 import '../../../core/sync_state.dart';
 import '../../../core/timetable_date_utils.dart';
 import '../../../core/time_utils.dart';
+import '../../../data/webuntis/untis_endpoint.dart';
 import '../../../data/webuntis/webuntis_client.dart';
 import '../../../data/webuntis/webuntis_session_manager.dart';
 import '../../accounts/domain/untis_account.dart';
@@ -283,8 +284,10 @@ class MergedTimetableRepository {
       currentSessionId: account.sessionId,
       request: (context) => _timetable.fetchTimetable(
         context: context,
-        elementId: account.personId,
-        elementType: account.personType == 0 ? 5 : account.personType,
+        elementId: effectiveWebUntisPersonId(account.personId),
+        elementType: effectiveWebUntisPersonType(
+          account.personType == 0 ? 5 : account.personType,
+        ),
         startDate: startDate,
         endDate: endDate,
         requestId: 'merged_${account.id}',
@@ -352,8 +355,10 @@ class MergedTimetableRepository {
           currentSessionId: account.sessionId,
           request: (context) => _timetable.fetchPublicWeeklyData(
             context: context,
-            elementId: account.personId,
-            elementType: account.personType == 0 ? 5 : account.personType,
+            elementId: effectiveWebUntisPersonId(account.personId),
+            elementType: effectiveWebUntisPersonType(
+              account.personType == 0 ? 5 : account.personType,
+            ),
             date: week,
           ),
         );

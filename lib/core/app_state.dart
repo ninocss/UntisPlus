@@ -230,11 +230,7 @@ Future<void> _performCredentialRetry() async {
       active,
       accounts: accounts,
     );
-    await _writeUntisAccounts(
-      prefs,
-      accounts,
-      includeSecrets: !storedSecurely,
-    );
+    await _writeUntisAccounts(prefs, accounts, includeSecrets: !storedSecurely);
   }
   accountCredentialsRestoredNotifier.value++;
 }
@@ -404,19 +400,15 @@ Future<bool> removeUntisAccount(String accountId) async {
     await CredentialVault.instance.deleteAccount(removedId);
     await OfflineCacheStore.instance.deletePrefix('$removedId|');
   }
-  await _writeUntisAccounts(
-    prefs,
-    accounts,
-    includeSecrets: keepSecretsInJson,
-  );
+  await _writeUntisAccounts(prefs, accounts, includeSecrets: keepSecretsInJson);
   final activeId = activeUntisAccountId;
   if (activeId != null && !removedIds.contains(activeId)) {
     final active = accounts.byId(activeId);
     if (active != null && active.isMerged) {
       // The primary source may have changed; re-point the school globals.
-      final previousSchoolId = previous.schoolAccountFor(
-        previous.byId(activeId),
-      )?.id;
+      final previousSchoolId = previous
+          .schoolAccountFor(previous.byId(activeId))
+          ?.id;
       if (accounts.schoolAccountFor(active)?.id != previousSchoolId) {
         _clearTransientSchoolData();
       }
@@ -486,7 +478,9 @@ Future<void> _resetMergedChangeBaseline(
 
 bool _storedAccountJsonHasSecrets(SharedPreferences prefs) {
   try {
-    final decoded = jsonDecode(prefs.getString(untisAccountsStorageKey) ?? '[]');
+    final decoded = jsonDecode(
+      prefs.getString(untisAccountsStorageKey) ?? '[]',
+    );
     return decoded is List &&
         decoded.whereType<Map>().any(
           (account) =>
@@ -2092,9 +2086,12 @@ Future<bool> _performReAuthentication() async {
     return false;
   }
   final account = activeId == null ? null : hydratedAccounts.byId(activeId);
-  final user = account?.username ?? prefs.getString('username') ?? '';
-  final pass = account?.password ?? '';
-  final useLoginKey = account?.credentialMode == 'loginKey';
+  final devMode = shouldUseDevServer();
+  final user = devMode
+      ? effectiveDevUsername()
+      : account?.username ?? prefs.getString('username') ?? '';
+  final pass = devMode ? effectiveDevPassword() : account?.password ?? '';
+  final useLoginKey = !devMode && account?.credentialMode == 'loginKey';
   if (user.isEmpty || pass.isEmpty) return false;
 
   final loginRepository = WebUntisLoginRepository();
@@ -2111,6 +2108,8 @@ Future<bool> _performReAuthentication() async {
     if (authResult.isSuccess) {
       final stillActive = activeUntisAccountId == requestedActiveId;
       if (stillActive) sessionID = authResult.sessionId;
+      // Dev sessions are in-memory and must not replace real account data.
+      if (devMode) return true;
       final accounts = (await _readHydratedUntisAccounts(prefs)).toList();
       final index = accounts.indexWhere((account) => account.id == activeId);
       if (index >= 0) {

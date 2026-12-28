@@ -11,6 +11,7 @@ import '../core/timetable_date_utils.dart';
 import '../core/version_utils.dart';
 import '../data/cache/offline_cache_store.dart';
 import '../data/security/credential_vault.dart';
+import '../data/webuntis/untis_endpoint.dart';
 import '../data/webuntis/webuntis_client.dart';
 import '../data/webuntis/webuntis_session_manager.dart';
 import '../features/changes/data/change_repository.dart';
@@ -82,7 +83,9 @@ Future<AccountCredentials> _readBackgroundCredentials(String accountId) async {
 
 /// Lessons of the stored timetable weeks of [accountId], used to fill in
 /// merged sources that could not be loaded in this run.
-Future<List<Map<String, dynamic>>> _cachedMergedLessons(String accountId) async {
+Future<List<Map<String, dynamic>>> _cachedMergedLessons(
+  String accountId,
+) async {
   try {
     final documents = await OfflineCacheStore.instance.readAllWithPrefix(
       '$accountId|timetableWeek|',
@@ -129,6 +132,8 @@ Future<void> refreshTeacherSearchIndexIfMorning({DateTime? now}) async {
   if (time.hour < 5 || time.hour >= 11) return;
 
   final prefs = await SharedPreferences.getInstance();
+  loadDevModePreferences(prefs);
+  final devMode = shouldUseDevServer();
   if (prefs.getBool('demoMode') ?? false) return;
   final accountId = prefs.getString('activeUntisAccountId') ?? '';
   final effectiveAccountId = accountId.isEmpty ? 'legacy' : accountId;
@@ -137,11 +142,20 @@ Future<void> refreshTeacherSearchIndexIfMorning({DateTime? now}) async {
   if (prefs.getString(refreshKey) == dateKey) return;
 
   final schoolUrl = prefs.getString('schoolUrl') ?? '';
-  final schoolName = prefs.getString('schoolName') ?? '';
-  final username = prefs.getString('username') ?? '';
-  final personId = prefs.getInt('personId') ?? 0;
-  final personType = prefs.getInt('personType') ?? 5;
-  if (schoolUrl.isEmpty || schoolName.isEmpty || username.isEmpty) return;
+  final schoolName = devMode
+      ? effectiveDevSchoolName()
+      : prefs.getString('schoolName') ?? '';
+  final username = devMode
+      ? effectiveDevUsername()
+      : prefs.getString('username') ?? '';
+  final personId = effectiveWebUntisPersonId(prefs.getInt('personId') ?? 0);
+  final personType = effectiveWebUntisPersonType(
+    prefs.getInt('personType') ?? 5,
+  );
+  if ((!devMode && (schoolUrl.isEmpty || schoolName.isEmpty)) ||
+      username.isEmpty) {
+    return;
+  }
 
   // While a merged account is active, the school globals belong to its
   // primary source, which also owns the credentials.
@@ -152,7 +166,9 @@ Future<void> refreshTeacherSearchIndexIfMorning({DateTime? now}) async {
   final credentials = await CredentialVault.instance.readAccount(
     credentialAccountId,
   );
-  final password = credentials.password.isNotEmpty
+  final password = devMode
+      ? effectiveDevPassword()
+      : credentials.password.isNotEmpty
       ? credentials.password
       : prefs.getString('password') ?? '';
   if (password.isEmpty) return;
@@ -327,7 +343,12 @@ Future<List<dynamic>?> _fetchAuthenticatedTimetable({
       requestId: requestId,
       params: {
         'options': {
-          'element': {'id': account.personId, 'type': account.personType},
+          'element': {
+            'id': effectiveWebUntisPersonId(account.personId),
+            'type': effectiveWebUntisPersonType(
+              account.personType == 0 ? 5 : account.personType,
+            ),
+          },
           'startDate': startDate,
           'endDate': endDate,
           'showLsText': true,
@@ -400,8 +421,7 @@ String _lessonDisplayName(Map<dynamic, dynamic> lesson, String locale) {
   if (subjectList is List && subjectList.isNotEmpty) {
     final first = subjectList.first;
     if (first is Map) {
-      final raw =
-          first['longName'] ?? first['longname'] ?? first['name'] ?? '';
+      final raw = first['longName'] ?? first['longname'] ?? first['name'] ?? '';
       final label = raw.toString().trim();
       if (label.isNotEmpty) return label;
     }
@@ -650,8 +670,10 @@ _widgetHomeworkAndExamSummaries({
       }
       if (sourceIds.length > 1) {
         homeworks.sort(
-        (a, b) => (int.tryParse('${a['dueDate'] ?? a['date'] ?? ''}') ?? 0)
-            .compareTo(int.tryParse('${b['dueDate'] ?? b['date'] ?? ''}') ?? 0),
+          (a, b) => (int.tryParse('${a['dueDate'] ?? a['date'] ?? ''}') ?? 0)
+              .compareTo(
+                int.tryParse('${b['dueDate'] ?? b['date'] ?? ''}') ?? 0,
+              ),
         );
       }
       if (homeworks.isNotEmpty) {
@@ -703,19 +725,16 @@ _widgetHomeworkAndExamSummaries({
           }
         })
         .whereType<Map>()
-        .where(
-          (exam) => !hidden(exam['subject'] ?? exam['subjectName']),
-        )
+        .where((exam) => !hidden(exam['subject'] ?? exam['subjectName']))
         .take(2)
         .map((exam) {
-          final subject = exam['subject'] ?? exam['subjectName'] ?? l.widgetExam;
+          final subject =
+              exam['subject'] ?? exam['subjectName'] ?? l.widgetExam;
           final date = parseUntisDate(exam['date'] ?? exam['examDate']);
           final formatted = date == null
               ? ''
               : DateFormat('dd.MM.').format(date);
-          return formatted.isEmpty
-              ? subject.toString()
-              : '$formatted $subject';
+          return formatted.isEmpty ? subject.toString() : '$formatted $subject';
         })
         .toList(growable: false);
     if (exams.isNotEmpty) examSummary = exams.join('\n');
@@ -761,7 +780,9 @@ Map<dynamic, dynamic>? _rawStoredAccount(
   String accountId,
 ) {
   try {
-    final decoded = jsonDecode(prefs.getString(untisAccountsStorageKey) ?? '[]');
+    final decoded = jsonDecode(
+      prefs.getString(untisAccountsStorageKey) ?? '[]',
+    );
     if (decoded is! List) return null;
     for (final raw in decoded) {
       if (raw is Map && raw['id']?.toString() == accountId) return raw;
@@ -773,6 +794,8 @@ Map<dynamic, dynamic>? _rawStoredAccount(
 /// Returns true only after a valid current-day timetable response was applied.
 Future<bool> updateUntisData() async {
   final prefs = await SharedPreferences.getInstance();
+  loadDevModePreferences(prefs);
+  final devMode = shouldUseDevServer();
   final isDemoMode = prefs.getBool('demoMode') ?? false;
   final activeAccountId = prefs.getString('activeUntisAccountId') ?? '';
   final credentials = isDemoMode || activeAccountId.isEmpty
@@ -783,15 +806,23 @@ Future<bool> updateUntisData() async {
         )
       : await CredentialVault.instance.readAccount(activeAccountId);
   final schoolUrl = prefs.getString('schoolUrl') ?? '';
-  final schoolName = prefs.getString('schoolName') ?? '';
-  final user = prefs.getString('username') ?? '';
+  final schoolName = devMode
+      ? effectiveDevSchoolName()
+      : prefs.getString('schoolName') ?? '';
+  final user = devMode
+      ? effectiveDevUsername()
+      : prefs.getString('username') ?? '';
   // Legacy fallback remains read-only until foreground migration succeeds.
-  final pass = credentials.password.isNotEmpty
+  final pass = devMode
+      ? effectiveDevPassword()
+      : credentials.password.isNotEmpty
       ? credentials.password
       : prefs.getString('password') ?? '';
-  final useLoginKey = credentials.password.isNotEmpty
-      ? credentials.credentialMode == 'loginKey'
-      : prefs.getString('loginCredentialMode') == 'loginKey';
+  final useLoginKey =
+      !devMode &&
+      (credentials.password.isNotEmpty
+          ? credentials.credentialMode == 'loginKey'
+          : prefs.getString('loginCredentialMode') == 'loginKey');
   final locale = prefs.getString('appLocale') ?? 'de';
   final l = appL10nFor(locale);
 
@@ -811,8 +842,7 @@ Future<bool> updateUntisData() async {
 
   if (!isDemoMode &&
       mergedAccount == null &&
-      (schoolUrl.isEmpty ||
-          schoolName.isEmpty ||
+      ((!devMode && (schoolUrl.isEmpty || schoolName.isEmpty)) ||
           user.isEmpty ||
           pass.isEmpty)) {
     return false;
@@ -866,13 +896,13 @@ Future<bool> updateUntisData() async {
       return false;
     }
   } else {
-    final personId = prefs.getInt('personId') ?? 0;
-    final personType = prefs.getInt('personType') ?? 5;
+    final personId = effectiveWebUntisPersonId(prefs.getInt('personId') ?? 0);
+    final personType = effectiveWebUntisPersonType(
+      prefs.getInt('personType') ?? 5,
+    );
     if (personId == 0) return false;
     final todayDate = untisDateInt(now);
-    final finalPlanningDate = untisDateInt(
-      now.add(const Duration(days: 14)),
-    );
+    final finalPlanningDate = untisDateInt(now.add(const Duration(days: 14)));
 
     try {
       List<dynamic>? fetched;
@@ -916,7 +946,10 @@ Future<bool> updateUntisData() async {
           requestId: 'bg_req',
           params: {
             'options': {
-              'element': {'id': personId, 'type': personType},
+              'element': {
+                'id': effectiveWebUntisPersonId(personId),
+                'type': effectiveWebUntisPersonType(personType),
+              },
               'startDate': todayDate,
               'endDate': finalPlanningDate,
               'showLsText': true,
@@ -1237,7 +1270,10 @@ Future<bool> updateUntisData() async {
     hiddenSubjects: activeHiddenSubjects,
     homeworkAccountIds: mergedAccount == null
         ? null
-        : [for (final source in storedAccounts.sourcesOf(mergedAccount)) source.id],
+        : [
+            for (final source in storedAccounts.sourcesOf(mergedAccount))
+              source.id,
+          ],
   );
   await WidgetService.updateWidgets(
     currentLesson: hasActiveLesson ? currentLessonName : '',
@@ -1275,6 +1311,7 @@ Future<void> _refreshInactiveWidgetAccounts(
   required DateTime now,
   required String locale,
 }) async {
+  final devMode = shouldUseDevServer();
   final activeId = prefs.getString('activeUntisAccountId');
   final raw = prefs.getString('untisAccountsV1') ?? '[]';
   dynamic decoded;
@@ -1336,8 +1373,12 @@ Future<void> _refreshInactiveWidgetAccounts(
           return;
         }
         final url = entry['schoolUrl']?.toString() ?? '';
-        final school = entry['schoolName']?.toString() ?? '';
-        final user = entry['username']?.toString() ?? '';
+        final school = devMode
+            ? effectiveDevSchoolName()
+            : entry['schoolName']?.toString() ?? '';
+        final user = devMode
+            ? effectiveDevUsername()
+            : entry['username']?.toString() ?? '';
         final credentials = id.isEmpty
             ? const AccountCredentials(
                 password: '',
@@ -1345,15 +1386,20 @@ Future<void> _refreshInactiveWidgetAccounts(
                 sessionId: '',
               )
             : await CredentialVault.instance.readAccount(id);
-        final password = credentials.password.isNotEmpty
+        final password = devMode
+            ? effectiveDevPassword()
+            : credentials.password.isNotEmpty
             ? credentials.password
             : entry['password']?.toString() ?? '';
-        final personId = (entry['personId'] as num?)?.toInt() ?? 0;
-        final personType = (entry['personType'] as num?)?.toInt() ?? 5;
+        final personId = effectiveWebUntisPersonId(
+          (entry['personId'] as num?)?.toInt() ?? 0,
+        );
+        final personType = effectiveWebUntisPersonType(
+          (entry['personType'] as num?)?.toInt() ?? 5,
+        );
         if (id.isEmpty ||
             id == activeId ||
-            url.isEmpty ||
-            school.isEmpty ||
+            (!devMode && (url.isEmpty || school.isEmpty)) ||
             user.isEmpty ||
             password.isEmpty ||
             personId == 0) {
@@ -1402,7 +1448,10 @@ Future<void> _refreshInactiveWidgetAccounts(
               requestId: 'widget_plan_$id',
               params: {
                 'options': {
-                  'element': {'id': personId, 'type': personType},
+                  'element': {
+                    'id': effectiveWebUntisPersonId(personId),
+                    'type': effectiveWebUntisPersonType(personType),
+                  },
                   'startDate': today,
                   'endDate': today,
                   'showLsText': true,
@@ -1456,9 +1505,7 @@ Future<void> _writeInactiveWidget(
     final direct = lesson['_subjectShort']?.toString().trim();
     if (direct?.isNotEmpty == true) return direct!.toLowerCase();
     final subjects = lesson['su'];
-    if (subjects is List &&
-        subjects.isNotEmpty &&
-        subjects.first is Map) {
+    if (subjects is List && subjects.isNotEmpty && subjects.first is Map) {
       return ((subjects.first as Map)['name'] ?? '')
           .toString()
           .trim()
@@ -1470,9 +1517,7 @@ Future<void> _writeInactiveWidget(
   final lessons =
       source
           .whereType<Map>()
-          .where(
-            (lesson) => !hiddenSubjects.contains(subjectKey(lesson)),
-          )
+          .where((lesson) => !hiddenSubjects.contains(subjectKey(lesson)))
           .toList()
         ..sort(
           (a, b) => ((a['startTime'] as num?)?.toInt() ?? 0).compareTo(
@@ -1491,9 +1536,7 @@ Future<void> _writeInactiveWidget(
   String label(Map? lesson) {
     if (lesson == null) return '';
     final subjects = lesson['su'];
-    if (subjects is List &&
-        subjects.isNotEmpty &&
-        subjects.first is Map) {
+    if (subjects is List && subjects.isNotEmpty && subjects.first is Map) {
       final subject =
           (subjects.first as Map)['longName'] ??
           (subjects.first as Map)['name'];
@@ -1822,10 +1865,7 @@ Future<void> syncNextLessonRoomNotifications({
   final enabled = prefs.getBool('nextLessonRoomPush') ?? false;
   final enabled30 = prefs.getBool('nextLessonRoom30Min') ?? true;
   final enabled5 = prefs.getBool('nextLessonRoom5Min') ?? true;
-  final leadMinutesList = <int>[
-    if (enabled30) 30,
-    if (enabled5) 5,
-  ];
+  final leadMinutesList = <int>[if (enabled30) 30, if (enabled5) 5];
 
   if (!enabled || leadMinutesList.isEmpty) {
     await NotificationService().cancelNextLessonRoomNotifications();
