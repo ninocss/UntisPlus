@@ -850,10 +850,10 @@ packages:
     dependency: "direct main"
     description:
       name: otp_auth
-      sha256: "117ed0709032e25e64066394d39dcaaa9b85a69e611b7a66a60c636e969da3c3"
+      sha256: "75aa2b94f37f6a56c464a1bdd48f1e82894d9d8b3af59c9d51ec8703709640a5"
       url: "https://pub.dev"
     source: hosted
-    version: "1.0.3"
+    version: "1.2.0"
   package_config:
     dependency: transitive
     description:
