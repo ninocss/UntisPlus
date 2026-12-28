@@ -30,7 +30,7 @@ dependencies:
   home_widget: 0.11.0
   flutter_local_notifications: ^23.2.0
   timezone: ^0.11.2
-  workmanager: 0.10.10
+  workmanager: 0.10.11
   url_launcher: ^6.3.2
   provider: ^6.1.2
   file_picker: ^13.1.0
