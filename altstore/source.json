@@ -35,10 +35,19 @@
       ],
       "versions": [
         {
+          "version": "6.1.0",
+          "buildVersion": "6.1.0",
+          "date": "2026-12-28",
+          "localizedDescription": "Here are the release notes for **Untis+ v6.1.0** formatted in Markdown:",
+          "downloadURL": "https://github.com/ninocss/UntisPlus/releases/download/v6.1.0/UntisPlus-v6.1.0.ipa",
+          "size": 56043964,
+          "minOSVersion": "15.0"
+        },
+        {
           "version": "6.0.0",
           "buildVersion": "6.0.0",
           "date": "2026-12-15",
-          "localizedDescription": "The Material 3 Expressive Update — a ground-up redesign of the timetable, settings, onboarding, and navigation with a new floating tablet sidebar, expressive lesson cards, WebUntis exam integration, a new U+ app icon, and faster startup.",
+          "localizedDescription": "The Material 3 Expressive Update \u2014 a ground-up redesign of the timetable, settings, onboarding, and navigation with a new floating tablet sidebar, expressive lesson cards, WebUntis exam integration, a new U+ app icon, and faster startup.",
           "downloadURL": "https://github.com/ninocss/UntisPlus/releases/download/v6.0.0/UntisPlus-v6.0.0.ipa",
           "size": 55888736,
           "minOSVersion": "15.0"
@@ -222,6 +231,16 @@
     "com.ninocss.untisplus"
   ],
   "news": [
+    {
+      "title": "Untis+ 6.1.0 is here",
+      "identifier": "untisplus-release-6-1-0",
+      "caption": "Here are the release notes for **Untis+ v6.1.0** formatted in Markdown:",
+      "date": "2026-12-28",
+      "tintColor": "4A90D9",
+      "imageURL": "https://raw.githubusercontent.com/ninocss/UntisPlus/main/assets/icon.png",
+      "appID": "com.ninocss.untisplus",
+      "notify": true
+    },
     {
       "title": "Untis+ 5.6.3 is here",
       "identifier": "untisplus-release-5-6-3",
