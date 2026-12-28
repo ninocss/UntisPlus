@@ -184,7 +184,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
   ios:
-    name: Build TrollStore IPA
+    name: Build unsigned IPA
     runs-on: macos-latest
     env:
       RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -245,9 +245,6 @@ jobs:
       - name: Build iOS app
         run: flutter build ios --release --no-codesign --build-name="${{ steps.version.outputs.version }}" --build-number="${{ github.run_number }}"
 
-      - name: Package TrollStore IPA
-        run: bash tool/prepare_trollstore_ipa.sh build/ios/iphoneos/Runner.app release-assets "UntisPlus-${RELEASE_TAG}-trollstore.ipa"
-
       - name: Package unsigned IPA
         shell: bash
         run: |
@@ -259,10 +256,8 @@ jobs:
           (cd "$work_dir" && zip -qry "../UntisPlus-${RELEASE_TAG}.ipa" Payload)
           rm -rf "$work_dir"
 
-      - name: Verify IPA archives
-        run: |
-          unzip -t "release-assets/UntisPlus-${RELEASE_TAG}-trollstore.ipa"
-          unzip -t "release-assets/UntisPlus-${RELEASE_TAG}.ipa"
+      - name: Verify IPA archive
+        run: unzip -t "release-assets/UntisPlus-${RELEASE_TAG}.ipa"
 
       - name: Upload iOS IPA
         uses: actions/upload-artifact@v7
