@@ -9,38 +9,25 @@ import ExpressiveUI
 enum UntisExpressiveTheme {
     static func accent(_ color: Color) -> ExpressiveColors {
         ExpressiveColors(
-            // Core brand roles
             primary: color,
             onPrimary: .white,
-            primaryContainer: color.opacity(0.28),
             onPrimaryContainer: color.opacity(0.88),
-
-            // Surface hierarchy (M3E elevated surfaces)
-            surface: Color(uiColor: .systemBackground),
+            surfaceContainerHighest: color.opacity(0.22),
+            outline: color.opacity(0.48),
+            primaryContainer: color.opacity(0.28),
+            surfaceContainer: color.opacity(0.12),
+            onSurfaceVariant: Color(uiColor: .secondaryLabel),
             onSurface: Color(uiColor: .label),
             surfaceContainerLow: color.opacity(0.08),
-            surfaceContainer: color.opacity(0.12),
-            surfaceContainerHigh: color.opacity(0.16),
-            surfaceContainerHighest: color.opacity(0.22),
-            onSurfaceVariant: Color(uiColor: .secondaryLabel),
-
-            // Outlines & dividers
-            outline: color.opacity(0.48),
-            outlineVariant: color.opacity(0.28),
-
-            // Secondary / tertiary for expressive accents
             secondaryContainer: color.opacity(0.14),
             onSecondaryContainer: color.opacity(0.88),
+            outlineVariant: color.opacity(0.28),
             tertiaryContainer: color.opacity(0.18),
             onTertiaryContainer: color.opacity(0.88),
-
-            // Error / inverse / shadow
-            error: Color(uiColor: .systemRed),
-            onError: .white,
             inverseSurface: Color(uiColor: .label),
             inverseOnSurface: Color(uiColor: .systemBackground),
             inversePrimary: color.opacity(0.6),
-            shadow: Color(uiColor: .systemBackground)
+            surfaceContainerHigh: color.opacity(0.16)
         )
     }
 
@@ -49,27 +36,6 @@ enum UntisExpressiveTheme {
 
     /// Lesson Live Activity: blue, matching the schedule.
     static let lesson = accent(Color(uiColor: .systemBlue))
-
-    /// Widget neutral (system) theme for widgets using custom colors.
-    static let neutral = ExpressiveColors(
-        primary: Color(uiColor: .label),
-        onPrimary: .white,
-        primaryContainer: Color(uiColor: .systemGray5),
-        onPrimaryContainer: Color(uiColor: .label),
-        surface: Color(uiColor: .systemBackground),
-        onSurface: Color(uiColor: .label),
-        surfaceContainerLow: Color(uiColor: .systemGray6),
-        surfaceContainer: Color(uiColor: .secondarySystemBackground),
-        surfaceContainerHigh: Color(uiColor: .tertiarySystemBackground),
-        surfaceContainerHighest: Color(uiColor: .systemGray5),
-        onSurfaceVariant: Color(uiColor: .secondaryLabel),
-        outline: Color(uiColor: .separator),
-        outlineVariant: Color(uiColor: .systemGray4),
-        secondaryContainer: Color(uiColor: .systemGray5),
-        onSecondaryContainer: Color(uiColor: .label),
-        tertiaryContainer: Color(uiColor: .systemGray4),
-        onTertiaryContainer: Color(uiCode: .label)
-    )
 }
 
 func untisWidgetValue(_ key: String, accountId: String? = nil) -> String? {
@@ -328,7 +294,7 @@ struct UntisCurrentLessonView: View {
             accent: colors.primary
         )
         .expressiveColors(UntisExpressiveTheme.lesson)
-        .containerBackground(for: .widget) { colors.surface }
+        .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         .widgetURL(untisWidgetURL(accountId: entry.accountId))
     }
 }
@@ -379,7 +345,7 @@ struct UntisAccountSummaryProvider: AppIntentTimelineProvider {
 /// M3E summary card for homework / notifications – expressive typography, tonal container.
 struct UntisSummaryCard: View {
     let title: String
-    let body: String
+    let message: String
     let accent: Color
     let status: String?
     @Environment(\.expressiveColors) private var colors
@@ -397,7 +363,7 @@ struct UntisSummaryCard: View {
                 }
             }
 
-            Text(body)
+            Text(message)
                 .font(.title3.weight(.medium))
                 .foregroundStyle(colors.onSurface)
                 .lineLimit(3)
@@ -423,12 +389,12 @@ struct UntisSummaryView: View {
     var body: some View {
         UntisSummaryCard(
             title: entry.title,
-            body: entry.body,
+            message: entry.body,
             accent: colors.primary,
             status: entry.status.isEmpty ? nil : entry.status
         )
         .expressiveColors(UntisExpressiveTheme.lesson)
-        .containerBackground(for: .widget) { colors.surface }
+        .containerBackground(for: .widget) { Color(uiColor: .systemBackground) }
         .widgetURL(untisWidgetURL(accountId: entry.accountId))
     }
 }
